@@ -1,45 +1,48 @@
 /**
- * La société — la bienvenue, la reprise, puis la création de l'organisation (maquettes A3, A4
- * et B, 6 décembre 2026).
+ * La société — la bienvenue, puis la fiche que la carte fiscale a remplie.
  *
- * Trois écrans, un seul endroit :
+ *   — **Bienvenue** : un compte sans société. Un seul geste, photographier sa carte ; un lien pour
+ *     qui ne l'a pas sous la main, un pour un fichier, un pour une comptabilité.
+ *   — **C'est bien vous ?** : la raison sociale et le matricule lus, à corriger s'il le faut, et le
+ *     téléphone. « Je n'ai pas ma carte » ouvre la même fiche, vide.
  *
- *   — **Bienvenue** (`?accueil=email|google`), juste après la création de l'accès : le compte
- *     existe, on le dit. L'adresse d'un accès créé par e-mail attend son lien de confirmation ;
- *     celle d'un compte Google est déjà prouvée.
- *   — **Reprise** : un compte sans société qui revient (une arrivée abandonnée). Les étapes
- *     faites et celle qui attend, « Reprendre », ou se déconnecter.
- *   — **Votre société** : société ou comptabilité, la raison sociale, le matricule fiscal ; la
- *     juridiction se dit, elle ne se choisit que s'il y en a plusieurs.
+ * La lecture propose, la personne confirme : rien n'est créé avant « C'est bien moi ».
  *
- * Les juridictions proposées viennent du référentiel (R5, R8) : une option s'affiche parce
- * qu'un pack est en vigueur, jamais parce qu'un code l'a écrite. La devise n'est pas
- * demandée : elle appartient au pack de la juridiction, pour ne pas tenir une comptabilité
- * dans une monnaie qui n'est pas la sienne.
+ * Les juridictions viennent du référentiel (R5, R8) : une option s'affiche parce qu'un pack est en
+ * vigueur, jamais parce qu'un code l'a écrite. La devise n'est pas demandée : elle appartient au
+ * pack de la juridiction, pour ne pas tenir une comptabilité dans une monnaie qui n'est pas la sienne.
  *
- * La société créée, la vérification d'avant n'a plus lieu d'être : c'est ici que la personne a
- * tapé sa raison sociale et son matricule. L'arrivée est marquée vue, la société devient celle
- * de l'en-tête, et l'on passe à l'offre (`/pme/suite`). La comptabilité s'invite à l'étape 4.
- * Une comptabilité créée entre dans son espace par le choix des espaces.
+ * La société créée, la carte photographiée entre dans la bibliothèque, et l'accueil s'ouvre : l'offre,
+ * la comptabilité et le téléphone se proposent là où ils servent. Une comptabilité créée entre dans
+ * son espace, ou revient à l'invitation qui l'attendait.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { ChampDuTelephone, type SaisieDuTelephone } from "@/components/malica/champ-du-telephone";
+import { files, FichierNonPdf, type PickedFile } from "@/capabilities/files";
+import { LigneDeLAdresse } from "@/components/malica/adresse-du-compte";
+import { CadreArrivee, PortraitDeMalica } from "@/components/malica/cadre-arrivee";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
-import { CadreArrivee, ListeDesEtapes } from "@/components/malica/cadre-arrivee";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { ChampDuTelephone, type SaisieDuTelephone } from "@/components/malica/champ-du-telephone";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { useArriveeVue } from "@/hooks/use-arrivee-vue";
+import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
 import { useI18n } from "@/i18n";
-import { writeActiveOrgId } from "@/lib/active-org";
+import { ouvrirLaSociete } from "@/lib/active-org";
+import { deposerUnPapier, TYPE_DE_LA_CARTE } from "@/lib/deposer-un-papier";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { noterAuJournal } from "@/lib/journal-atelier";
+import { RAISON_LONGUE } from "@/lib/lecture";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
 import { nomDuPays } from "@/lib/nom-du-pays";
+import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
 import { office } from "@/verticals/malica-office/composition";
-import type { OrgKind, TelephoneExamine } from "@malica/socle/ports/repositories";
+import { codeDeLecture } from "@malica/socle/issue-de-lecture";
+import type { TelephoneExamine } from "@malica/socle/ports/repositories";
 
-type Accueil = "email" | "google";
+const OU = "routes/_authenticated/onboarding";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
   staticData: { titre: "arrivee.societe.titre" },
@@ -59,195 +62,285 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  // Depuis une invitation à tenir la comptabilité d'une société, ou « Créer ma comptabilité »
-  // sur le site, l'écran s'ouvre déjà sur « comptabilité ». `accueil` : l'accès vient d'être créé.
-  // `suite` : la comptabilité créée revient à l'invitation qui l'attendait (seule suite admise).
+  // `nature` : une comptabilité, depuis « Je suis comptable », une invitation à tenir celle d'une
+  // société, ou le site. `suite` : la comptabilité créée revient à l'invitation qui l'attendait (seule suite admise).
   validateSearch: (
     search: Record<string, unknown>,
-  ): { nature?: "cabinet"; accueil?: Accueil; suite?: "/invitation" } => ({
+  ): { nature?: "cabinet"; suite?: "/invitation" } => ({
     ...(search["nature"] === "cabinet" ? { nature: "cabinet" as const } : {}),
     ...(search["suite"] === "/invitation" ? { suite: "/invitation" as const } : {}),
-    ...(search["accueil"] === "email" || search["accueil"] === "google"
-      ? { accueil: search["accueil"] }
-      : {}),
   }),
   component: Onboarding,
 });
 
+/** Ce que la carte a dit, et la carte elle-même, à ranger une fois la société créée. */
+interface CarteLue {
+  nom: string;
+  matricule: string;
+  papier: () => Promise<PickedFile | null>;
+}
+
 function Onboarding() {
   const navigate = useNavigate();
-  const { accueil } = Route.useSearch();
-  // L'écran d'avant le formulaire est passé : « Continuer » ou « Reprendre ».
-  const [introPassee, setIntroPassee] = useState(false);
+  const { nature } = Route.useSearch();
   const orgs = useQuery({
     queryKey: ["my-organizations"],
     queryFn: () => office().identity.listMyOrganizations(),
   });
+  const juridictions = useJuridictions();
+  // `null` : la bienvenue. Sinon la fiche, remplie par la carte ou vide.
+  const [fiche, setFiche] = useState<{ carte: CarteLue | null; jurisdiction: string } | null>(null);
 
-  // Un compte qui a déjà une organisation vient en ajouter une : ni bienvenue ni reprise.
-  const intro: "bienvenue" | "reprise" | null = introPassee
-    ? null
-    : accueil
-      ? "bienvenue"
-      : orgs.isSuccess && orgs.data.length === 0
-        ? "reprise"
-        : null;
-
-  if (!accueil && orgs.isPending) return <CadreArrivee>{null}</CadreArrivee>;
-  if (intro === "bienvenue")
-    return <Bienvenue via={accueil!} onContinuer={() => setIntroPassee(true)} />;
-  if (intro === "reprise") return <Reprise onReprendre={() => setIntroPassee(true)} />;
+  if (orgs.isPending) return <CadreArrivee>{null}</CadreArrivee>;
+  // Sans la liste, rien ne dit si c'est un compte neuf : la fiche ne s'ouvre pas à sa place.
+  if (orgs.data === undefined)
+    return (
+      <CadreArrivee>
+        <LectureEnEchec lectures={[orgs]} ou={OU} surface="societe" />
+        <span className="arv-espace" />
+        <SeDeconnecter className="arv-bouton" data-genre="second" />
+      </CadreArrivee>
+    );
+  // Qui a déjà une organisation en ajoute une : la fiche, sans bienvenue.
+  const premiere = orgs.data.length === 0;
+  if (premiere && nature !== "cabinet" && !fiche)
+    return (
+      <Bienvenue
+        lecture={juridictions}
+        onFiche={(carte, jurisdiction) => setFiche({ carte, jurisdiction })}
+      />
+    );
   return (
     <VotreSociete
-      retour={() => (introPassee ? setIntroPassee(false) : void navigate({ to: "/office" }))}
+      key={nature ?? "pme"}
+      juridictions={juridictions}
+      carte={fiche?.carte ?? null}
+      jurisdictionChoisie={fiche?.jurisdiction ?? ""}
+      retour={() => {
+        if (!premiere) void navigate({ to: "/office" });
+        else if (nature === "cabinet") void navigate({ to: "/onboarding", search: {} });
+        else setFiche(null);
+      }}
     />
   );
 }
 
-/** Le prénom pour saluer, s'il a été donné ; sinon le salut nu. */
-function usePrenom(): string | null {
+type LectureDesJuridictions = ReturnType<typeof useJuridictions>;
+
+/** Les juridictions en vigueur : une option s'affiche parce qu'un pack l'est, jamais par le code. */
+function useJuridictions() {
+  return useQuery({
+    queryKey: ["juridictions"],
+    queryFn: () => office().referential.juridictions(),
+  });
+}
+
+/** Le menu des juridictions, seulement quand il y a un choix à faire. */
+function ChoixDeLaJuridiction({
+  juridictions,
+  valeur,
+  onChange,
+}: {
+  juridictions: readonly { jurisdiction: string; currency: string }[];
+  valeur: string;
+  onChange: (jurisdiction: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  return (
+    <label className="arv-champ">
+      {t("onboarding.jurisdiction")}
+      <select value={valeur} onChange={(e) => onChange(e.target.value)} required>
+        <option value="" disabled>
+          {t("onboarding.jurisdiction.choose")}
+        </option>
+        {juridictions.map((j) => (
+          <option key={j.jurisdiction} value={j.jurisdiction}>
+            {t("arrivee.societe.juridiction", {
+              pays: nomDuPays(j.jurisdiction, locale),
+              devise: j.currency,
+            })}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Bienvenue({
+  lecture: lues,
+  onFiche,
+}: {
+  lecture: LectureDesJuridictions;
+  onFiche: (carte: CarteLue | null, jurisdiction: string) => void;
+}) {
+  const { t } = useI18n();
+  const juridictions = lues.data ?? [];
   const profil = useQuery({
     queryKey: ["mon-profil"],
     queryFn: () => office().identity.monProfil(),
     staleTime: 5 * 60_000,
   });
-  return nomPourSaluer(profil.data);
-}
+  const prenom = nomPourSaluer(profil.data);
+  const [choix, setChoix] = useState("");
+  const jurisdiction = choix || (juridictions.length === 1 ? juridictions[0]!.jurisdiction : "");
+  const [erreur, setErreur] = useState<string | null>(null);
 
-function IconeCourriel() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden>
-      <rect
-        x="3"
-        y="5"
-        width="18"
-        height="14"
-        rx="2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-      <path d="M3.5 6.5L12 13l8.5-6.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-
-function IconeGoogle() {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden>
-      <path
-        fill="#EA4335"
-        d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"
-      />
-      <path
-        fill="#4285F4"
-        d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"
-      />
-      <path
-        fill="#34A853"
-        d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"
-      />
-    </svg>
-  );
-}
-
-/** A3 — le compte est créé, on le dit. */
-function Bienvenue({ via, onContinuer }: { via: Accueil; onContinuer: () => void }) {
-  const { t } = useI18n();
-  const prenom = usePrenom();
-  const compte = useQuery({ queryKey: ["compte"], queryFn: () => office().auth.session() });
-  const adresse = useQuery({
-    queryKey: ["adresse-confirmee"],
-    queryFn: () => office().auth.adresseConfirmee(),
-    retry: false,
-    enabled: via === "email",
+  const lecture = useMutation({
+    mutationFn: async (carte: { image: Blob; papier: CarteLue["papier"] }) => {
+      const { carte: lue } = await office().malica.lireCarte({
+        jurisdiction,
+        fichier: carte.image,
+      });
+      return {
+        nom: lue.raison_sociale ?? "",
+        matricule: lue.matricule_fiscal ?? "",
+        papier: carte.papier,
+      };
+    },
+    onMutate: () => setErreur(null),
+    onSuccess: (lue) => {
+      if (lue.nom || lue.matricule) onFiche(lue, jurisdiction);
+      else setErreur(t(RAISON_LONGUE["lecture.illisible"]));
+    },
+    onError: (e: unknown) => {
+      // La lecture parle en codes : la même phrase que pour une pièce.
+      const code = e instanceof Error ? codeDeLecture(e.message) : null;
+      setErreur(code ? t(RAISON_LONGUE[code]) : texteDeLErreur(e, OU, t("common.error")));
+    },
   });
+  const importer = useMutation({
+    // Une carte se lit sur une face : un seul fichier.
+    mutationFn: async (moyen: "photo" | "fichier") =>
+      (await files.choisir(moyen, false))[0] ?? null,
+    onMutate: () => setErreur(null),
+    onSuccess: (pris) => {
+      if (pris) lecture.mutate({ image: pris.blob, papier: () => Promise.resolve(pris) });
+    },
+    onError: (e: unknown) =>
+      setErreur(
+        e instanceof FichierNonPdf
+          ? t("pme.file.pasUnPdf", { noms: e.noms.join(", ") })
+          : texteDeLErreur(e, OU, t("common.error")),
+      ),
+  });
+  const prise = usePriseDeVue({
+    pagesMax: 1,
+    surPages: (pages, dejaCadree) => {
+      const image = pages[0];
+      // L'œil lit l'image ; la bibliothèque garde un PDF, comme pour toute pièce photographiée.
+      if (image)
+        lecture.mutate({
+          image,
+          papier: () => files.scanPages([image], { dejaCadree }, "carte"),
+        });
+    },
+    surRepli: () => importer.mutate("photo"),
+  });
+  const sansJuridiction = jurisdiction === "";
+  const occupe = lecture.isPending || importer.isPending;
+
   return (
-    <CadreArrivee etape="acces">
+    <CadreArrivee>
       <span className="arv-espace" />
-      <span className="arv-rond">
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <path
-            d="M5 12.5l4.5 4.5L19 7.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
+      <PortraitDeMalica />
       <h1 className="arv-centre">
         {prenom ? t("arrivee.bienvenue.titre", { prenom }) : t("arrivee.bienvenue.titre.seul")}
       </h1>
-      <p className="arv-sous arv-centre">{t("arrivee.bienvenue.cree")}</p>
-      {via === "google" && compte.data ? (
-        <span className="arv-etiquette">
-          <IconeGoogle />
-          {compte.data.email}
-        </span>
+      <p className="arv-sous arv-centre" role="status">
+        {t(lecture.isPending ? "arrivee.bienvenue.lecture" : "arrivee.bienvenue.sous")}
+      </p>
+      {/* Sans elles, la carte ne se lit pas : on dit pourquoi les gestes attendent. */}
+      <LectureEnEchec lectures={[lues]} ou={OU} surface="societe" />
+      {juridictions.length > 1 ? (
+        <ChoixDeLaJuridiction
+          juridictions={juridictions}
+          valeur={jurisdiction}
+          onChange={setChoix}
+        />
       ) : null}
-      {via === "email" && adresse.data === false ? (
-        <span className="arv-etiquette" role="status">
-          <IconeCourriel />
-          {t("arrivee.bienvenue.lien")}
-        </span>
+      {erreur ? (
+        <p role="alert" className="arv-msg" data-ton="erreur">
+          {erreur}
+        </p>
       ) : null}
       <span className="arv-espace" />
-      <button type="button" className="arv-bouton" onClick={onContinuer}>
-        {t("arrivee.continuer")}
+      <button
+        type="button"
+        className="arv-bouton"
+        disabled={occupe || sansJuridiction}
+        aria-busy={occupe || undefined}
+        onClick={prise.photographier}
+      >
+        {occupe ? t("auth.pending") : t("arrivee.bienvenue.photographier")}
       </button>
+      <button
+        type="button"
+        className="arv-bouton"
+        data-genre="second"
+        disabled={occupe}
+        onClick={() => onFiche(null, jurisdiction)}
+      >
+        {t("arrivee.bienvenue.sansCarte")}
+      </button>
+      <p className="arv-pied">
+        <button
+          type="button"
+          className="arv-lien"
+          disabled={occupe || sansJuridiction}
+          onClick={() => importer.mutate("fichier")}
+        >
+          {t("arrivee.bienvenue.importer")}
+        </button>
+        {" · "}
+        <Link to="/onboarding" search={{ nature: "cabinet" }} className="arv-lien">
+          {t("arrivee.bienvenue.comptable")}
+        </Link>
+      </p>
+      {/* Un compte sans société n'a pas d'autre écran : on doit pouvoir partir d'ici (A-03).
+          Tant que l'adresse se corrige, « Modifier » porte aussi la sortie. */}
+      <LigneDeLAdresse
+        dire={(adresse) => (
+          <p className="arv-pied">
+            {t("arrivee.bienvenue.compte")} {adresse}
+          </p>
+        )}
+      >
+        <p className="arv-pied">
+          <SeDeconnecter className="arv-lien" data-discret />
+        </p>
+      </LigneDeLAdresse>
+      {prise.ecran}
     </CadreArrivee>
   );
 }
 
-/** A4 — un compte sans société revient : on reprend où il était. */
-function Reprise({ onReprendre }: { onReprendre: () => void }) {
-  const { t } = useI18n();
-  const prenom = usePrenom();
-  return (
-    <CadreArrivee>
-      <h1>{prenom ? t("arrivee.reprise.titre", { prenom }) : t("arrivee.reprise.titre.seul")}</h1>
-      <p className="arv-sous">{t("arrivee.reprise.sous")}</p>
-      <ListeDesEtapes courante="societe" className="arv-liste" />
-      <span className="arv-espace" />
-      <button type="button" className="arv-bouton" onClick={onReprendre}>
-        {t("arrivee.reprise.reprendre")}
-      </button>
-      {/* Un compte sans société n'a pas d'autre écran : il doit pouvoir partir d'ici (A-03). */}
-      <SeDeconnecter className="arv-bouton" data-genre="second" />
-    </CadreArrivee>
-  );
-}
-
-/** B — la société (ou la comptabilité) : raison sociale, matricule fiscal. */
-function VotreSociete({ retour }: { retour: () => void }) {
+/** La société ou la comptabilité, à confirmer ou à remplir. */
+function VotreSociete({
+  juridictions,
+  carte,
+  jurisdictionChoisie,
+  retour,
+}: {
+  juridictions: LectureDesJuridictions;
+  carte: CarteLue | null;
+  jurisdictionChoisie: string;
+  retour: () => void;
+}) {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const arrivee = useArriveeVue();
   const { nature, suite } = Route.useSearch();
-  const [kind, setKind] = useState<OrgKind>(nature ?? "pme");
-  const [name, setName] = useState("");
-  const [legalId, setLegalId] = useState("");
+  const kind = nature ?? "pme";
+  const [name, setName] = useState(carte?.nom ?? "");
+  const [legalId, setLegalId] = useState(carte?.matricule ?? "");
   const [identifiantUnique, setIdentifiantUnique] = useState("");
-  const [jurisdiction, setJurisdiction] = useState("");
+  const [jurisdiction, setJurisdiction] = useState(jurisdictionChoisie);
   const [telephone, setTelephone] = useState<SaisieDuTelephone>({ pays: "", saisie: "" });
   const [examenDuTelephone, setExamenDuTelephone] = useState<TelephoneExamine | null>(null);
   const [essaye, setEssaye] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Les juridictions viennent du référentiel : une option s'affiche parce qu'un
-  // pack est en vigueur, jamais parce qu'un code l'a écrite.
-  const juridictions = useQuery({
-    queryKey: ["juridictions"],
-    queryFn: () => office().referential.juridictions(),
-  });
 
   // Une seule juridiction disponible : elle est choisie d'office. Ce n'est pas
   // un défaut en dur — c'est le référentiel qui n'en propose qu'une.
@@ -285,40 +378,36 @@ function VotreSociete({ retour }: { retour: () => void }) {
       });
       await queryClient.invalidateQueries();
       if (kind === "pme") {
-        // La société créée est celle de l'en-tête ; elle a été confirmée ici, l'ancienne
-        // vérification n'a plus lieu d'être : on passe à l'offre.
-        writeActiveOrgId(tenantId);
+        // La société créée est celle de l'en-tête ; elle vient d'être confirmée ici, l'ancienne
+        // vérification n'a plus lieu d'être.
+        ouvrirLaSociete(tenantId);
         arrivee.marquerVue();
-        await navigate({ to: "/pme/suite", search: { etape: "forfait" } });
+        if (carte) void ranger(carte, tenantId);
+        await navigate({ to: "/pme" });
       } else {
         // Venue d'une invitation à tenir une comptabilité : elle y revient pour accepter le mandat.
         await navigate({ to: suite ?? "/office" });
       }
     } catch (err) {
-      setError(texteDeLErreur(err, "routes/_authenticated/onboarding", t("onboarding.error")));
+      setError(texteDeLErreur(err, OU, t("onboarding.error")));
     } finally {
       setPending(false);
     }
   }
 
-  const titre = t("arrivee.societe.titre");
   return (
-    <CadreArrivee titre={titre} retour={retour} etape="societe">
+    <CadreArrivee retour={retour}>
       <form onSubmit={onSubmit} className="arv-colonne">
-        <h1 className="arv-titre-pc">{titre}</h1>
-        <div className="arv-segment" role="radiogroup" aria-label={t("onboarding.kind")}>
-          {(["pme", "cabinet"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={kind === k}
-              onClick={() => setKind(k)}
-            >
-              {k === "pme" ? t("arrivee.societe.pme") : t("arrivee.societe.cabinet")}
-            </button>
-          ))}
-        </div>
+        <h1>
+          {t(
+            carte
+              ? "arrivee.societe.lue"
+              : kind === "cabinet"
+                ? "arrivee.compta.titre"
+                : "arrivee.societe.titre",
+          )}
+        </h1>
+        {carte ? <p className="arv-sous">{t("arrivee.societe.lue.sous")}</p> : null}
 
         <label className="arv-champ">
           {t("onboarding.name")}
@@ -338,27 +427,30 @@ function VotreSociete({ retour }: { retour: () => void }) {
             onChange={setLegalId}
             data-matricule
           />
-          <span className="arv-aide">{t("pme.bienvenue.matricule.aide")}</span>
+          {carte ? null : <span className="arv-aide">{t("pme.bienvenue.matricule.aide")}</span>}
         </label>
 
-        <label className="arv-champ">
-          {t("onboarding.identifiantUnique")}
-          <input
-            value={identifiantUnique}
-            // Collé et en majuscule, comme le matricule : « 1958330 v » s'écrit « 1958330V »
-            // (ni espace ni séparateur, la lettre en majuscule même tapée en minuscule).
-            onChange={(e) =>
-              setIdentifiantUnique(e.target.value.replace(/[^\p{L}\p{Nd}]/gu, "").toUpperCase())
-            }
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={32}
-            dir="ltr"
-            data-identifiant-unique
-          />
-          <span className="arv-aide">{t("onboarding.identifiantUnique.aide")}</span>
-        </label>
+        {/* La carte confirmée tient en trois champs ; l'identifiant du registre se tape sans elle. */}
+        {carte ? null : (
+          <label className="arv-champ">
+            {t("onboarding.identifiantUnique")}
+            <input
+              value={identifiantUnique}
+              // Collé et en majuscule, comme le matricule : « 1958330 v » s'écrit « 1958330V »
+              // (ni espace ni séparateur, la lettre en majuscule même tapée en minuscule).
+              onChange={(e) =>
+                setIdentifiantUnique(e.target.value.replace(/[^\p{L}\p{Nd}]/gu, "").toUpperCase())
+              }
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={32}
+              dir="ltr"
+              data-identifiant-unique
+            />
+            <span className="arv-aide">{t("onboarding.identifiantUnique.aide")}</span>
+          </label>
+        )}
 
         <ChampDuTelephone
           juridiction={choisie}
@@ -373,7 +465,8 @@ function VotreSociete({ retour }: { retour: () => void }) {
          * une seule option ne demande rien ; on la dit, en une pastille. Plusieurs juridictions :
          * le menu revient.
          */}
-        {juridictions.data?.length === 1 ? (
+        <LectureEnEchec lectures={[juridictions]} ou={OU} surface="societe" />
+        {juridictions.isError && !juridictions.data ? null : juridictions.data?.length === 1 ? (
           <span className="arv-puce" data-juridiction-unique>
             {t("arrivee.societe.juridiction", {
               pays: nomDuPays(juridictions.data[0]!.jurisdiction, locale),
@@ -381,27 +474,11 @@ function VotreSociete({ retour }: { retour: () => void }) {
             })}
           </span>
         ) : (
-          <label className="arv-champ">
-            {t("onboarding.jurisdiction")}
-            <select
-              value={choisie}
-              onChange={(e) => setJurisdiction(e.target.value)}
-              required
-              disabled={juridictions.isPending}
-            >
-              <option value="" disabled>
-                {t("onboarding.jurisdiction.choose")}
-              </option>
-              {(juridictions.data ?? []).map((j) => (
-                <option key={j.jurisdiction} value={j.jurisdiction}>
-                  {t("arrivee.societe.juridiction", {
-                    pays: nomDuPays(j.jurisdiction, locale),
-                    devise: j.currency,
-                  })}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ChoixDeLaJuridiction
+            juridictions={juridictions.data ?? []}
+            valeur={choisie}
+            onChange={setJurisdiction}
+          />
         )}
 
         {error ? (
@@ -413,13 +490,36 @@ function VotreSociete({ retour }: { retour: () => void }) {
         <span className="arv-espace" />
 
         <button type="submit" disabled={pending} className="arv-bouton">
-          {pending ? t("auth.pending") : t("arrivee.continuer")}
+          {pending
+            ? t("auth.pending")
+            : t(carte ? "arrivee.societe.confirmer" : "arrivee.continuer")}
         </button>
-        {/* Un compte sans société n'a pas d'autre écran : il doit pouvoir partir d'ici (A-03). */}
-        <p className="arv-pied">
-          <SeDeconnecter className="arv-lien" data-discret />
-        </p>
+        {/* La flèche ramène à la bienvenue, qui a sa sortie : elle ne se redit pas sous la carte lue. */}
+        {carte ? null : (
+          <p className="arv-pied">
+            <SeDeconnecter className="arv-lien" data-discret />
+          </p>
+        )}
       </form>
     </CadreArrivee>
   );
+}
+
+/**
+ * La carte qui a rempli la fiche entre dans la bibliothèque, par le chemin de toute pièce. La société
+ * existe déjà : un rangement manqué se note, il ne retient personne à l'entrée.
+ */
+async function ranger(carte: CarteLue, tenantId: string): Promise<void> {
+  try {
+    const pris = await carte.papier();
+    if (!pris) return;
+    await deposerUnPapier(pris, {
+      tenantId,
+      entityId: null,
+      vis: visibiliteALaCapture({ mandatActif: false }),
+      documentKind: TYPE_DE_LA_CARTE,
+    });
+  } catch (e) {
+    noterAuJournal(OU, e);
+  }
 }

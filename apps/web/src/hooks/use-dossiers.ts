@@ -44,6 +44,8 @@ export function useDossiers() {
     /** Les grilles que le crayon propose sous leur type (un chèque, une vignette…). */
     grilles: grilles.data ?? [],
     pret: dossiers.isSuccess && types.isSuccess,
+    /** Les deux lectures sans lesquelles rien ne se range : à montrer quand elles échouent. */
+    lectures: [dossiers, types] as const,
     parCode: (code: string | null | undefined) => liste.find((d) => d.code === code) ?? null,
     /** Le dossier où se range une pièce sans type (« Je ne sais pas », rien de reconnu). */
     inconnu: liste.find((d) => d.recoitLInconnu) ?? null,

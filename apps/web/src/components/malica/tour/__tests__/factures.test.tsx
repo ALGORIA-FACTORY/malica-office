@@ -107,8 +107,17 @@ import {
   ReglerLesFactures,
 } from "../factures";
 
-function monter(Ecran: ComponentType, factures = FACTURES) {
-  tour.reglageFactures.mockResolvedValue({ en_vigueur: EN_VIGUEUR, a_venir: [] });
+function monter(
+  Ecran: ComponentType,
+  {
+    factures = FACTURES,
+    reglage = { en_vigueur: EN_VIGUEUR, a_venir: [] },
+  }: {
+    factures?: typeof FACTURES;
+    reglage?: { en_vigueur: ReglageDesFactures | null; a_venir: ReglageDesFactures[] };
+  } = {},
+) {
+  tour.reglageFactures.mockResolvedValue(reglage);
   tour.facturesEmises.mockResolvedValue(factures);
   return render(
     <QueryClientProvider
@@ -155,6 +164,28 @@ describe("Tour › Factures, le réglage", () => {
     expect(saisie.banque_iban).toBeNull();
     expect(motif).toBe("Coordonnées d'essai");
     expect(await screen.findByText("tour.fait")).toBeTruthy();
+  });
+});
+
+describe("Tour › Factures, sans réglage en base", () => {
+  it("le nombre de chiffres ne se devine pas : le champ est vide, et rien ne s'enregistre sans lui", async () => {
+    monter(ReglerLesFactures, { reglage: { en_vigueur: null, a_venir: [] } });
+    await waitFor(() => expect(tour.reglageFactures).toHaveBeenCalled());
+    const chiffres = screen.getByLabelText("tour.factures.chiffres") as HTMLInputElement;
+    expect(chiffres.value).toBe("");
+    fireEvent.change(screen.getByLabelText("tour.factures.serie"), { target: { value: "ES" } });
+    fireEvent.change(screen.getByLabelText("common.motif"), { target: { value: "Série d'essai" } });
+    const enregistrer = screen.getByText("tour.enregistrer") as HTMLButtonElement;
+    expect(enregistrer.disabled).toBe(true);
+    // Un numéro d'exemple ne se montre pas avant d'être connu.
+    expect(screen.queryByText(/^ES-\d{4}-/)).toBeNull();
+
+    fireEvent.change(chiffres, { target: { value: "5" } });
+    expect(screen.getByText(/^ES-\d{4}-00001$/)).toBeTruthy();
+    expect(enregistrer.disabled).toBe(false);
+    fireEvent.change(chiffres, { target: { value: "" } });
+    expect(chiffres.value).toBe("");
+    expect(enregistrer.disabled).toBe(true);
   });
 });
 
@@ -209,17 +240,19 @@ describe("Tour › Factures émises", () => {
 
 describe("Tour › Factures émises, une facture annulée et son avoir", () => {
   it("ne se renvoient pas et ne se créditent plus ; elles se téléchargent", async () => {
-    monter(LesFacturesEmises, [
-      { ...FACTURES[0]!, etat: "annulee", reste_a_crediter: "0.000" },
-      {
-        ...FACTURES[0]!,
-        facture_id: "f-avoir",
-        numero: "AV-1",
-        etat: null,
-        avoir_de: "f-pme",
-        reste_a_crediter: null,
-      },
-    ]);
+    monter(LesFacturesEmises, {
+      factures: [
+        { ...FACTURES[0]!, etat: "annulee", reste_a_crediter: "0.000" },
+        {
+          ...FACTURES[0]!,
+          facture_id: "f-avoir",
+          numero: "AV-1",
+          etat: null,
+          avoir_de: "f-pme",
+          reste_a_crediter: null,
+        },
+      ],
+    });
     expect(await screen.findByText("AV-1")).toBeTruthy();
     expect(screen.getAllByText("tour.factures.telecharger")).toHaveLength(2);
     expect(screen.queryByText("tour.factures.renvoyer")).toBeNull();
@@ -282,7 +315,7 @@ describe("Tour › Factures émises, ce que l'avoir dit de l'abonnement", () => 
       numero: "AV-1",
       a_crediter_aussi: { numero: "MO-TN-I11-2026-000009", montant_ht: "12.500" },
     });
-    monter(LesFacturesEmises, EN_COURS);
+    monter(LesFacturesEmises, { factures: EN_COURS });
     fireEvent.click(await screen.findByText("tour.factures.avoir"));
     poser("raison", "Contrat rompu d'un accord");
     expect(emettre().disabled).toBe(true);
@@ -306,7 +339,7 @@ describe("Tour › Factures émises, ce que l'avoir dit de l'abonnement", () => 
 
   it("un jour refusé par la base se dit, et rien ne part", async () => {
     tour.creditALArret.mockRejectedValueOnce(new Error("refus.avoir.periode_terminee"));
-    monter(LesFacturesEmises, EN_COURS);
+    monter(LesFacturesEmises, { factures: EN_COURS });
     fireEvent.click(await screen.findByText("tour.factures.avoir"));
     poser("raison", "Contrat rompu d'un accord");
     poser("erreur", "non");
@@ -333,7 +366,7 @@ describe("Tour › Factures émises, ce que l'avoir dit de l'abonnement", () => 
     ],
   };
   const ouvrir = async () => {
-    monter(LesFacturesEmises, EN_COURS);
+    monter(LesFacturesEmises, { factures: EN_COURS });
     fireEvent.click(await screen.findByText("tour.factures.avoir"));
     poser("raison", "Nom du client mal écrit");
     poser("suite", "remplacee");
@@ -408,7 +441,7 @@ describe("Tour › Factures émises, ce que l'avoir dit de l'abonnement", () => 
   });
 
   it("une période finie ne demande pas ce que devient l'abonnement", async () => {
-    monter(LesFacturesEmises, [FACTURES[0]!]);
+    monter(LesFacturesEmises, { factures: [FACTURES[0]!] });
     fireEvent.click(await screen.findByText("tour.factures.avoir"));
     expect(screen.queryByLabelText("tour.factures.avoir.suite")).toBeNull();
     poser("raison", "Remise accordée après coup");

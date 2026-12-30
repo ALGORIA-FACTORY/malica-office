@@ -26,6 +26,7 @@ describe("la suite après connexion", () => {
 
   it("n'ouvre l'onglet de création d'accès que sur demande explicite", () => {
     expect(lireSuite({ mode: "signup" })).toEqual({ mode: "signup" });
+    expect(lireSuite({ mode: "forgot" })).toEqual({ mode: "forgot" });
     expect(lireSuite({ mode: "admin" })).toEqual({});
   });
 

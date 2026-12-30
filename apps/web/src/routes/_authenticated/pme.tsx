@@ -21,6 +21,7 @@ import { BandeauTelephoneManquant } from "@/components/malica/bandeau-telephone-
 import { EntetePme } from "@/components/malica/entete-pme";
 import { useAbonnementSuitLesAlertes } from "@/hooks/use-relire-l-abonnement";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaAvatar, MarqueRg } from "@/components/malica/office-ui";
 import { useTransitionDEcran } from "@/components/malica/mouvement";
 import {
@@ -28,10 +29,13 @@ import {
   type CaptureKind,
   type PieceARemplacer,
 } from "@/components/malica/pme-context";
+import { FeuillePourQui } from "@/components/malica/pour-qui";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { SelecteurDeSociete } from "@/components/malica/selecteur-de-societe";
 import { SurfacePme } from "@/components/malica/surface-pme";
 import { useFileDAttente } from "@/hooks/use-file-d-attente";
+import { useForfait } from "@/hooks/use-forfait";
+import { useLirePackDuPays } from "@/hooks/use-pack-du-pays";
 import { SUR_L_APPAREIL, rafraichir, reseauPresent } from "@/lib/hors-ligne/geste-sur-l-appareil";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useDepotDeFichiers } from "@/hooks/use-depot-de-fichiers";
@@ -52,7 +56,7 @@ import {
   writeVueConsolidee,
 } from "@/lib/active-org";
 import { vueSousToutes } from "@/lib/toutes-les-societes";
-import { vidage } from "@/lib/hors-ligne";
+import { photosEnAttente, vidage } from "@/lib/hors-ligne";
 import { deposerUnPapier } from "@/lib/deposer-un-papier";
 import { FilePleine } from "@/lib/hors-ligne/vidage";
 import { nomDeLaPersonne } from "@/lib/nom-de-la-personne";
@@ -252,30 +256,12 @@ function PmeLayout() {
    * hors du point de composition. Deux clés de cache pour la même donnée,
    * deux allers-retours, et deux règles de dégradation qui ne jugeaient pas
    * le même fait.
-   *
-   * La clé PORTE la société (20 octobre 2026) : un propriétaire peut en
-   * détenir plusieurs, chacune avec sa licence. Sans elle, la base refusait
-   * de choisir et toutes ses pages tombaient en erreur ; avec une clé sans
-   * société, la seconde aurait affiché les compteurs de la première.
-   *
-   * `retry: false` : une licence absente n'est pas une panne à réessayer
-   * trois fois, et un compteur qui tarde ne doit jamais retenir la capture.
    */
-  const forfaitQuery = useQuery({
-    queryKey: ["mon-forfait", org?.id],
-    queryFn: () => office().facturation.monForfait(org!.id),
-    enabled: !!org,
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  });
+  const forfaitQuery = useForfait(org?.id);
   // Ce que chaque offre ouvre se lit dans le catalogue, pas dans son nom.
   const catalogue = useCatalogueDesOffres().data;
 
-  const packQuery = useQuery({
-    queryKey: ["ref-pack", org?.jurisdiction],
-    queryFn: () => office().referential.activePack(org!.jurisdiction),
-    enabled: !!org,
-  });
+  const packQuery = useLirePackDuPays(org?.jurisdiction);
 
   const entityId =
     (entitiesQuery.data ?? []).find((e) => e.isDefault)?.id ?? entitiesQuery.data?.[0]?.id ?? null;
@@ -319,7 +305,53 @@ function PmeLayout() {
    * Dix questions d'affilée, c'est dix occasions d'abandonner, et la dixième
    * reçoit une réponse au hasard.
    */
-  const [aTyper, setATyper] = useState<PickedFile[]>([]);
+  const [aTyper, setATyper] = useState<{ lot: PickedFile[]; societe: string } | null>(null);
+  /*
+   * AVEC PLUSIEURS SOCIÉTÉS, « POUR QUI ? » SE DEMANDE D'ABORD, avant de ranger quoi que ce soit :
+   * les photos naissent dans la société choisie. Une société archivée ne reçoit rien, elle ne se
+   * propose pas.
+   */
+  const [aSituer, setASituer] = useState<PickedFile[]>([]);
+  const societesQuiRecoivent = pmeOrgs.filter((o) => !o.archiveeLe);
+
+  /** La société est sue : le lot entre dans son dossier, dans l'espace privé, ou dit son type. */
+  const rangerChez = (lot: readonly PickedFile[], societe: string) => {
+    // Ouvert depuis un dossier (planche 9) : la pièce y entre, sans que la
+    // question du type se repose. La lecture aura le dernier mot.
+    const dossier = dossierParCode(contexteDeCapture?.dossier);
+    if (dossier) capture.mutate({ lot, societe, documentKind: dossier.typeParDefaut });
+    // Venu de Privé (planche 10) : un papier pour soi n'est ni un achat ni
+    // une vente ; il ira dans un rayon, pas dans un dossier de la société.
+    else if (contexteDeCapture?.pour === "moi")
+      capture.mutate({ lot, societe, documentKind: null });
+    else setATyper((deja) => ({ lot: [...(deja?.lot ?? []), ...lot], societe }));
+  };
+  /** Demander ce qui manque pour ranger ce lot. Un second lot s'ajoute au premier, il ne le remplace pas. */
+  const demanderPour = (lot: readonly PickedFile[]) => {
+    if (societesQuiRecoivent.some((o) => o.id !== org?.id)) setASituer((deja) => [...deja, ...lot]);
+    else if (org) rangerChez(lot, org.id);
+  };
+
+  /*
+   * LES PHOTOS RESTÉES SANS RÉPONSE : l'application fermée pendant la question les a gardées sur
+   * l'appareil. On repose la question dès que les sociétés sont connues, une fois par ouverture.
+   */
+  const reprises = useRef(false);
+  const peutRecevoir = societesQuiRecoivent.length > 0;
+  const demander = useRef(demanderPour);
+  useEffect(() => {
+    demander.current = demanderPour;
+  });
+  useEffect(() => {
+    if (!peutRecevoir || reprises.current) return;
+    reprises.current = true;
+    void photosEnAttente()
+      .reprendre()
+      .then((lot) => {
+        if (lot.length > 0) demander.current(lot);
+      })
+      .catch((erreur: unknown) => globalThis.reportError(erreur));
+  }, [peutRecevoir]);
 
   /*
    * ================================== LA PHOTO QUI EN REMPLACE UNE AUTRE
@@ -372,15 +404,8 @@ function PmeLayout() {
         capture.mutate({ lot: choisis, documentKind: null, remplace });
         return;
       }
-      // Ouvert depuis un dossier (planche 9) : la pièce y entre, sans que la
-      // question du type se repose. La lecture aura le dernier mot.
-      const dossier = dossierParCode(contexteDeCapture?.dossier);
-      if (dossier) capture.mutate({ lot: choisis, documentKind: dossier.typeParDefaut });
-      // Venu de Privé (planche 10) : un papier pour soi n'est ni un achat ni
-      // une vente ; il ira dans un rayon, pas dans un dossier de la société.
-      else if (contexteDeCapture?.pour === "moi")
-        capture.mutate({ lot: choisis, documentKind: null });
-      else setATyper(choisis);
+      // Gardées sur l'appareil avant de demander : fermée ici, l'application reposera la question.
+      demanderPour(photosEnAttente().garder(choisis));
     },
     onError: (e: unknown) => {
       aRemplacer.current = null;
@@ -411,17 +436,25 @@ function PmeLayout() {
     mutationFn: async (input: {
       lot: readonly PickedFile[];
       documentKind: string | null;
+      /** La société choisie ; absente : celle de la pièce remplacée ou jointe, qui est ouverte. */
+      societe?: string;
       /** Le côté d'un type rangé des deux côtés, choisi à l'import (« Ventes → Avoir »). */
       coteDeclare?: "facture_achat" | "facture_vente" | undefined;
       remplace?: PieceARemplacer;
       joindre?: { id: string; vis: string };
     }) => {
       if (!org) return [];
+      photosEnAttente().repondre(input.lot);
+      const societe = input.societe ?? org.id;
+      // L'établissement d'une autre société que l'ouverte n'est pas demandé : aucun appel réseau ne
+      // passe avant le rangement, et la base lui donne celui par défaut.
+      const chez = { tenantId: societe, entityId: societe === org.id ? entityId : null };
       const identifiants: string[] = [];
       for (const [i, picked] of input.lot.entries()) {
         // Une pièce ne se remplace qu'une fois : par la première photo du lot.
         const id = await deposerUnePiece(
           picked,
+          chez,
           input.documentKind,
           i === 0 ? (input.remplace ?? null) : null,
           input.coteDeclare ?? null,
@@ -475,8 +508,11 @@ function PmeLayout() {
     onSuccess: async (identifiants, input) => {
       setCaptureError(null);
       if (!org) return;
+      // La société choisie s'ouvre avec ses photos : l'écran d'ajout est le sien.
+      const societe = input.societe ?? org.id;
+      if (societe !== org.id) selectOrg(societe);
       // Hors ligne, la relecture attend le réseau ; le geste, lui, n'attend pas (H-26).
-      await rafraichir(qc, ["pieces", org.id], clePiecesLues(org.id));
+      await rafraichir(qc, ["pieces", societe], clePiecesLues(societe));
       // La photo qui remplace a déjà sa destination : celle de l'ancienne.
       // Depuis une fiche, on l'ouvre à la place de l'ancienne ; hors ligne, la
       // liste la montre. Depuis le lot de la capture, elle y revient.
@@ -514,7 +550,8 @@ function PmeLayout() {
         search: suiteDuPassage(identifiants, contexteDeCapture),
       });
     },
-    onError: async (e: unknown) => {
+    onError: async (e: unknown, input) => {
+      photosEnAttente().redemander(input.lot);
       setCaptureError(
         e instanceof FilePleine
           ? t("pme.file.pleine")
@@ -533,11 +570,11 @@ function PmeLayout() {
 
   async function deposerUnePiece(
     picked: PickedFile,
+    chez: { tenantId: string; entityId: string | null },
     documentKind: string | null,
     remplace: PieceARemplacer | null,
     coteDeclare: "facture_achat" | "facture_vente" | null,
   ) {
-    if (!org) return null;
     // Une photo de remplacement est là où était l'ancienne ; la base le
     // redit (`piece_remplacer`), et la file sait ainsi si elle se lit.
     const vis =
@@ -551,8 +588,7 @@ function PmeLayout() {
      * photo n'est jamais à refaire.
      */
     const cle = await deposerUnPapier(picked, {
-      tenantId: org.id,
-      entityId,
+      ...chez,
       /*
        * ==================================== ELLE NAÎT CHEZ SON DIRIGEANT
        *
@@ -575,6 +611,7 @@ function PmeLayout() {
       coteDeclare,
       remplace: remplace?.id ?? null,
     });
+    await photosEnAttente().lacher(picked);
     // Hors ligne, rien ne viendra dans les 4 s : la pièce attend dans la file,
     // et l'écran le dit (bandeau, « Vos documents ») sans écran d'attente (H-26).
     if (!reseauPresent()) return null;
@@ -682,7 +719,7 @@ function PmeLayout() {
     staleTime: 10 * 60 * 1000,
   });
   const initiale = (
-    (nomDeLaPersonne(profil.data) ?? user.email).trim().charAt(0) || "·"
+    (nomDeLaPersonne(profil.data) ?? user.email ?? "").trim().charAt(0) || "·"
   ).toLocaleUpperCase(locale);
 
   // Le même compte que les réglages (`["compte"]`) : une seule requête.
@@ -859,9 +896,10 @@ function PmeLayout() {
         />
 
         <main className="flex min-h-0 flex-1 flex-col px-4 py-5">
+          <LectureEnEchec lectures={[orgsQuery]} ou="routes/_authenticated/pme" surface="societe" />
           {orgsQuery.isPending ? (
             <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-          ) : !org ? (
+          ) : !orgsQuery.data ? null : !org ? (
             <div className="border border-border bg-card p-6">
               <p className="text-sm text-muted-foreground">{t("pme.noorg")}</p>
               {/* Son Mon espace des sociétés quittées : il part avec le compte (lot 4). */}
@@ -937,23 +975,37 @@ function PmeLayout() {
           )}
         </main>
 
-        {aTyper.length > 0 ? (
+        {aSituer.length > 0 && !aTyper && org ? (
+          <FeuillePourQui
+            societes={societesQuiRecoivent.map((o) => ({
+              id: o.id,
+              name: o.name,
+              matricule: o.legalId ?? null,
+            }))}
+            ouverte={org.id}
+            nombre={aSituer.length}
+            onContinuer={(societe) => {
+              setASituer([]);
+              rangerChez(aSituer, societe);
+            }}
+          />
+        ) : null}
+
+        {aTyper ? (
           <QuestionDuType
-            documents={aTyper.map((p) => p.name)}
-            avis={avisSurLesPhotos(aTyper, t)}
+            documents={aTyper.lot.map((p) => p.name)}
+            avis={avisSurLesPhotos(aTyper.lot, t)}
             mode="capture"
             onRepondre={(code, sens) => {
-              const lot = aTyper;
-              setATyper([]);
-              capture.mutate({ lot, documentKind: code, coteDeclare: sens });
+              setATyper(null);
+              capture.mutate({ ...aTyper, documentKind: code, coteDeclare: sens });
             }}
             onPasser={() => {
               // Les fichiers sont deja choisis : passer les envoie sans type
               // plutot que de les perdre. Une photo refaite est le pire prix
               // qu'on puisse demander.
-              const lot = aTyper;
-              setATyper([]);
-              capture.mutate({ lot, documentKind: null });
+              setATyper(null);
+              capture.mutate({ ...aTyper, documentKind: null });
             }}
           />
         ) : null}

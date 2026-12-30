@@ -7,39 +7,44 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { EtablissementDeLaTour } from "@malica/socle/ports/repositories";
 
-import { BOUTON, CHAMP, SECONDAIRE, TEXTE, dateLisible, ltr, useRetour } from "./commun";
+import { BOUTON, CHAMP, SECONDAIRE, TEXTE, OU, dateLisible, ltr, useRetour } from "./commun";
 
 const cleDe = (organisation: string) => ["tour-etablissements", organisation] as const;
 
 export function LesEtablissements({ organisation }: { organisation: string }) {
   const { t } = useI18n();
-  const { data } = useQuery({
+  const etablissements = useQuery({
     queryKey: cleDe(organisation),
     queryFn: () => office().tour.etablissements(organisation),
   });
-  if (!data || data.length === 0) return null;
+  const data = etablissements.data ?? [];
+  if (data.length === 0 && !etablissements.isError) return null;
   const ouverts = data.filter((e) => e.ferme_le === null).length;
   return (
     <section aria-labelledby="etablissements-titre" className="space-y-2">
       <h3 id="etablissements-titre" className="text-[13px] font-semibold">
         {t("tour.etablissements.titre")}
       </h3>
-      <ul className="divide-y divide-border border-y border-border">
-        {data.map((e) => (
-          <UnEtablissement
-            key={e.id}
-            etablissement={e}
-            organisation={organisation}
-            seul={ouverts <= 1}
-          />
-        ))}
-      </ul>
+      <LectureEnEchec lectures={[etablissements]} ou={`${OU}/etablissements`} />
+      {data.length > 0 ? (
+        <ul className="divide-y divide-border border-y border-border">
+          {data.map((e) => (
+            <UnEtablissement
+              key={e.id}
+              etablissement={e}
+              organisation={organisation}
+              seul={ouverts <= 1}
+            />
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

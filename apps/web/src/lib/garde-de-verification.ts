@@ -21,6 +21,7 @@ export const CLE_DE_L_ALERTE: Record<CodeAlerteDeLecture, MessageKey> = {
   total_en_ecart: "pme.verif.alerte.total_en_ecart",
   calcul_incomplet: "pme.verif.alerte.calcul_incomplet",
   total_non_verifie: "pme.verif.alerte.total_non_verifie",
+  non_controlee: "pme.verif.alerte.non_controlee",
   avoir: "pme.verif.alerte.avoir",
   autre_societe: "pme.verif.alerte.autre_societe",
 };
@@ -35,6 +36,7 @@ export const CLE_DE_LA_PASTILLE: Record<CodeAlerteDeLecture, MessageKey> = {
   total_en_ecart: "cab.file.alerte.total_en_ecart",
   calcul_incomplet: "cab.file.alerte.calcul_incomplet",
   total_non_verifie: "cab.file.alerte.total_non_verifie",
+  non_controlee: "cab.file.alerte.non_controlee",
   avoir: "cab.file.alerte.avoir",
   autre_societe: "cab.file.alerte.autre_societe",
 };

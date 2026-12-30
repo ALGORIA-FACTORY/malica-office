@@ -30,7 +30,12 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
-import { consignerEnBase, purgerLeJournal } from "../db.ts";
+import {
+  consignerEnBase,
+  purgerLeJournal,
+  purgerLesEssais,
+  purgerLesVerifications,
+} from "../db.ts";
 import { introuvableLisible, refusLisible } from "../refus.ts";
 import {
   identifiantDerive,
@@ -661,11 +666,14 @@ export function tracerUnTravail<T>(
 export function demarrerLeJournal(): void {
   journal().demarrer();
   const purger = async () => {
-    try {
-      // Par paquets : la porte en purge un nombre borné à chaque appel.
-      while ((await purgerLeJournal()) > 0);
-    } catch (erreur) {
-      console.error("[journal] purge impossible :", (erreur as Error).message);
+    // Chaque purge va au bout de la sienne : l'échec de l'une n'arrête pas les autres.
+    for (const purgerUnPaquet of [purgerLeJournal, purgerLesVerifications, purgerLesEssais]) {
+      try {
+        // Par paquets : la porte en purge un nombre borné à chaque appel.
+        while ((await purgerUnPaquet()) > 0);
+      } catch (erreur) {
+        console.error("[journal] purge impossible :", (erreur as Error).message);
+      }
     }
   };
   void purger();

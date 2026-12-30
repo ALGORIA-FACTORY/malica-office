@@ -45,6 +45,7 @@ import { useMemo, useState } from "react";
 
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -89,6 +90,8 @@ export const Route = createFileRoute("/_authenticated/cabinet/propositions")({
   }),
   component: CabinetPropositions,
 });
+
+const OU = "routes/_authenticated/cabinet.propositions";
 
 function CabinetPropositions() {
   const { t, locale } = useI18n();
@@ -150,6 +153,9 @@ function CabinetPropositions() {
     queryKey: ["cab-par-recette", idsPieces],
     queryFn: () => office().fabrique.piecesLuesParRecette(idsPieces),
     enabled: idsPieces.length > 0,
+    // Un lot validé retire des pièces : la réponse d'avant couvre encore celles qui restent.
+    placeholderData: (avant, requete) =>
+      idsPieces.every((id) => requete?.queryKey[1]?.includes(id)) ? avant : undefined,
   });
   const lecteurDe = useMemo(
     () => new Map((parRecette.data ?? []).map((p) => [p.pieceId, p])),
@@ -223,8 +229,7 @@ function CabinetPropositions() {
   } | null>(null);
 
   /** La raison d'un échec, lisible : le refus métier tel que le serveur le dit. */
-  const raisonDe = (x: unknown) =>
-    texteDeLErreur(x, "routes/_authenticated/cabinet.propositions", t("common.error"));
+  const raisonDe = (x: unknown) => texteDeLErreur(x, OU, t("common.error"));
   const relireLaFile = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: ["cab-queue", org.id] }),
@@ -339,25 +344,15 @@ function CabinetPropositions() {
         ]
       : [];
 
-  const sources = [clients, queue, reglages, acces];
-  const panne = sources.find((source) => source.error)?.error;
-  if (panne || sources.some((source) => source.isPending)) {
+  // Sans savoir quelles pièces une recette a lues, aucune note ne s'affiche et rien ne se valide.
+  const sources = [clients, queue, reglages, acces, ...(idsPieces.length > 0 ? [parRecette] : [])];
+  const absentes = sources.filter((source) => !source.data);
+  if (absentes.length > 0) {
     return (
       <section className="space-y-4">
         <h1 className="text-2xl font-semibold">{t("cab.prop.titre")}</h1>
-        {panne ? (
-          <div role="alert">
-            <p>{texteDeLErreur(panne, "cabinet.propositions", t("common.error"))}</p>
-            <button
-              type="button"
-              className="min-h-[44px] underline"
-              onClick={() => {
-                for (const source of sources) void source.refetch();
-              }}
-            >
-              {t("doc.retry")}
-            </button>
-          </div>
+        {absentes.some((source) => source.isError) ? (
+          <LectureEnEchec lectures={sources} ou={OU} surface="comptabilite" />
         ) : (
           <p role="status">{t("common.loading")}</p>
         )}
@@ -371,6 +366,12 @@ function CabinetPropositions() {
         surtitre={<>{t("cab.prop.kicker")}</>}
         titre={<>{t("cab.prop.titre")}</>}
         chapeau={<>{t("cab.prop.doctrine")}</>}
+      />
+
+      <LectureEnEchec
+        lectures={[...sources, ecritures, membres, affectations]}
+        ou={OU}
+        surface="comptabilite"
       />
 
       {rows.length === 0 ? (
@@ -741,6 +742,7 @@ function GroupeClient({
       {ouvert ? (
         <div className="grid gap-6 border-t border-border p-4 xl:grid-cols-[1.7fr_1fr]">
           <div className="min-w-0 space-y-4">
+            <LectureEnEchec lectures={[...propositions, plan]} ou={OU} surface="comptabilite" />
             <div>
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="text-[12.5px] font-semibold uppercase tracking-[0.16em]">

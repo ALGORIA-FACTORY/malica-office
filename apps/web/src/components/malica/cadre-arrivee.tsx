@@ -1,10 +1,10 @@
 /**
  * Le cadre de l'arrivée et des espaces — le style intuitif validé sur le canevas (6 décembre 2026).
  *
- * Un seul dessin pour l'accès, la connexion, la bienvenue, la reprise, la société, l'offre, le
- * paiement, la comptabilité, le téléphone et le choix des espaces : en haut le retour (ou le
- * logo), la langue et la bascule clair / sombre ; sous l'en-tête, la barre des cinq étapes ;
- * puis une colonne. Sur poste de bureau, un panneau noir à gauche porte le logo et les étapes.
+ * Un seul dessin pour l'accès, la connexion, la bienvenue, la société, l'offre, le paiement, la
+ * comptabilité, le téléphone et le choix des espaces : en haut le retour (ou le logo), la langue et
+ * la bascule clair / sombre ; puis une colonne. Aucun compteur d'étapes : l'entrée tient en trois
+ * écrans. Sur poste de bureau, un panneau noir à gauche porte le logo.
  *
  * Le cadre est un écran plein (`fixed`, au-dessus de la mise en page de la société) : un écran
  * de l'arrivée ne montre ni la barre du bas ni le rail de la société. Sa feuille est
@@ -12,89 +12,39 @@
  */
 import type { ReactNode } from "react";
 
+import malicaSourire from "@/assets/malica-sourire.avif";
+import portraitMalica from "@/assets/malica.webp";
 import { MarqueRg } from "@/components/malica/office-ui";
 import { useApparence } from "@/components/malica/apparence";
-import { LOCALES, LOCALE_NAMES, useI18n, type Locale, type MessageKey } from "@/i18n";
+import { LOCALES, LOCALE_NAMES, useI18n, type Locale } from "@/i18n";
 import "@/styles-arrivee.css";
 
-/** Les cinq étapes de l'arrivée, dans l'ordre où elles s'enchaînent. */
-const ETAPES = {
-  acces: "arrivee.etape.acces",
-  societe: "arrivee.etape.societe",
-  offre: "arrivee.etape.offre",
-  comptabilite: "arrivee.etape.comptabilite",
-  telephone: "arrivee.etape.telephone",
-} as const satisfies Record<string, MessageKey>;
-
-export type EtapeDArrivee = keyof typeof ETAPES;
-
-const ORDRE = Object.keys(ETAPES) as EtapeDArrivee[];
-
-function etatDe(i: number, rang: number): "fait" | "courante" | "a-venir" {
-  return i < rang ? "fait" : i === rang ? "courante" : "a-venir";
-}
-
-/** La coche d'une étape faite. */
-function Coche() {
+/**
+ * Malica qui sourit. Elle s'anime, sauf pour qui a demandé moins de mouvement ; un navigateur qui
+ * ne lit pas l'AVIF montre son portrait. Ce format pèse cinq fois moins que le WebP animé, et le
+ * poids de l'application est compté (`scripts/budget-bundle.mjs`).
+ */
+export function MalicaSourit({ cote }: { cote: number }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden>
-      <path
-        d="M5 12.5l4.5 4.5L19 7.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <picture>
+      <source srcSet={portraitMalica} media="(prefers-reduced-motion: reduce)" />
+      <source srcSet={malicaSourire} type="image/avif" />
+      <img src={portraitMalica} alt="" width={cote} height={cote} />
+    </picture>
   );
 }
 
-/** Les étapes en liste, un rond par étape : le panneau du poste de bureau et la reprise. */
-export function ListeDesEtapes({
-  courante,
-  className,
-}: {
-  courante: EtapeDArrivee;
-  className?: string;
-}) {
-  const { t } = useI18n();
-  const rang = ORDRE.indexOf(courante);
+/** Malica en grand, en tête d'un écran qui accueille ou qui rassure. */
+export function PortraitDeMalica() {
   return (
-    <ol className={className} aria-label={t("arrivee.etapes")}>
-      {ORDRE.map((e, i) => (
-        <li key={e} data-etat={etatDe(i, rang)} aria-current={i === rang ? "step" : undefined}>
-          <span className="arv-pas">{i < rang ? <Coche /> : null}</span>
-          {t(ETAPES[e])}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function BarreDesEtapes({ courante }: { courante: EtapeDArrivee }) {
-  const { t } = useI18n();
-  const rang = ORDRE.indexOf(courante);
-  return (
-    <div className="arv-etapes">
-      <ol aria-hidden>
-        {ORDRE.map((e, i) => (
-          <li key={e} data-etat={etatDe(i, rang)} />
-        ))}
-      </ol>
-      <p>
-        {t("arrivee.etape.sur", {
-          n: String(rang + 1),
-          total: String(ORDRE.length),
-          nom: t(ETAPES[courante]),
-        })}
-      </p>
-    </div>
+    <span className="arv-malica-portrait" data-grand>
+      <MalicaSourit cote={132} />
+    </span>
   );
 }
 
 /** La langue, en pilules : FR · EN · ع. */
-function PilulesDeLangue() {
+export function PilulesDeLangue() {
   const { locale, setLocale, t } = useI18n();
   return (
     <div className="arv-groupe" role="group" aria-label={t("nav.language")}>
@@ -174,16 +124,13 @@ function Marque() {
 export function CadreArrivee({
   titre,
   retour,
-  etape,
   panneau = true,
   children,
 }: {
-  /** Le titre de la barre du haut ; sans titre, le logo. */
+  /** Le titre de la barre du haut ; sans titre, le logo, ou la flèche seule. */
   titre?: string | undefined;
   /** La flèche de retour, quand l'écran en a une. */
   retour?: (() => void) | undefined;
-  /** L'étape de l'arrivée ; sans étape, ni barre ni liste. */
-  etape?: EtapeDArrivee | undefined;
   /** Le panneau noir du poste de bureau ; le choix des espaces s'en passe. */
   panneau?: boolean | undefined;
   children: ReactNode;
@@ -194,7 +141,6 @@ export function CadreArrivee({
       {panneau ? (
         <aside className="arv-panneau">
           <Marque />
-          {etape ? <ListeDesEtapes courante={etape} /> : null}
           <p className="arv-principe">{t("auth.principle")}</p>
         </aside>
       ) : null}
@@ -213,15 +159,14 @@ export function CadreArrivee({
                 </svg>
               </button>
             ) : null}
-            {titre ? <span className="arv-titre-barre">{titre}</span> : <Marque />}
+            {titre ? <span className="arv-titre-barre">{titre}</span> : retour ? null : <Marque />}
           </div>
           <div className="arv-reglages">
             <PilulesDeLangue />
             <BasculeDApparence />
           </div>
         </header>
-        {etape ? <BarreDesEtapes courante={etape} /> : null}
-        <main className="arv-contenu" data-haut={etape ? undefined : ""}>
+        <main className="arv-contenu">
           <div className="arv-colonne">{children}</div>
         </main>
       </div>

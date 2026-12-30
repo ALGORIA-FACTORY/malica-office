@@ -11,6 +11,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { porteDEnvoi } from "./envoi-externe.ts";
 import { deviseDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
@@ -101,7 +102,7 @@ describe("une pièce hors facture ne part pas à l'invite de facture", { skip: !
   let packId: string;
 
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     const { rows } = await pool.query<{ id: string }>(
       `select id from ref_packs_v where jurisdiction = 'TN'
         and effective_from <= $1::date order by effective_from desc limit 1`,

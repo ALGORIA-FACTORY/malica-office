@@ -15,7 +15,8 @@ const adresse = (logiciel: string, image: string) =>
 
 export async function lireUneCapture(logiciel: string, image: string): Promise<Blob | null> {
   const reponse = await transport().appeler(adresse(logiciel, image));
-  if (reponse.status === 404) return null;
+  // 204 : pas encore déposée. 404 : la réponse d'un serveur d'avant, et d'un logiciel sans guide.
+  if (reponse.status === 204 || reponse.status === 404) return null;
   if (!reponse.ok) return refusDeLaReponse(reponse, "introuvable");
   return await reponse.blob();
 }

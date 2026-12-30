@@ -10,12 +10,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
-import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 export function DesignerLEmetteur() {
   const { t, locale } = useI18n();
@@ -53,7 +54,8 @@ export function DesignerLEmetteur() {
   });
 
   const e = emetteur.data;
-  const candidates = (trouvees.data ?? []).filter(
+  // Tant que l'émetteur en vigueur n'est pas lu, aucun autre ne se propose.
+  const candidates = (emetteur.isSuccess ? (trouvees.data ?? []) : []).filter(
     (o) => !e || o.organisation_id !== e.organisation_id,
   );
   return (
@@ -70,8 +72,13 @@ export function DesignerLEmetteur() {
                   )
                 : "—",
             })
-          : t("tour.emetteur.aucun")}
+          : emetteur.isPending
+            ? t("common.loading")
+            : emetteur.isSuccess
+              ? t("tour.emetteur.aucun")
+              : null}
       </p>
+      <LectureEnEchec lectures={[emetteur, trouvees]} ou={`${OU}/emetteur`} />
       <div className="mt-2 flex flex-col gap-2">
         <input
           value={texte}
@@ -138,7 +145,7 @@ export function DesignerLEmetteur() {
         ) : null}
       </div>
       {retour ? (
-        <p className={classe} role={role} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

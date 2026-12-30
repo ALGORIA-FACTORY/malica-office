@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   definir: vi.fn(),
   adresse: vi.fn(),
   examiner: vi.fn(),
+  restantes: vi.fn(),
   poserLogo: vi.fn(),
 }));
 vi.mock("@/lib/logo-de-l-organisation", () => ({
@@ -65,6 +66,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       definirOrganisation: api.definir,
       poserAdresse: api.adresse,
       examinerMatricule: api.examiner,
+      verificationsRestantes: api.restantes,
       logoDeLOrganisation: async () => null,
     },
   }),
@@ -91,6 +93,7 @@ beforeEach(() => {
   api.role = "expert";
   api.org = { ...api.org, legalId: null, adresse: null };
   api.definir.mockResolvedValue({});
+  api.restantes.mockResolvedValue(null);
   api.adresse.mockResolvedValue({});
 });
 afterEach(cleanup);
@@ -119,6 +122,20 @@ describe("l'identité de la comptabilité", () => {
     fireEvent.change(screen.getByLabelText("matricule"), { target: { value: "1234567X" } });
     expect(await screen.findByText("cab.cli.matricule.lettre", {}, { timeout: 2000 })).toBeTruthy();
     expect(api.examiner).toHaveBeenCalledWith("compta", "1234567X");
+  });
+
+  it("la limite de vérifications du jour, et ce qu'il en reste, se disent sous le matricule", async () => {
+    api.examiner.mockRejectedValueOnce(new Error("refus.verification.plafond_du_jour"));
+    monter();
+    fireEvent.click(await screen.findByRole("button", { name: MODIFIER }));
+    fireEvent.change(screen.getByLabelText("matricule"), { target: { value: "1234567X" } });
+    expect((await screen.findByRole("alert", {}, { timeout: 2000 })).textContent).toBeTruthy();
+
+    api.examiner.mockResolvedValue({ complet: true, lettre: "conforme", societe: "nouvelle" });
+    api.restantes.mockResolvedValue(3);
+    fireEvent.change(screen.getByLabelText("matricule"), { target: { value: "1234567A" } });
+    expect(await screen.findByText("cab.cli.import.restantes", {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("enregistre la raison sociale et le matricule, puis referme la fenêtre", async () => {

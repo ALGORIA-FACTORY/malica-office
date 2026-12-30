@@ -78,7 +78,7 @@ import { ARRETS_QUI_COUPENT } from "../lecture/claude.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { doitEtreRelue } from "../conseil/conseil.ts";
-import { aujourdhuiATunis } from "../conseil/corpus.ts";
+import { jourDeLaPlateforme } from "../../horloge.ts";
 import {
   type AccesGemini,
   lireLaChaine,
@@ -606,7 +606,7 @@ async function converser(
 ): Promise<FinMesuree> {
   const maintenant = deps.maintenant ?? (() => Date.now());
   const debut = maintenant();
-  const aujourdhui = (deps.aujourdhui ?? (() => aujourdhuiATunis()))();
+  const aujourdhui = (deps.aujourdhui ?? (() => jourDeLaPlateforme()))();
 
   /* --------------------------------------------------- qui peut répondre (#274) */
   const chaine = lireLaChaine(await api.rpc<unknown>("conseil", "chaineDeLAssistant", []));

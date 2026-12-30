@@ -11,10 +11,11 @@ import type { AccesTotalEnVigueur } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
 
 const CLE = ["tour-acces-total"] as const;
 
@@ -28,7 +29,7 @@ const CLE = ["tour-acces-total"] as const;
 export function LAccesTotal() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const liste = useQuery({ queryKey: CLE, queryFn: () => office().tour.accesTotal() });
   const [email, setEmail] = useState("");
   const [motif, setMotif] = useState("");
@@ -48,6 +49,7 @@ export function LAccesTotal() {
     <div className={CARTE} data-acces-total>
       <h2 className={TITRE}>{t("tour.menu.acces")}</h2>
       <p className={TEXTE}>{t("tour.acces.aide")}</p>
+      <LectureEnEchec lectures={[liste]} ou={`${OU}/acces-total`} />
       {liste.isPending ? <p className={TEXTE}>{t("common.loading")}</p> : null}
       {liste.isSuccess && liste.data.length === 0 ? (
         <p className={TEXTE} data-aucun>
@@ -92,7 +94,7 @@ export function LAccesTotal() {
         </div>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -103,7 +105,7 @@ export function LAccesTotal() {
 function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [motif, setMotif] = useState("");
   const retirer = useMutation({
     mutationFn: () => office().tour.retirerAccesTotal(acces.user_id, motif),
@@ -149,7 +151,7 @@ function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}

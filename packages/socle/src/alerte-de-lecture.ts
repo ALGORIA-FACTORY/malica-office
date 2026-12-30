@@ -20,7 +20,8 @@
  *   ni la personne n'a dit : lue sans grille). La personne corrige ou reprend la photo ;
  *   « C'est bon » ne s'offre pas.
  * - `confirmer` : une valeur existe mais rien ne la prouve (écart, calcul incomplet, aucune
- *   vérification possible, information clé d'un type hors facture non lue)
+ *   vérification possible, contrôle automatique en panne, information clé d'un type hors facture
+ *   non lue)
  *   ou la pièce n'est pas une facture ordinaire (avoir) ou n'est pas au nom de la société. « C'est bon » ne part qu'après un
  *   geste explicite de la personne, qui a regardé la pièce.
  */
@@ -35,7 +36,8 @@ export type CodeAlerteDeLecture =
   | "autre_societe"
   | "total_en_ecart"
   | "calcul_incomplet"
-  | "total_non_verifie";
+  | "total_non_verifie"
+  | "non_controlee";
 
 export type NiveauDAlerte = "bloque" | "confirmer";
 
@@ -102,6 +104,12 @@ export interface FaitsDeLecture {
    * son type est à préciser.
    */
   typeNonReconnu?: boolean;
+  /**
+   * Le contrôle automatique n'a pas tourné sur la dernière lecture (`app.piece_non_controlee`) :
+   * aucune valeur n'a été comparée aux autres. La personne qui a confirmé un total n'a pas confirmé
+   * le reste : l'alerte tient jusqu'à une relecture contrôlée ou la prise en charge.
+   */
+  nonControlee?: boolean;
 }
 
 /** Les états de normalisation qui disent « le calcul contredit ce total, ou en admet plusieurs ». */
@@ -122,6 +130,9 @@ export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
     f.jugement && (f.jugement.avoir || f.jugement.etat === "avoir")
       ? { code: "avoir", niveau: "confirmer" }
       : null;
+  const nonControlee: AlerteDeLecture | null = f.nonControlee
+    ? { code: "non_controlee", niveau: "confirmer" }
+    : null;
   if (f.priseEnCharge) return avoir ?? (f.autreSociete ? autre : null);
   // Avant « non lue » et « total absent » : la cause est connue, et ce n'est pas un total perdu.
   if (f.typeNonReconnu) return { code: "type_non_reconnu", niveau: "bloque" };
@@ -133,7 +144,7 @@ export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
       // Le même ordre que l'en-tête de la fiche : une valeur signalée, puis l'information clé absente.
       if (f.grille?.signale) return { code: "valeur_a_verifier", niveau: "confirmer" };
       if (f.grille?.sansCle) return { code: "lue_en_partie", niveau: "confirmer" };
-      return null;
+      return nonControlee;
     }
     return { code: "total_absent", niveau: "bloque" };
   }
@@ -142,11 +153,10 @@ export function alerteDeLecture(f: FaitsDeLecture): AlerteDeLecture | null {
   if (avoir) return avoir;
   // Le titulaire aussi : la personne a pu confirmer le total d'une pièce qui n'est pas à la société.
   if (f.autreSociete) return autre;
-  if (!j) return null;
-  if (f.totalDitParLaPersonne) return null;
+  if (!j || f.totalDitParLaPersonne) return nonControlee;
   if (j.etat !== null && ETATS_EN_ECART.has(j.etat))
     return { code: "total_en_ecart", niveau: "confirmer" };
   if (j.etat === ETAT_INCOMPLET) return { code: "calcul_incomplet", niveau: "confirmer" };
   if (j.etat === "non_verifie") return { code: "total_non_verifie", niveau: "confirmer" };
-  return null;
+  return nonControlee;
 }

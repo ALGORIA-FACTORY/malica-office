@@ -115,7 +115,10 @@ export async function dechiffrerLeJeton(
   );
 }
 
-/** Le verdict résumé, en mots du journal : jamais le jeton, jamais une valeur personnelle. */
+/**
+ * Le verdict résumé, en mots du journal : jamais le jeton, jamais une valeur personnelle. Ses clés
+ * sont celles que l'étape `integrite` autorise (`observabilite.etapes`) : une autre y serait écartée.
+ */
 export interface VerdictDIntegrite {
   /** Le défi, le paquet et la fraîcheur concordent. */
   concorde: boolean;
@@ -128,12 +131,12 @@ export interface VerdictDIntegrite {
   /** Android de l'appareil (niveau d'API), 0 s'il n'est pas dit. */
   android: number;
   /** Play Protect : `no_issues`, `no_data`, `possible_risk`, `medium_risk`, `high_risk`… */
-  playProtect: string;
+  play_protect: string;
   /**
    * Applications qui pourraient voir l'écran ou le piloter, par famille et
    * jamais par nom, séparées par des virgules ; vide s'il n'y en a pas.
    */
-  risqueDAcces: string;
+  risque_d_acces: string;
 }
 
 /** Lit la charge déchiffrée contre le défi attendu. */
@@ -173,8 +176,8 @@ export function lireLeVerdict(
     android: Number.isInteger(charge.deviceIntegrity?.deviceAttributes?.sdkVersion)
       ? charge.deviceIntegrity!.deviceAttributes!.sdkVersion!
       : 0,
-    playProtect: mot(charge.environmentDetails?.playProtectVerdict),
-    risqueDAcces: (charge.environmentDetails?.appAccessRiskVerdict?.appsDetected ?? [])
+    play_protect: mot(charge.environmentDetails?.playProtectVerdict),
+    risque_d_acces: (charge.environmentDetails?.appAccessRiskVerdict?.appsDetected ?? [])
       .map(mot)
       .filter((v) => v !== "inconnu")
       .slice(0, 8)

@@ -20,7 +20,8 @@
  * La session peut changer pendant l'attente : déconnexion, autre compte. Ce qui
  * revient alors n'est plus rangé, et le jeton neuf est rendu au serveur.
  */
-import type { Compte, CoffreJetons } from "./jetons";
+import type { Compte } from "@malica/socle/ports/auth";
+import type { CoffreJetons } from "./jetons";
 
 type Reprise =
   | { etat: "ouverte"; jeton: string; utilisateur: Compte }

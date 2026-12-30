@@ -38,12 +38,14 @@ import { office } from "./depots/office.ts";
 import { parametrage } from "./depots/parametrage.ts";
 import { rapprochement } from "./depots/rapprochement.ts";
 import { referentiel } from "./depots/referentiel.ts";
+import { refusMetier } from "./depots/refus-metier.ts";
 import { signalements } from "./depots/signalements.ts";
 import { stocks } from "./depots/stocks.ts";
 import { supervision } from "./depots/supervision.ts";
 import { tiers } from "./depots/tiers.ts";
 import { tour } from "./depots/tour.ts";
 import { gesteDe, noterLaPieceDuGeste } from "./observabilite/gestes.ts";
+import { detailTechnique, introuvableLisible, refusLisible } from "./refus.ts";
 import { noterLesAudits, traceCourante } from "./observabilite/trace.ts";
 
 /**
@@ -126,9 +128,17 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
     "lecteurGoogle",
     "reserverPagesGoogle",
   ]),
-  // La consigne et la dépense de « Parler à Malica » ne regardent pas un
-  // client : la base exige aussi `malica.origine = 'serveur'`.
-  conseil: new Set(["configurationAssistant", "chaineDeLAssistant", "exigerEnvoiDeTexte"]),
+  // Les consignes, les tarifs, la dépense, le débit et le mode de relecture ne
+  // regardent pas un client : la base exige aussi `malica.origine = 'serveur'`.
+  conseil: new Set([
+    "configurationAssistant",
+    "configurationCitee",
+    "chaineDeLAssistant",
+    "exigerEnvoiDeTexte",
+    "exigerBudget",
+    "exigerDebit",
+    "relecture",
+  ]),
   corpus: new Set(["encodeur"]),
   conversations: new Set(["ajouter", "journaliserControles"]),
   // Le lien entre les mots et la nomenclature : écrit après la réponse, jamais par un écran.
@@ -137,6 +147,7 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
   // Le jeu d'essai sur base locale : ouvrir une offre sans paiement possible.
   facturation: new Set(["ouvrirForfaitDEssai"]),
   fabrique: new Set([
+    "contexteDeDesignation",
     "enregistrerLecture",
     "inscrireExecution",
     "inscrireUneCandidate",
@@ -157,7 +168,10 @@ const DEPOTS_DE_LA_PLATEFORME: ReadonlySet<string> = new Set<NomDepot>(["tour"])
 const QUESTIONS_OUVERTES_DE_LA_PLATEFORME: ReadonlySet<string> = new Set(["tour.suisJePlateforme"]);
 
 function reserveeAuServeur(depot: string, methode: string): boolean {
-  return RESERVEES_AU_SERVEUR[depot as NomDepot]?.has(methode) ?? false;
+  return (
+    Object.hasOwn(RESERVEES_AU_SERVEUR, depot) &&
+    RESERVEES_AU_SERVEUR[depot as NomDepot]!.has(methode)
+  );
 }
 
 /**
@@ -286,10 +300,44 @@ export async function executerRpc(
     await db.query("select set_config('malica.origine', 'serveur', true)");
   }
   await noterLaPiece(db, appel);
-  const resultat = await methode(db, ...appel.args);
+  const resultat =
+    origine === "client"
+      ? await conduirePourUnClient(methode, db, appel.args)
+      : await methode(db, ...appel.args);
   if (porteDeLaTour) await db.query("select set_config('malica.porte', '', true)");
   await releverLesAudits(db);
   return resultat;
+}
+
+/**
+ * L'appel d'un client. Un argument absent fait trébucher la méthode : c'est une demande mal remplie,
+ * pas une panne. On ne l'affirme que si elle l'explique : la méthode a lu dans le vide (`TypeError`)
+ * alors qu'un argument manque, ou le premier manque, celui dont tout dépend. Une méthode qui a ses
+ * arguments et trébuche quand même est une panne, et le reste. `cause` garde la première erreur pour
+ * le journal du serveur.
+ */
+async function conduirePourUnClient(
+  methode: (db: Requete, ...args: unknown[]) => Promise<unknown>,
+  db: Requete,
+  args: unknown[],
+): Promise<unknown> {
+  try {
+    return await methode(db, ...args);
+  } catch (erreur) {
+    // `length` compte la connexion, puis chaque argument que la méthode déclare sans défaut.
+    const absents = Array.from(
+      { length: Math.max(0, methode.length - 1) },
+      (_, i) => args[i] === undefined || args[i] === null,
+    );
+    const malRemplie = absents[0] || (erreur instanceof TypeError && absents.includes(true));
+    // Ce que la base ou un dépôt a déjà su dire garde sa réponse ; une erreur du moteur sans refus est une panne.
+    const dit =
+      detailTechnique(erreur).code_pg !== null ||
+      refusLisible(erreur) !== null ||
+      introuvableLisible(erreur) !== null;
+    if (!malRemplie || dit) throw erreur;
+    throw Object.assign(refusMetier("refus.saisie.mal_formee"), { cause: erreur });
+  }
 }
 
 /** La pièce d'un geste sensible, avant l'appel (`observabilite/gestes.ts`). Hors trace, rien. */

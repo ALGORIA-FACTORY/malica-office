@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 
 import { envoieApplicationFermee } from "@/capabilities/envoi-application-fermee";
+import { useReseau } from "@/hooks/use-reseau";
 
 import type { MessageKey } from "@/i18n";
 
@@ -19,7 +20,10 @@ export function useEnvoiApplicationFermee(): boolean {
   return seul;
 }
 
-/** Comment ce qui attend partira, selon ce que l'appareil sait faire. */
+/** Où en est ce qui attend : l'envoi se fait, ou il attend le réseau — et ce que l'appareil sait faire. */
 export function usePhraseDAttente(): MessageKey {
-  return useEnvoiApplicationFermee() ? "pme.file.attend.seul" : "pme.file.attend";
+  const seul = useEnvoiApplicationFermee();
+  const { enLigne } = useReseau();
+  if (enLigne) return "pme.file.attend.enLigne";
+  return seul ? "pme.file.attend.seul" : "pme.file.attend";
 }

@@ -944,9 +944,15 @@
      "Remise",
      "Rem. %",
      "Rabais",
-     "R."
+     "R.",
+     "Disc.",
+     "Discount",
+     "Ristourne"
     ],
-    "reperes_ar": [],
+    "reperes_ar": [
+     "تخفيض",
+     "التخفيض"
+    ],
     "format_code": null,
     "parcelle": "Lignes",
     "expert": "montant",

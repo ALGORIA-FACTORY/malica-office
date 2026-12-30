@@ -3,6 +3,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { buildExtractFromTokenPlan } from "./read-piece.ts";
 import { reperesQuiNommentLeClient } from "./repere-du-client.ts";
 import { GRILLE_DE_LA_LECTURE_CITEE, lireLeContexteDuSudoku } from "./sudoku.ts";
@@ -243,7 +244,7 @@ const BASE = process.env["DATABASE_URL_ADMIN"];
 describe("la grille `facture` en base nomme le client par « السيد »", { skip: !BASE }, () => {
   let pool: pg.Pool;
   before(() => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
   });
   after(() => pool.end());
 

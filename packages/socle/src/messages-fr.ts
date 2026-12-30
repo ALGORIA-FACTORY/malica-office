@@ -67,13 +67,16 @@ export const fr = {
   "auth.error.weakPassword":
     "Vérifiez votre adresse e-mail, et choisissez un mot de passe d'au moins {n} caractères, non réutilisé ailleurs.",
   "auth.error.invalidCredentials": "E-mail ou mot de passe incorrect.",
-  "auth.error.userExists": "Un accès existe déjà pour cet e-mail. Utilisez « Se connecter ».",
   "auth.password.hint": "Au moins {n} caractères, non réutilisé ailleurs.",
   // A-02 / A-08 (recette du 3 décembre 2026) : trop d'essais, longueur contrôlée à la saisie.
   "auth.error.tooMany":
     "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez dans {delai}.",
   "auth.error.tooMany.sansDelai":
     "Trop d'essais. Par sécurité, l'accès est suspendu : réessayez un peu plus tard.",
+  "refus.connexion.trop_d_essais":
+    "Trop d'essais. Réessayez dans {duree}, ou réinitialisez votre mot de passe.",
+  "refus.connexion.reinitialiser":
+    "Pour protéger ce compte, réinitialisez le mot de passe par courriel.",
   "auth.error.passwordTooShort": "Le mot de passe doit compter au moins {n} caractères.",
   "auth.password.remaining#one": "Encore {count} caractère.",
   "auth.password.remaining#other": "Encore {count} caractères.",
@@ -96,19 +99,65 @@ export const fr = {
   "auth.forgot.sent":
     "Si un accès existe pour cette adresse, un lien vient de lui être envoyé. Il vaut une heure.",
   "auth.reset.title": "Nouveau mot de passe",
-  "adresse.titre": "Adresse à confirmer",
-  "adresse.texte":
-    "L'adresse de votre compte n'est pas encore confirmée. Tant qu'elle ne l'est pas, aucune invitation d'une comptabilité ou d'une société ne s'ouvre ici. Le lien de confirmation s'ouvre depuis le courrier reçu à l'inscription ; vous pouvez le renvoyer.",
-  "adresse.renvoyer": "Renvoyer le lien",
-  "adresse.renvoye": "Lien renvoyé. Regardez aussi les courriers indésirables.",
+  "acces.deja.titre": "Vous avez déjà un accès",
+  "acces.deja.sous": "Connectez-vous avec cette adresse, ou choisissez un nouveau mot de passe.",
+  "adresse.modifier": "Modifier",
+  "adresse.indiquer": "Indiquer mon adresse",
+  "adresse.renvoyer": "Renvoyer l'e-mail",
+  "adresse.renvoye": "E-mail renvoyé. Regardez aussi les courriers indésirables.",
   "adresse.nonEnvoye":
-    "Aucun courrier n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
-  "adresse.page.titre": "Confirmer l'adresse",
-  "adresse.page.confirmee":
-    "Votre adresse est confirmée. Vos invitations peuvent maintenant s'ouvrir.",
-  "adresse.page.expiree":
-    "Ce lien est expiré ou a déjà servi. Connectez-vous pour en recevoir un nouveau.",
+    "Aucun e-mail n'est parti : l'envoi n'est pas disponible pour le moment. Réessayez plus tard ou contactez le support.",
+  "adresse.geste.titre": "Un geste avant d'écrire en votre nom",
+  "adresse.geste.texte":
+    "Ouvrez l'e-mail envoyé à {adresse} et touchez « Ouvrir Malica ». Cette page continue toute seule.",
+  "adresse.geste.sansAdresse":
+    "Indiquez votre adresse e-mail : nous y envoyons un message pour sécuriser votre accès.",
+  "adresse.bandeau": "Ouvrez notre e-mail pour sécuriser votre accès.",
+  "adresse.bandeau.rendue":
+    "L'adresse {adresse} appartient à une autre personne, qui l'a confirmée. Vos données sont intactes : indiquez votre adresse pour garder votre accès.",
+  "adresse.changer.titre": "Votre adresse e-mail",
+  "adresse.changer.sous": "Nous y envoyons un message pour sécuriser votre accès.",
+  "adresse.changer.motDePasse": "Votre mot de passe",
+  "adresse.page.connexion":
+    "Connectez-vous au compte de cette adresse : c'est ce qui prouve qu'elle est la vôtre.",
+  "adresse.page.expiree": "Ce lien a expiré ou a déjà servi.",
+  "adresse.page.changerDeCompte": "Changer de compte",
   "adresse.page.continuer": "Continuer vers Malica Office",
+  "adresse.arret.titre": "Ce n'est pas vous ?",
+  "adresse.arret.texte":
+    "Quelqu'un a ouvert un compte avec votre adresse. D'un geste, nous arrêtons de vous écrire à ce sujet.",
+  "adresse.arret.bouton": "Ce n'est pas moi",
+  "adresse.arret.fait": "C'est noté",
+  "adresse.arret.fait.texte": "Vous ne recevrez plus de rappel pour ce compte.",
+  "adresse.reprise.titre": "Un espace existe déjà",
+  "adresse.reprise.sous":
+    "Il a été ouvert avec cette adresse, sans que personne ne l'ait confirmée.",
+  "adresse.reprise.note": "Vous ne verrez rien de cet espace, et il ne verra rien du vôtre.",
+  "adresse.reprise.note.lien":
+    "Vous ne verrez rien de cet espace, et il ne verra rien du vôtre. S'il est à vous, ne continuez pas ici : ouvrez l'e-mail reçu sur l'appareil où vous l'utilisez.",
+  "adresse.reprise.neuf": "Ce n'est pas moi : commencer le mien",
+  "adresse.reprise.mien": "C'est le mien",
+  "adresse.reprise.mien.sous": "Le mot de passe de cet espace montre qu'il est à vous.",
+  "refus.adresse.a_prouver":
+    "Ouvrez d'abord l'e-mail que nous vous avons envoyé et touchez « Ouvrir Malica » : votre adresse doit être confirmée avant d'écrire en votre nom.",
+  "refus.adresse.autre_compte":
+    "Ce lien est celui d'un autre compte. Connectez-vous à ce compte pour l'utiliser.",
+  "refus.adresse.mot_de_passe": "Ce mot de passe n'est pas le bon.",
+  "refus.adresse.prise":
+    "Un autre compte utilise déjà cette adresse. Si c'est le vôtre, connectez-vous avec elle.",
+  "refus.adresse.deja_prouvee": "Votre adresse est déjà confirmée : elle ne se change plus ici.",
+  "refus.adresse.reprise":
+    "Un espace existe déjà avec cette adresse, sans que personne ne l'ait confirmée.",
+  "refus.adresse.reglage":
+    "Donnez au plus cinq jours de rappel, croissants, à partir de 1, et au moins un compte par jour.",
+  "refus.inscription.adresse_prise":
+    "Vous avez déjà un accès avec cette adresse. Connectez-vous, ou choisissez un nouveau mot de passe.",
+  "refus.inscription.trop_de_comptes":
+    "Trop de comptes ont été ouverts depuis cette connexion aujourd'hui. Réessayez demain, ou continuez avec Google.",
+  "refus.courriel.adresse_rendue":
+    "L'adresse a été confirmée par une autre personne : le courriel n'est pas parti.",
+  "refus.courriel.adresse_changee":
+    "L'adresse a changé avant l'envoi : le courriel n'est pas parti.",
   "auth.reset.new": "Nouveau mot de passe",
   "auth.reset.confirm": "Confirmer le mot de passe",
   "auth.reset.submit": "Enregistrer et entrer",
@@ -117,7 +166,6 @@ export const fr = {
     "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau depuis la page de connexion.",
   "auth.reset.back": "Retour à la connexion",
 
-  "onboarding.kind": "Nature",
   "onboarding.name": "Raison sociale",
   "plan.nct.empty": "Aucun compte pour cette recherche.",
   "plan.classe.1": "1 · Capitaux",
@@ -458,20 +506,29 @@ export const fr = {
   "pme.inviterCompta.externe.adresse": "Adresse e-mail de votre expert-comptable",
   "pme.inviterCompta.interne": "Interne",
   "pme.inviterCompta.envoyer": "Envoyer l'invitation",
-  "pme.inviterCompta.suivi": "Invitation envoyée à {email} le {jour}",
+  "pme.inviterCompta.suivi": "Invitation en attente : {email}, depuis le {jour}",
   "pme.inviterCompta.relancer": "Relancer",
+  "pme.inviterCompta.relancerInterne": "Relancer le comptable interne",
+  "pme.inviterCompta.nonPartie":
+    "Invitation enregistrée pour {email}, mais aucun e-mail n'est parti. Transmettez-lui le lien.",
   "pme.inviterCompta.copier": "Copier le lien",
   "pme.inviterCompta.copie": "Lien copié",
   "pme.membres.role.comptable": "Comptable interne",
   "pme.reglages.org.comptableInterne": "Comptable interne :",
   "pme.reglages.org.comptableInterne.aucun": "aucun",
-  "pme.reglages.org.comptableInterne.attend": "invitation envoyée à {email} le {jour}",
+  "pme.reglages.org.comptableInterne.attend":
+    "invitation en attente pour {email}, depuis le {jour}",
   "pme.comptableInterne.adresse": "Adresse e-mail de votre comptable salarié",
   "pme.comptableInterne.place":
     "Une place comprise dans votre offre : elle ne prend aucune place payante.",
   "pme.membres.role.collaborateur": "Utilisateur",
   "pme.membres.adresse": "adresse e-mail",
   "pme.membres.envoyee": "Invitation envoyée à {email}.",
+  "pme.inviter.annuler": "Annuler l’invitation",
+  "pme.inviter.annuler.confirmation":
+    "{email} ne pourra plus rejoindre {societe} avec cette invitation.",
+  "pme.inviter.garder": "Garder l’invitation",
+  "pme.inviter.annulee": "L’invitation de {email} est annulée.",
   "pme.membres.attend": "en attente",
   "pme.inviter.titreRole": "Son rôle",
   "pme.inviter.titreSociete": "La société",
@@ -549,6 +606,8 @@ export const fr = {
     "Un montant de la pièce n’a pas pu être lu : son calcul (hors taxes, TVA, droits) n’a pas pu être vérifié. Complétez-le au crayon, ou vérifiez le total sur la pièce.",
   "pme.verif.alerte.total_non_verifie":
     "Aucun calcul ne permet de vérifier ce total. Comparez-le à la pièce.",
+  "pme.verif.alerte.non_controlee":
+    "Le contrôle automatique n'a pas pu se faire. Comparez chaque valeur à la pièce avant d'envoyer.",
   "pme.verif.alerte.avoir":
     "Cette pièce est un avoir : elle ne se comptabilise pas comme un achat. Vérifiez-la avec votre comptabilité.",
   "pme.verif.alerte.autre_societe":
@@ -567,6 +626,7 @@ export const fr = {
   "cab.file.alerte.total_en_ecart": "Total en écart",
   "cab.file.alerte.calcul_incomplet": "Calcul incomplet",
   "cab.file.alerte.total_non_verifie": "Total non vérifié",
+  "cab.file.alerte.non_controlee": "Non contrôlée",
   "cab.file.alerte.avoir": "Avoir",
   "cab.file.alerte.autre_societe": "Autre société",
   "pme.verif.direLeType": "Choisir le type",
@@ -981,7 +1041,6 @@ export const fr = {
   "pme.tva.collectee": "TVA collectée",
   "pme.tva.deductible": "TVA déductible",
   "pme.tva.solde": "Solde",
-  "pme.tva.empty": "Aucune pièce prise en charge sur cette période.",
   "pme.charges.title": "Vos charges",
   "pme.charges.trend.down": "En baisse de {value} — beau travail.",
   "pme.charges.trend.up": "En hausse de {value}.",
@@ -1128,11 +1187,14 @@ export const fr = {
   "pme.home.voix.attendent#one": "Une facture attend votre réponse.",
   "pme.home.voix.attendent#other": "{count} factures attendent votre réponse.",
   "pme.home.voix.rien": "Rien encore. Photographiez une facture, je m'occupe du reste.",
+  "pme.home.voix.piecesALire": "Je regarde vos pièces…",
+  "pme.home.voix.piecesIllisibles": "Je n’ai pas pu lire vos pièces.",
   "pme.home.voix.enOrdre": "Tout est en ordre : {mois} est bouclé.",
   "pme.home.voix.enLecture": "{count} pièces sont en cours de lecture.",
   "pme.home.voix.enLecture#one": "Une pièce est en cours de lecture.",
   "pme.home.voix.enLecture#other": "{count} pièces sont en cours de lecture.",
   "pme.home.voix.echeancesALire": "Je fais le point sur vos échéances…",
+  "pme.home.voix.echeancesIllisibles": "Je n’ai pas pu lire vos échéances.",
   "pme.home.voix.enRetard": "{count} échéances sont en retard.",
   "pme.home.voix.enRetard#one": "Une échéance est en retard.",
   "pme.home.voix.enRetard#other": "{count} échéances sont en retard.",
@@ -1698,6 +1760,8 @@ export const fr = {
   "fiche.aide.prorata": "En pourcentage, de 0 à 100.",
   "fiche.cloture.jour": "Jour",
   "fiche.cloture.mois": "Mois",
+  "fiche.cloture.manque.jour": "Choisissez aussi le jour de clôture.",
+  "fiche.cloture.manque.mois": "Choisissez aussi le mois de clôture.",
   "fiche.aide.clotureJourMois": "Le 31 décembre si l'exercice suit l'année civile.",
   "fiche.enregistrer": "Enregistrer ma situation",
   "fiche.promesse": "Un champ vide reste vide : je préfère l'ignorer que le supposer.",
@@ -2090,6 +2154,9 @@ export const fr = {
   "cab.demandes.invitation": "Invitation du dirigeant",
   "cab.demandes.accepter": "Accepter",
   "cab.demandes.refuser": "Refuser",
+  "cab.demandes.refuser.titre": "Refuser le mandat de {pme} ?",
+  "cab.demandes.refuser.effet":
+    "Son invitation sera close. Pour travailler avec vous, {pme} devra en envoyer une nouvelle.",
   "cab.demandes.reserve": "Seul l’expert de la comptabilité peut accepter une demande de mandat.",
   "cab.demandes.accepte": "Mandat accepté : {pme} fait partie de vos clients.",
   "cab.demandes.refusee": "Demande refusée.",
@@ -2321,6 +2388,8 @@ export const fr = {
   "cab.code.totalContredit": "Deux totaux imprimés se contredisent :",
   "cab.code.lettresContredites": "Le montant en lettres contredit le total :",
   "cab.code.lignesEnEcart": "Les lignes lues ne font pas le total HT :",
+  "cab.code.lignesNonLues": "Aucune ligne d'article n'a été lue, pour un total HT de :",
+  "cab.code.nonControlee": "Le contrôle automatique n'a pas pu se faire.",
   "cab.code.montantNonRepris": "Montant sous le total, non repris :",
   "cab.code.autre": "Signalement de lecture.",
   "cab.notif.kind.piece.demande": "Votre client demande le retour d'une pièce",
@@ -2371,6 +2440,12 @@ export const fr = {
   "cab.demande.refuser": "Refuser",
   "cab.demande.motif": "Pourquoi vous refusez — le client le lira",
   "cab.demande.motifDuClient": "Motif du client :",
+  "cab.demande.effet.rappel.titre": "Rendre cette pièce ?",
+  "cab.demande.effet.rappel":
+    "Elle est au journal de {client}. L’accord annule son écriture par une contre-passation, puis rend la pièce à la société.",
+  "cab.demande.effet.suppression.titre": "Retirer cette pièce ?",
+  "cab.demande.effet.suppression":
+    "Elle est au journal de {client}. L’accord annule son écriture par une contre-passation, puis archive la pièce. Si un règlement de la pièce est aussi au journal, l’accord sera refusé et rien ne changera.",
   "cab.code.derive": "Calculé par Malica à partir des valeurs citées.",
   "cab.code.sansCitation": "Cette valeur ne se retrouve nulle part sur la pièce.",
   "cab.code.jetonIntrouvable": "L'endroit désigné n'existe pas sur la page.",
@@ -2397,11 +2472,13 @@ export const fr = {
   "invitation.kicker": "Invitation",
   "invitation.titre": "Votre espace est prêt.",
   "invitation.titreLienMort": "Ce lien n'ouvre rien.",
+  "invitation.titrePanne": "L'invitation n'a pas pu s'ouvrir.",
   "invitation.anonyme":
     "Pour répondre à cette invitation, créez votre accès — ou connectez-vous — avec l'adresse qui l'a reçue.",
   "invitation.creer": "Créer mon accès",
   "invitation.connecter": "J'ai déjà un accès",
   "invitation.dossier": "{cabinet} a ouvert le dossier de {pme}, et vous invite à le rejoindre.",
+  "invitation.equipe": "{par} vous invite à rejoindre l'équipe de {pme}.",
   "invitation.adresse": "Invitation adressée à {email}.",
   "invitation.mauvaiseAdresse":
     "Vous êtes connecté avec une autre adresse. Déconnectez-vous, puis entrez avec {email}.",
@@ -2561,6 +2638,7 @@ export const fr = {
     "Chaque montant affiché ouvre sa zone source. Je n'ai transcrit aucun chiffre : l'écriture est calculée d'après la pièce, et les règles en vigueur en fixent les comptes.",
   "cab.echeances.title": "Échéances",
   "cab.echeances.empty": "Aucune échéance au calendrier fiscal pour l'instant.",
+  "cab.echeances.vide.client": "Aucune échéance pour ce client.",
   "cab.echeances.voirSuite": "Voir les {count} échéances suivantes, jusqu’au {date}",
   "cab.echeances.voirSuite#one": "Voir l’échéance suivante, le {date}",
   "cab.echeances.voirSuite#other": "Voir les {count} échéances suivantes, jusqu’au {date}",
@@ -2845,6 +2923,7 @@ export const fr = {
   "cab.nav.journal": "Journal du jour",
   "cab.journal.ecriture.forcee": "La comptabilité a forcé l’écriture.",
   "cab.journal.piece.type_etabli": "Type de pièce établi par la comptabilité.",
+  "cab.journal.piece.controlee": "Pièce contrôlée par la comptabilité.",
   "cab.journal.piece.type_corrige": "Le client a corrigé le type de la pièce.",
   "cab.journal.piece.date_corrigee": "Le client a corrigé la date de la pièce.",
   "cab.journal.piece.nom_corrige": "Le client a corrigé le nom de l’émetteur.",
@@ -2875,6 +2954,9 @@ export const fr = {
   "cab.jdj.equilibre.oui": "Oui",
   "cab.jdj.equilibre.non": "Non",
   "cab.jdj.ouvrirLaPiece": "Ouvrir la pièce",
+  "cab.jdj.jour.choisir": "Choisir un jour",
+  "cab.jdj.jour.precedent": "Jour précédent",
+  "cab.jdj.jour.suivant": "Jour suivant",
   "cab.jdj.vide": "Aucune écriture inscrite ce jour-là.",
   "cab.jdj.col.piece": "Pièce",
   "cab.jdj.col.compte": "Compte",
@@ -3023,7 +3105,6 @@ export const fr = {
   "cab.settings.cal.vise.morale": "Personnes morales",
   "cab.settings.cal.vise.papier": "dépôt papier",
   "cab.settings.cal.vise.electronique": "télédéclaration",
-  "cab.settings.cal.vise.regime": "régime {regime}",
   "cab.settings.cal.vise.tous": "Tous les dossiers",
   "cab.settings.cal.rappel.j": "J-{days}",
   "cab.settings.cal.resume": "{actives} obligations actives sur {total} · exercice {exercice}",
@@ -3376,6 +3457,8 @@ export const fr = {
     "Le règlement a changé depuis cette proposition. Proposez l’écriture à nouveau.",
   "refus.ecriture.deja_inscrite":
     "Cette pièce porte déjà une écriture inscrite : une seconde la compterait deux fois.",
+  "refus.ecriture.piece_non_controlee":
+    "Le contrôle automatique n'a pas pu se faire sur cette pièce. Comparez chaque valeur à la pièce, puis dites « J'ai contrôlé cette pièce. »",
   "cab.ecriture.malica_propose": "Malica propose",
   "cab.ecriture.inscrite": "Écriture inscrite",
   "cab.ecriture.preuves": "Contrôles réussis",
@@ -3508,6 +3591,8 @@ export const fr = {
   "refus.echeance.pdf":
     "Déposez d’abord le PDF de la déclaration : sans lui, elle n’est pas faite.",
   "refus.depot.cle": "Le dépôt n’a pas de clé : rouvrez la fenêtre et recommencez.",
+  "refus.depot.cle_reprise":
+    "Ce dépôt a changé depuis le premier essai : rouvrez la fenêtre et recommencez.",
   "refus.introuvable.lot": "Lot introuvable, ou vous n’y avez pas accès.",
   "refus.lot.motif":
     "Dites pourquoi ces écritures ont été rejetées : le motif guide leur correction.",
@@ -3645,6 +3730,8 @@ export const fr = {
   "refus.invitation.adresse": "Cette adresse ne ressemble pas à une adresse e-mail.",
   "refus.invitation.deja_membre": "Cette personne fait déjà partie de cette organisation.",
   "refus.invitation.revocation": "Seule une invitation en attente se révoque.",
+  "refus.invitation.autre_role":
+    "Cette personne a déjà une invitation de la société, à un autre rôle. Seule la société peut la changer.",
   "refus.invitation.expiree": "Cette invitation n’est plus valable.",
   "refus.organisation.type_inconnu": "Ce type d’organisation n’existe pas.",
   "refus.organisation.offre_multisociete_requise": "Votre offre ne comprend qu’une société.",
@@ -3660,7 +3747,7 @@ export const fr = {
   "refus.pv.reception_datee": "Une réception est un fait daté : elle ne se réécrit pas.",
   "refus.pv.sans_client": "Ce procès-verbal n’est rattaché à aucun client : rien à envoyer.",
   "refus.pv.mandat_inactif":
-    "Le mandat avec ce client n’est pas actif : le procès-verbal ne peut pas lui être envoyé.",
+    "Le mandat avec ce client n’est pas actif : ce procès-verbal ne se modifie plus et ne s’envoie pas.",
   "refus.pv.sans_texte":
     "Ce procès-verbal n’a pas encore de texte : rédigez-le avant de l’envoyer.",
   "refus.fabrique.issue_sans_prise":
@@ -4212,6 +4299,8 @@ export const fr = {
     "Un code de taxe n'existe pas dans le référentiel à cette date : choisissez un taux du référentiel, ou laissez la ligne sans taxe.",
   "refus.ecriture.saisie":
     "La saisie est incomplète : chaque ligne demande un compte, un libellé, un débit et un crédit, et l'écriture une date et un journal. Complétez-la, puis recommencez.",
+  "refus.proposition.absente":
+    "Aucune écriture ne se propose pour cette pièce. Ouvrez-la : la raison y est écrite.",
   "refus.proposition.changee":
     "La proposition a changé depuis que vous l'avez ouverte (nouvelle lecture ou correction du client). Relisez-la, puis validez.",
   "refus.ecriture.journal": "Choisissez le journal de l’écriture.",
@@ -4636,6 +4725,7 @@ export const fr = {
   "cab.ecriture.saisir": "Saisir l’écriture",
   "cab.ecriture.valider": "Valider et classer",
   "cab.ecriture.valider.aAccorder": "Valider · à accorder par le Responsable",
+  "cab.ecriture.controlee": "J'ai contrôlé cette pièce.",
   "cab.ecriture.forcer": "Forcer l'écriture",
   "cab.ecriture.retourner": "Retourner au client…",
   "cab.ecriture.complement": "Demander un complément",
@@ -4952,6 +5042,8 @@ export const fr = {
   "cab.pv.cabinet.corps":
     "Le texte a été relu et repris par la comptabilité. Les chiffres restent ceux des écritures comptabilisées.",
   "cab.pv.envoyer": "Envoyer au client",
+  "cab.pv.envoyer.effet":
+    "{client} reçoit ce procès-verbal, avec le texte et les décisions affichés ici. Une fois envoyé, il ne se modifie plus.",
   "cab.pv.envoye": "Envoyé au client le {date}",
   "cab.pv.exporter": "Exporter PDF",
   "cab.pv.reprendre": "Reprendre le texte",
@@ -4987,6 +5079,7 @@ export const fr = {
   "cab.pv.source.declaration": "déclaration déposée",
   "cab.pv.source.file": "file de supervision",
   "cab.pv.source.calendrier": "calendrier fiscal",
+  "cab.pv.source.dossier": "chiffres du dossier",
   "cab.pv.statut.brouillon": "Brouillon",
   "cab.pv.statut.envoye": "Envoyé",
   "cab.pv.liste.titre": "Les procès-verbaux",
@@ -5058,12 +5151,15 @@ export const fr = {
   "cab.journal.engagement.refuse": "Mandat refusé par le client",
   "cab.journal.membre.rejoint": "Un collaborateur a rejoint la comptabilité",
   "cab.journal.membre.decline": "Une invitation a été déclinée",
+  "cab.journal.membre.invitation_annulee": "Une invitation a été annulée",
   "cab.onb.2.email": "Adresse e-mail",
   "cab.onb.2.email.hint": "L’invitation est consignée au nom de cette adresse.",
   "cab.onb.2.role": "Rôle",
   "cab.onb.2.inviter": "Inviter",
-  "cab.onb.2.invitee": "Invitation enregistrée pour {email}.",
-  "cab.onb.2.deja": "Une invitation attend déjà {email}.",
+  "cab.onb.2.envoyee": "Invitation envoyée à {email}. Rôle : {role}.",
+  "cab.onb.2.invitee":
+    "Invitation enregistrée pour {email}. Rôle : {role}. Aucun e-mail n’est parti : transmettez-lui le lien.",
+  "cab.onb.2.deja": "Elle remplace la précédente, dont le lien ne sert plus.",
   "cab.onb.role.expert": "Expert-comptable",
   "cab.onb.role.collaborateur": "Collaborateur",
   "cab.onb.role.assistant": "Assistant",
@@ -5556,6 +5652,7 @@ export const fr = {
   "cab.pv.date": "Date",
   "cab.pv.decisions": "Décisions",
   "cab.pv.empty": "Aucun PV.",
+  "cab.pv.vide.client": "Aucun procès-verbal pour ce client.",
   "cab.pv.panel.kicker": "Mémoire",
   "cab.pv.panel": "{count} PV conservés.",
   "cab.pv.panel#one": "{count} PV conservé.",
@@ -5627,6 +5724,12 @@ export const fr = {
     "{count} pièce attend sur cet appareil. Ouvrez l’application avec du réseau pour l’envoyer.",
   "pme.file.attend#other":
     "{count} pièces attendent sur cet appareil. Ouvrez l’application avec du réseau pour les envoyer.",
+  "pme.file.attend.enLigne":
+    "Envoi de {count} pièces en cours. Malica réessaie seule tant que l’application est ouverte.",
+  "pme.file.attend.enLigne#one":
+    "Envoi de {count} pièce en cours. Malica réessaie seule tant que l’application est ouverte.",
+  "pme.file.attend.enLigne#other":
+    "Envoi de {count} pièces en cours. Malica réessaie seule tant que l’application est ouverte.",
   "pme.file.attend.seul":
     "{count} pièces attendent le réseau. Elles partiront seules, même application fermée.",
   "pme.file.attend.seul#one":
@@ -5765,8 +5868,7 @@ export const fr = {
     "Une organisation de plus sur la licence, avec son propre mandat et ses propres pièces. Le plafond est tenu par la base.",
   "pme.reglages.societes.verrou":
     "Plusieurs sociétés, un mandat chacune, une vue consolidée qui n’appartient qu’à vous.",
-  "pme.reglages.verrou.nonLu":
-    "Verrouillé parce que le forfait n’est pas lu, pas parce qu’il est refusé.",
+  "pme.reglages.verrou.nonLu": "Votre abonnement n’a pas pu être lu.",
   "pme.reglages.surTotal": "{n} sur {total}",
   "pme.societe.titre": "Ajouter une société",
   "pme.societe.rejoint": "Elle rejoint votre abonnement {offre}.",
@@ -6043,6 +6145,7 @@ export const fr = {
   "tour.fiche.origine.attribue": "Attribué par sa comptabilité",
   "tour.menu.controle": "Contrôle",
   "tour.menu.journal": "Journal d'audit",
+  "tour.menu.integrite": "Intégrité de l'app",
   "tour.menu.gabarits": "Gabarits de courriel",
   "tour.menu.operateurs": "Opérateurs",
   "tour.menu.support": "Support",
@@ -6789,6 +6892,8 @@ export const fr = {
     "Un essai prolongé ne se raccourcit pas : il va jusqu'à son terme.",
   "refus.avantage.rien_a_arreter": "Aucune durée offerte à arrêter.",
   "refus.avantage.debut_passe": "Le premier jour est déjà passé.",
+  "refus.avantage.mois_passe":
+    "Ce mois est écoulé : choisissez le mois en cours ou un mois à venir.",
   "refus.avantage.fin_avant_debut": "La fin vient avant le début.",
   "refus.avantage.offre_plus_haute": "Son offre, {offre}, est déjà plus haute.",
   "refus.avantage.deja_cette_offre": "Déjà en {offre}.",
@@ -6862,14 +6967,70 @@ export const fr = {
   "tour.abonnement.annuel.offerts.borne": "Entre 0 et 11.",
   "tour.pannes": "Le journal des pannes",
   "tour.pannes.sous":
-    "Ce qui a échoué chez tous les utilisateurs, du plus récent : les pannes d'un dossier, et hors dossier les pannes d'écran, les plantages et les signalements. Rien ne s'efface : « Tout est réglé » masque ce qui précède pour ce dossier.",
+    "Ce qui a échoué chez tous les utilisateurs, du plus récent : les pannes d'un dossier, et hors dossier les pannes d'écran, les plantages et les signalements. Rien ne s'efface : « Tout est réglé » masque ce qui précède pour ce dossier, « Clore » retire la ligne traitée.",
   "tour.pannes.aucune": "Aucune panne à relire.",
   "tour.pannes.horsDossier": "hors dossier",
   "tour.pannes.regler": "Tout est réglé pour {societe}",
+  "tour.pannes.clore": "Clore",
+  "tour.pannes.effet.dossier":
+    "Toutes les pannes de {societe} jusqu'à maintenant quittent la liste. Elles restent en base.",
+  "tour.pannes.effet.signalement": "Cette ligne quitte la liste. Elle reste en base.",
+  "tour.pannes.plusAncien": "Pannes plus anciennes",
   "tour.pannes.source.dossier": "Panne",
   "tour.pannes.source.panne": "Panne d'écran",
   "tour.pannes.source.plantage": "Plantage",
   "tour.pannes.source.personne": "Signalement",
+  "tour.integrite": "Intégrité de l'application Android",
+  "tour.integrite.sous":
+    "Les contrôles Play Integrity que le journal conserve, en observation : aucun appareil n'est jamais refusé. Un contrôle au plus par jour et par appareil, après la connexion. Durée couverte, en jours : {jours}.",
+  "tour.integrite.vide": "Aucun contrôle reçu",
+  "tour.integrite.videAide":
+    "Les contrôles apparaissent ici après la connexion d'une personne dans l'application Android.",
+  "tour.integrite.compte.ok": "Conformes",
+  "tour.integrite.compte.refus": "Non conformes",
+  "tour.integrite.compte.erreur": "Pannes",
+  "tour.integrite.issue.ok": "Conforme",
+  "tour.integrite.issue.refus": "Non conforme",
+  "tour.integrite.issue.erreur": "Panne",
+  "tour.integrite.champ.appareil": "Appareil",
+  "tour.integrite.champ.application": "Application",
+  "tour.integrite.champ.licence": "Licence",
+  "tour.integrite.champ.play_protect": "Play Protect",
+  "tour.integrite.champ.activite": "Activité récente",
+  "tour.integrite.champ.android": "Niveau d'API Android",
+  "tour.integrite.champ.risque_d_acces": "Risque d'accès",
+  "tour.integrite.champ.motif": "Motif",
+  "tour.integrite.appareil.fort": "intégrité forte",
+  "tour.integrite.appareil.certifie": "appareil certifié",
+  "tour.integrite.appareil.basique": "intégrité basique",
+  "tour.integrite.appareil.aucun": "appareil non reconnu",
+  "tour.integrite.motif.defi": "défi invalide",
+  "tour.integrite.motif.paquet": "autre application",
+  "tour.integrite.motif.perime": "jeton périmé",
+  "tour.integrite.application.play_recognized": "reconnue par Google Play",
+  "tour.integrite.application.unrecognized_version": "version non reconnue",
+  "tour.integrite.licence.licensed": "installée depuis Google Play",
+  "tour.integrite.licence.unlicensed": "sans licence Google Play",
+  "tour.integrite.activite.level_1": "faible",
+  "tour.integrite.activite.level_2": "moyenne",
+  "tour.integrite.activite.level_3": "élevée",
+  "tour.integrite.activite.level_4": "très élevée",
+  "tour.integrite.protect.no_issues": "aucun problème",
+  "tour.integrite.protect.no_data": "aucune analyse récente",
+  "tour.integrite.protect.possible_risk": "application à risque possible",
+  "tour.integrite.protect.medium_risk": "application à risque moyen",
+  "tour.integrite.protect.high_risk": "application à risque élevé",
+  "tour.integrite.risque.known_installed": "application connue installée",
+  "tour.integrite.risque.known_capturing": "application connue qui peut capturer l'écran",
+  "tour.integrite.risque.known_overlays": "application connue qui s'affiche par-dessus",
+  "tour.integrite.risque.known_controlling": "application connue qui peut piloter l'écran",
+  "tour.integrite.risque.unknown_installed": "autre application installée",
+  "tour.integrite.risque.unknown_capturing": "autre application qui peut capturer l'écran",
+  "tour.integrite.risque.unknown_overlays": "autre application qui s'affiche par-dessus",
+  "tour.integrite.risque.unknown_controlling": "autre application qui peut piloter l'écran",
+  "tour.integrite.nonEvalue": "non évalué",
+  "tour.integrite.nonDit": "non communiqué",
+  "tour.integrite.horsDossier": "hors dossier",
   "tour.licences": "Les licences",
   "tour.licences.ligne":
     "{offre} · {statut} · {lectures}/{droit} lectures · places occupées : {sieges} · recharges {recharges}",
@@ -7264,7 +7425,8 @@ export const fr = {
   "pme.reglages.annuel.terme.revenir": "Passer au mois",
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
-  "pme.reglages.siege.reprendre": "Reprendre la place",
+  "pme.reglages.siege.confirmation": "{nom} n’aura plus accès à {societe}.",
+  "pme.reglages.siege.confirmer": "Retirer l’accès",
   "pme.reglages.siege.liberee":
     "Place libérée. Les pièces de la société restent ; celles de son espace privé le suivent.",
   "pme.reglages.siege.nonLiberee":
@@ -8403,6 +8565,15 @@ export const fr = {
   "pme.malica.rienEncore": "Rien encore : posez une question.",
   "pme.malica.voix.parler": "Parler à Malica",
   "pme.malica.voix.ecoute": "Je vous écoute…",
+  "pme.malica.voix.refus.web":
+    "Le micro est bloqué pour ce site. Touchez l’icône à côté de l’adresse, autorisez le micro, puis réessayez.",
+  "pme.malica.voix.refus.android":
+    "Le micro est bloqué. Dans les réglages du téléphone, ouvrez Applications, Malica Office, Autorisations, puis autorisez le micro.",
+  "pme.malica.voix.sansMicro":
+    "Je ne trouve aucun micro sur cet appareil. Branchez-en un, puis réessayez.",
+  "pme.malica.voix.reseau": "La connexion a coupé. Vérifiez internet, puis réessayez.",
+  "pme.malica.voix.silence": "Je n’ai rien entendu. Réessayez.",
+  "pme.malica.voix.echec": "La dictée s’est arrêtée. Réessayez, ou écrivez votre question.",
   "pme.malica.pied": "Malica peut faire des erreurs.",
   // Une pièce qui en accompagne une autre — reçu, justificatif (maquette du 25 octobre 2026).
   "pme.accompagne.genre.recu": "Reçu",
@@ -8575,6 +8746,7 @@ export const fr = {
   "cab.cli.nouveau.ok.lien":
     "Client ajouté · copiez le lien d'invitation dans l'onglet Propriétaire et places",
   "cab.cli.nouveau.ok.sans": "Client ajouté · invitez son dirigeant quand vous voulez",
+  "cab.cli.nouveau.sansInvitation": "Client ajouté, mais l'invitation n'est pas partie. {raison}",
   "cab.cli.nouveau.existant":
     "Cette société est déjà dans Malica. Envoyez-lui une demande de mandat : elle l'accepte, et son dossier vous rejoint.",
   "cab.cli.nouveau.demander": "Envoyer une demande de mandat",
@@ -8584,7 +8756,8 @@ export const fr = {
     "Cette société est déjà dans vos clients, ou attend votre demande de mandat.",
   "cab.cli.matricule.lettre":
     "La lettre de contrôle ne correspond pas aux chiffres de ce matricule : vérifiez qu’il n’a pas été mal recopié.",
-  "cab.cli.nouveau.mandat.ok": "Demande de mandat envoyée à {client}",
+  "cab.cli.nouveau.mandat.ok":
+    "Demande de mandat envoyée à la société. Son nom s'affiche quand elle accepte.",
   "cab.cli.champ.mf": "Matricule fiscal",
   "cab.cli.champ.mf.aide": "Sept chiffres, une lettre, puis A/M/000 — comme sur la carte fiscale.",
   "cab.cli.champ.mf.figeDepuis":
@@ -8735,8 +8908,11 @@ export const fr = {
     "Corrigez les lignes en rouge ici même, puis revérifiez — ou continuez sans elles.",
   "cab.cli.import.resultat": "Résultat",
   "cab.cli.import.r.pret": "Prête",
-  "cab.cli.import.r.existant": "Déjà dans Malica ({nom}) → demande de mandat",
+  "cab.cli.import.r.existant": "Cette société est déjà inscrite dans Malica.",
   "cab.cli.import.r.deja": "Déjà votre client · ignorée",
+  "cab.cli.import.restantes": "{count} vérifications restantes aujourd'hui.",
+  "cab.cli.import.restantes#one": "{count} vérification restante aujourd'hui.",
+  "cab.cli.import.restantes#other": "{count} vérifications restantes aujourd'hui.",
   "cab.cli.import.ligne.fausse": "Ligne à corriger",
   "cab.cli.import.reverifier": "Revérifier",
   "cab.cli.import.sans": "Continuer sans elles ({count})",
@@ -8766,6 +8942,7 @@ export const fr = {
   "cab.cli.import.fin.mandats": "{count} sociétés ont reçu votre demande de mandat.",
   "cab.cli.import.fin.mandats#one": "{count} société a reçu votre demande de mandat.",
   "cab.cli.import.fin.mandats#other": "{count} sociétés ont reçu votre demande de mandat.",
+  "cab.cli.import.mandatParLExpert": "Mandat à définir par l'expert-comptable.",
   "cab.cli.import.fin.suite": "Vous verrez chacun passer à « a rejoint » dans la liste.",
   "cab.cli.import.voir": "Voir mes clients",
   "cab.cli.lot.choisis": "{count} sélectionnés",
@@ -8776,7 +8953,9 @@ export const fr = {
   "cab.cli.lot.collab.note": "Remplace l'affectation actuelle.",
   "cab.cli.lot.mandat": "Appliquer un mandat type",
   "cab.cli.lot.mandat.montant": "Forfait mensuel HT",
-  "cab.cli.lot.mandat.note": "Forfait mensuel, facturé le 1er ; chaque mandat reste modifiable.",
+  "cab.cli.lot.mandat.note":
+    "Forfait mensuel, facturé le 1er, pour les clients sans mandat. Les mandats en cours sont laissés tels quels : un changement se fait sur la fiche du client, avec son accord.",
+  "cab.cli.lot.mandat.aucun": "Aucun mandat créé : ces clients en ont déjà un.",
   "cab.cli.lot.abo": "Proposer un abonnement",
   "cab.cli.lot.abo.choisir": "Choisir l'offre",
   "cab.cli.lot.abo.note": "Les clients qui en ont déjà un sont laissés tels quels.",
@@ -8788,6 +8967,7 @@ export const fr = {
   "cab.cli.lot.appliquer#one": "Appliquer",
   "cab.cli.lot.appliquer#other": "Appliquer aux {count}",
   "cab.cli.lot.ok": "Fait pour {faits} · laissés tels quels : {passes}",
+  "cab.cli.lot.echec": "Non fait — {client} : {motif}",
   "cab.cli.lot.vider": "Tout désélectionner",
   "cab.mer.titre": "Mise en route",
   "cab.mer.equipe": "Invitez votre équipe",
@@ -8807,6 +8987,12 @@ export const fr = {
   "refus.dossier.dirigeant_attendu": "Les places s'ouvrent quand le dirigeant a rejoint.",
   "refus.import.trop_de_lignes": "Une liste se vérifie par 500 lignes au plus : découpez-la.",
   "refus.import.matricule_en_double": "Ce matricule figure déjà plus haut dans la liste.",
+  "refus.verification.plafond_du_jour":
+    "La limite de vérifications du jour est atteinte. Reprenez demain, ou écrivez-nous pour la relever.",
+  "refus.verification.decouvertes_depassees":
+    "{cabinet} a vérifié en un jour plus de sociétés déjà inscrites que sa limite ne le permet. En vigueur : {decouvertes} sociétés inscrites et {par_jour} matricules par jour.",
+  "refus.verification.par_jour_depasse":
+    "{cabinet} a atteint sa limite de matricules vérifiés en un jour. En vigueur : {par_jour} matricules et {decouvertes} sociétés inscrites par jour.",
   "notif.kind.acces.monte": "Votre comptabilité a monté votre abonnement",
   "notif.kind.acces.arrete":
     "Votre comptabilité ne prend plus votre abonnement en charge : il continue, à votre charge",
@@ -8866,6 +9052,8 @@ export const fr = {
   "pme.payer.cgv.lien": "conditions générales de vente",
   "pme.payer.cgv.version": "(version du {version}).",
   "pme.payer.cgv.requise": "Cochez la case ci-dessus pour choisir un moyen de paiement.",
+  "pme.payer.cgv.absentes":
+    "Le paiement en ligne attend la publication des conditions générales de vente. Écrivez-nous si vous devez payer maintenant.",
   "cab.cli.abo.mandatNonAccepte":
     "Votre mandat n'est pas encore accepté par son dirigeant : rien ne s'attribue avant.",
   "cab.cli.abo.ligne.sienne": "payé par la société",
@@ -8959,6 +9147,12 @@ export const fr = {
   "tour.atraiter.geste.arreter_l_abonnement": "Arrêter l’abonnement",
   "tour.atraiter.geste.clore_descente": "Clore la descente",
   "tour.atraiter.geste.reposter": "Reposter le courriel",
+  "tour.atraiter.famille.verification_depassee": "Limite de vérifications de matricules atteinte",
+  "tour.atraiter.geste.regler_verification": "Régler la limite",
+  "tour.atraiter.effet.regler_verification":
+    "La limite vaut pour cette comptabilité seule, dès maintenant. Reprendre les valeurs en vigueur solde l’alerte sans rien changer.",
+  "tour.atraiter.par_jour": "Matricules par jour",
+  "tour.atraiter.decouvertes": "Sociétés déjà inscrites par jour",
   "tour.atraiter.porte_ailleurs":
     "La porte est ailleurs : la comptabilité définit son fuseau, ou l’exploitant corrige la clé ou l’horloge.",
   "refus.notification.sans_destinataire":
@@ -9045,13 +9239,6 @@ export const fr = {
   "tour.fiscalite.journal.source": "Source : {source}",
   "tour.fiscalite.journal.motif": "Motif : {motif}",
   "pme.capture.etapes": "Étapes de l'ajout",
-  "arrivee.etapes": "Étapes de l'arrivée",
-  "arrivee.etape.acces": "Accès",
-  "arrivee.etape.societe": "Société",
-  "arrivee.etape.offre": "Offre",
-  "arrivee.etape.comptabilite": "Comptabilité",
-  "arrivee.etape.telephone": "Téléphone",
-  "arrivee.etape.sur": "Étape {n} sur {total} · {nom}",
   "arrivee.langue.ar": "ع",
   "arrivee.apparence": "Apparence",
   "arrivee.apparence.clair": "Clair",
@@ -9066,16 +9253,27 @@ export const fr = {
   "arrivee.connexion.pasEncore": "Pas encore de compte ?",
   "arrivee.bienvenue.titre": "Bienvenue, {prenom}",
   "arrivee.bienvenue.titre.seul": "Bienvenue",
-  "arrivee.bienvenue.cree": "Votre compte est créé.",
-  "arrivee.bienvenue.lien": "Lien de confirmation envoyé",
-  "arrivee.reprise.titre": "Bon retour, {prenom}",
-  "arrivee.reprise.titre.seul": "Bon retour",
-  "arrivee.reprise.sous": "On reprend où vous étiez.",
-  "arrivee.reprise.reprendre": "Reprendre",
   "arrivee.societe.titre": "Votre société",
-  "arrivee.societe.pme": "Société",
-  "arrivee.societe.cabinet": "Comptabilité",
   "arrivee.societe.juridiction": "{pays} · {devise}",
+  "arrivee.bienvenue.sous":
+    "Photographiez votre carte fiscale. Je remplis votre société pour vous.",
+  "arrivee.bienvenue.lecture": "Je lis votre carte…",
+  "arrivee.bienvenue.photographier": "Photographier ma carte",
+  "arrivee.bienvenue.sansCarte": "Je n'ai pas ma carte",
+  "arrivee.bienvenue.importer": "Importer un fichier",
+  "arrivee.bienvenue.comptable": "Je suis comptable",
+  "arrivee.bienvenue.compte": "Votre compte :",
+  "arrivee.societe.lue": "C'est bien vous ?",
+  "arrivee.societe.lue.sous": "Lu sur votre carte. Corrigez si besoin.",
+  "arrivee.societe.confirmer": "C'est bien moi",
+  "arrivee.payer.facture": "Facture envoyée à",
+  "tour.adresse.titre": "Adresses à confirmer",
+  "tour.adresse.aide":
+    "Un compte neuf entre aussitôt. Ces e-mails lui rappellent de confirmer son adresse, puis l'application prend la suite.",
+  "tour.adresse.jours": "Jours des rappels, après l'ouverture du compte",
+  "tour.adresse.jours.aide": "Des jours croissants, séparés par des espaces ; vide : aucun rappel.",
+  "tour.adresse.comptes": "Comptes ouverts par jour depuis une même connexion, au plus",
+  "tour.adresse.depuis": "En vigueur depuis le {date}",
   "arrivee.offre.titre": "Votre offre",
   "arrivee.offre.bulle.essai": "Gardez l'essai gratuit, ou choisissez une offre.",
   "arrivee.offre.bulle": "Choisissez votre offre.",
@@ -9248,6 +9446,8 @@ export const fr = {
   "cab.roles.retablir": "Rétablir les défauts · {role}",
   "cab.roles.verrouilles":
     "Restent au responsable : l'équipe, les abonnements et la facture Malica.",
+  "cab.roles.verrouillesHonoraires":
+    "Restent au responsable : l'équipe, les abonnements et la facture Malica, le mandat et l'avoir des honoraires.",
   "cab.roles.modifie": "Modifié",
   "cab.droit.dossier.tenir": "Tenir ses dossiers",
   "cab.droit.dossier.tenir.aide":
@@ -9256,6 +9456,11 @@ export const fr = {
   "cab.droit.cabinet.indicateurs.aide": "La charge et le rendement de la comptabilité.",
   "cab.droit.cabinet.parametrer": "Paramétrer",
   "cab.droit.cabinet.parametrer.aide": "Le plan comptable, les lecteurs et les réglages.",
+  "cab.droit.honoraires.facturer": "Facturer les honoraires",
+  "cab.droit.honoraires.facturer.aide":
+    "Préparer, corriger et émettre les notes d'honoraires des dossiers qui lui sont confiés.",
+  "cab.droit.honoraires.encaisser": "Enregistrer les encaissements",
+  "cab.droit.honoraires.encaisser.aide": "Noter ce que les clients qui lui sont confiés ont réglé.",
   "cab.rail.espaceCommun": "Espace commun",
   "cab.moi.role": "Mon rôle : ce que je peux faire",
   "cab.raccourcis.titre": "Raccourcis clavier",
@@ -9312,6 +9517,13 @@ export const fr = {
   "cab.prio.complement": "Complément demandé",
   "cab.prio.demande": "Demande du client",
   "cab.equipe.inviter": "Inviter",
+  "cab.equipe.attente.titre": "Invitations en attente",
+  "cab.equipe.attente.jusquau": "jusqu’au {jour}",
+  "cab.equipe.attente.annuler": "Annuler",
+  "cab.equipe.attente.annuler.nom": "Annuler l’invitation de {email}",
+  "cab.equipe.attente.confirmer": "Confirmer l’annulation",
+  "cab.equipe.attente.garder": "Garder",
+  "cab.equipe.attente.annulee": "L’invitation de {email} est annulée.",
   "cab.equipe.affecter": "Affecter",
   "cab.equipe.kpi.ecart.ctx": "dossiers entre le plus et le moins chargé",
   "cab.equipe.kpi.retour": "Taux de retour",

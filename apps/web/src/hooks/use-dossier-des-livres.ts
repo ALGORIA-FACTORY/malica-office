@@ -23,7 +23,8 @@ export const ONGLETS_DES_LIVRES: ReadonlyArray<{ to: string; label: MessageKey }
 
 /**
  * Les dossiers que les livres peuvent ouvrir et celui qui est ouvert : le dossier courant s'il en
- * fait partie, sinon le premier. `null` tant que la liste n'est pas lue, ou sans aucun dossier.
+ * fait partie, sinon le premier. `null` tant que la liste n'est pas lue, ou sans aucun dossier :
+ * `lecture` les distingue, et dit la panne.
  */
 export function useDossierDesLivres() {
   const { org } = useCabinet();
@@ -37,6 +38,7 @@ export function useDossierDesLivres() {
   return {
     clients: liste,
     chargement: clients.isPending,
+    lecture: clients,
     dossier: ouvert ? { id: ouvert.tenantId, nom: ouvert.name } : null,
   };
 }

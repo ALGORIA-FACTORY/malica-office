@@ -12,6 +12,7 @@ import type { LigneDeTiers, LignesDeTiers, RejetMotif } from "@malica/socle/port
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
+import { identite } from "./depots/identite.ts";
 
 describe("les comptes de tiers se lettrent", { skip: !BASE_CONFIGUREE }, () => {
   let s: SocieteDEssai;
@@ -345,5 +346,25 @@ describe("les comptes de tiers se lettrent", { skip: !BASE_CONFIGUREE }, () => {
     await assert.rejects(
       s.admin.query(`update tiers.lettrages set code = 'ZZ' where tenant_id = $1`, [s.pme]),
     );
+  });
+
+  it("mandat terminé : la comptabilité relit ce qu'elle a pris en charge, et ne touche plus à rien", async () => {
+    const f = await facture("81.000");
+    const r = await sortie("81.000");
+    const [lf, lr] = await lignesDe(f.ecriture, r.ecriture);
+    await sousIdentiteDuServeur(s.gens.amel.id, (db) =>
+      identite.revoquerMandat(db, s.pme, "Je change de comptabilité"),
+    );
+    const { lignes } = await lire();
+    assert.ok(lignes.some((l) => l.id === lf!.id));
+    assert.ok(lignes.some((l) => l.lettrage !== null));
+    await assert.rejects(lettrer([lf!.id, lr!.id]), /refus\./);
+    // Ce que la comptabilité suivante lettre ne se lit pas dans l'archive.
+    await s.admin.query(`select app.lettrage_poser($1, '401', $2, 'automatique')`, [
+      s.pme,
+      [lf!.id, lr!.id],
+    ]);
+    const [apres] = await lignesDe(f.ecriture);
+    assert.equal(apres!.lettrage, null);
   });
 });

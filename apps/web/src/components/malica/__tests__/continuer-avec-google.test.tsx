@@ -5,6 +5,7 @@
  * mène où mène une connexion. Dans l'application installée (21 décembre 2026), la même pilule
  * ouvre le sélecteur de comptes d'Android, et seulement si la coque a le greffon.
  */
+import { AdresseAReprendre, EchecAuth } from "@malica/socle/ports/auth";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -58,10 +59,14 @@ afterEach(() => {
   monde.jeton.mockReset();
 });
 
+const portes = { onReprise: vi.fn(), onDejaInscrit: vi.fn() };
+
 describe("Continuer avec Google", () => {
   it("le serveur l'ouvre : le bouton de Google paraît, pour notre client, dans la langue de l'écran", async () => {
     const gis = poserGoogle();
-    const { container } = render(<ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} />);
+    const { container } = render(
+      <ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} {...portes} />,
+    );
     await waitFor(() => expect(gis.renderButton).toHaveBeenCalled());
     expect(gis.initialize.mock.calls[0]![0]).toMatchObject({
       client_id: "487-essai.apps.googleusercontent.com",
@@ -78,7 +83,7 @@ describe("Continuer avec Google", () => {
 
   it("à la création d'un accès, Google le sait, et le bouton dit toujours « Continuer avec Google »", async () => {
     const gis = poserGoogle();
-    render(<ContinuerAvecGoogle inscription onConnecte={vi.fn()} />);
+    render(<ContinuerAvecGoogle inscription onConnecte={vi.fn()} {...portes} />);
     await waitFor(() => expect(gis.renderButton).toHaveBeenCalled());
     expect(gis.initialize.mock.calls[0]![0]).toMatchObject({ context: "signup" });
     expect(gis.renderButton.mock.calls[0]![1]).toMatchObject({
@@ -94,7 +99,7 @@ describe("Continuer avec Google", () => {
       compte: { id: "u1", email: "s@x.tn" },
       nouveau: true,
     });
-    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} />);
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} {...portes} />);
     await waitFor(() => expect(gis.initialize).toHaveBeenCalled());
     const { callback } = gis.initialize.mock.calls[0]![0] as {
       callback: (r: { credential?: string }) => void;
@@ -108,7 +113,7 @@ describe("Continuer avec Google", () => {
     const gis = poserGoogle();
     const onConnecte = vi.fn();
     monde.connexionGoogle.mockRejectedValue(new Error("refus"));
-    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} />);
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} {...portes} />);
     await waitFor(() => expect(gis.initialize).toHaveBeenCalled());
     const { callback } = gis.initialize.mock.calls[0]![0] as {
       callback: (r: { credential?: string }) => void;
@@ -118,10 +123,35 @@ describe("Continuer avec Google", () => {
     expect(onConnecte).not.toHaveBeenCalled();
   });
 
+  it("une adresse tenue par un compte en attente, ou déjà prise, mène chacune à son écran", async () => {
+    const gis = poserGoogle();
+    const onReprise = vi.fn();
+    const onDejaInscrit = vi.fn();
+    const onConnecte = vi.fn();
+    render(<ContinuerAvecGoogle inscription {...{ onConnecte, onReprise, onDejaInscrit }} />);
+    await waitFor(() => expect(gis.initialize).toHaveBeenCalled());
+    const { callback } = gis.initialize.mock.calls[0]![0] as {
+      callback: (r: { credential?: string }) => void;
+    };
+    const reprise = { jeton: "r", adresse: "s@x.tn", google: true };
+    monde.connexionGoogle.mockRejectedValueOnce(new AdresseAReprendre(reprise));
+    callback({ credential: "j" });
+    await waitFor(() => expect(onReprise).toHaveBeenCalledWith(reprise));
+    monde.connexionGoogle.mockRejectedValueOnce(
+      new EchecAuth("adresse_prise", "adresse déjà prise", null, "s@x.tn"),
+    );
+    callback({ credential: "j" });
+    await waitFor(() => expect(onDejaInscrit).toHaveBeenCalledWith("s@x.tn"));
+    expect(onConnecte).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("sans identifiant de client sur le serveur, rien ne paraît", async () => {
     monde.google = null;
     const gis = poserGoogle();
-    const { container } = render(<ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} />);
+    const { container } = render(
+      <ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} {...portes} />,
+    );
     await new Promise((r) => setTimeout(r, 20));
     expect(container.innerHTML).toBe("");
     expect(gis.renderButton).not.toHaveBeenCalled();
@@ -136,7 +166,7 @@ describe("Continuer avec Google", () => {
       compte: { id: "u1", email: "s@x.tn" },
       nouveau: false,
     });
-    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} />);
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} {...portes} />);
     const bouton = await screen.findByRole("button", { name: /arrivee\.google/ });
     fireEvent.click(bouton);
     await waitFor(() => expect(onConnecte).toHaveBeenCalledWith(false));
@@ -150,7 +180,7 @@ describe("Continuer avec Google", () => {
     monde.natif = true;
     const onConnecte = vi.fn();
     monde.jeton.mockResolvedValue(null);
-    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} />);
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={onConnecte} {...portes} />);
     fireEvent.click(await screen.findByRole("button", { name: /arrivee\.google/ }));
     await waitFor(() => expect(monde.jeton).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
@@ -162,7 +192,7 @@ describe("Continuer avec Google", () => {
   it("un échec du sélecteur se dit, sans quitter l'écran", async () => {
     monde.natif = true;
     monde.jeton.mockRejectedValue(new Error("aucun compte"));
-    render(<ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} />);
+    render(<ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} {...portes} />);
     fireEvent.click(await screen.findByRole("button", { name: /arrivee\.google/ }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
   });
@@ -170,7 +200,9 @@ describe("Continuer avec Google", () => {
   it("une coque trop ancienne pour avoir le greffon ne montre pas le bouton", async () => {
     monde.natif = true;
     monde.selecteur = false;
-    const { container } = render(<ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} />);
+    const { container } = render(
+      <ContinuerAvecGoogle inscription={false} onConnecte={vi.fn()} {...portes} />,
+    );
     await new Promise((r) => setTimeout(r, 20));
     expect(container.innerHTML).toBe("");
   });

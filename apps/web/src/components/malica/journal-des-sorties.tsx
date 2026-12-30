@@ -9,9 +9,9 @@
  */
 import { X } from "lucide-react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useSorties } from "@/hooks/use-sorties";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant } from "@/lib/lisible";
 
 const OU = "components/malica/journal-des-sorties";
@@ -51,9 +51,9 @@ export function JournalDesSorties({
       {sorties.isPending ? (
         <p className="cb-journal-note">{t("common.loading")}</p>
       ) : sorties.isError ? (
-        <p role="alert" className="cb-journal-note">
-          {texteDeLErreur(sorties.error, OU, t("common.error"))}
-        </p>
+        <div className="cb-journal-note">
+          <LectureEnEchec lectures={[sorties]} ou={OU} />
+        </div>
       ) : sorties.data.length === 0 ? (
         <p className="cb-journal-note">{t("cab.biblio.sortie.vide")}</p>
       ) : (

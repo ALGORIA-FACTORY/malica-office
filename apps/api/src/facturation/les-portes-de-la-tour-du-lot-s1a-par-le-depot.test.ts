@@ -82,6 +82,41 @@ describe("les portes du lot S1a, par le dépôt de la tour", { skip: !ADMIN }, (
     });
   });
 
+  it("un virement se constate et s'encaisse au montant tapé avec sa virgule et ses espaces", async () => {
+    await aBlanc(async (db) => {
+      const r = await unReleveAEncaisser(db);
+      const recu = await jourDe(db);
+      await enTour(db, r.d.operateur, () =>
+        tour.virementConstater(db, r.releve, " 1,5 ", recu, "VIR-D1V", MOTIF),
+      );
+      const constate = await db.query<{ montant: string }>(
+        "select montant::numeric(18,3)::text as montant from facturation.virements_de_releve where releve_id = $1",
+        [r.releve],
+      );
+      assert.deepEqual(constate.rows, [{ montant: "1.500" }]);
+    });
+    await aBlanc(async (db) => {
+      const r = await unReleveAEncaisser(db);
+      const recu = await jourDe(db);
+      const { rows } = await db.query<{ montant: string }>(
+        "select montant_ttc::numeric(18,3)::text as montant from facturation.releves_cabinet where id = $1",
+        [r.releve],
+      );
+      // « 1 234,500 » : ce que l'écran affiche et que la personne recopie.
+      const tape = rows[0]!.montant.replace(".", ",").replace(/\B(?=(\d{3})+,)/gu, " ");
+      const facture = await enTour(db, r.d.operateur, () =>
+        tour.encaisserVirement(db, r.releve, tape, recu, "VIR-D1E"),
+      );
+      assert.ok(facture.numero);
+      await assert.rejects(
+        enTour(db, r.d.operateur, () =>
+          tour.encaisserVirement(db, r.releve, "mille", recu, "VIR-D1F"),
+        ),
+        /refus\.saisie\.mal_formee/,
+      );
+    });
+  });
+
   it("S10 : une licence sans société se rattache par le dépôt", async () => {
     await aBlanc(async (db) => {
       const s = await socle(db);

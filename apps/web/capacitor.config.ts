@@ -43,7 +43,11 @@ const config: CapacitorConfig = {
   appId: "com.algoriafactory.malica",
   appName: "Malica Office",
   webDir: ".output/public",
-  android: { path: "../../android" },
+  android: {
+    path: "../../android",
+    // Les outils de développement de la WebView : pour l'émulateur de la CI, que Maestro lit. Jamais ailleurs.
+    webContentsDebuggingEnabled: process.env["MALICA_COQUE_EMULATEUR"] === "1",
+  },
 
   server: {
     /*

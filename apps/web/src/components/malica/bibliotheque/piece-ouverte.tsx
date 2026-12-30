@@ -10,13 +10,14 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { DocumentView } from "@/components/malica/document-view";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { ImprimerPourClasser } from "@/components/malica/imprimer-pour-classer";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { ResumeDuReleve } from "@/components/malica/resume-du-releve";
 import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDeLAction } from "@/lib/champ-lisible";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary, DocumentComptable } from "@malica/socle/ports/repositories";
@@ -98,7 +99,18 @@ export function PieceOuverte({
       </div>
       {onglet === "original" ? (
         <div className="cb-piece-original">
-          <ApercuDePiece pieceId={piece.id} taille="page" className="cb-piece-page" />
+          <ApercuDePiece
+            pieceId={piece.id}
+            taille="page"
+            className="cb-piece-page"
+            repli={(lecture) =>
+              lecture.isError ? (
+                <LectureEnEchec lectures={[lecture]} ou={OU} surface="comptabilite" />
+              ) : (
+                <OriginalSansImage pieceId={piece.id} label={titre} />
+              )
+            }
+          />
           <span className="cb-etiq" data-ton="ok">
             {t("cab.biblio.piece.intact")}
           </span>
@@ -164,6 +176,24 @@ export function PieceOuverte({
   );
 }
 
+/** Un original dont la page ne se dessine pas ici : la visionneuse, qui sait passer la main. */
+function OriginalSansImage({ pieceId, label }: { pieceId: string; label: string }) {
+  const { t } = useI18n();
+  const original = useQuery({
+    queryKey: ["original", pieceId],
+    queryFn: async () => (await office().capture.apercu(pieceId))?.arrayBuffer() ?? null,
+  });
+  if (original.isError)
+    return <LectureEnEchec lectures={[original]} ou={OU} surface="comptabilite" />;
+  if (original.isPending) return <p className="cb-note">{t("common.loading")}</p>;
+  if (!original.data) return <p className="cb-note">{t("cab.biblio.missing")}</p>;
+  return (
+    <div className="w-full">
+      <DocumentView contenu={original.data} highlight={null} label={label} />
+    </div>
+  );
+}
+
 function EcritureDeLaPiece({ piece }: { piece: DocumentComptable }) {
   const { t, locale } = useI18n();
   const pieceId = piece.id;
@@ -174,9 +204,9 @@ function EcritureDeLaPiece({ piece }: { piece: DocumentComptable }) {
   if (ecritures.isPending) return <p className="cb-piece-onglet-note">{t("common.loading")}</p>;
   if (ecritures.isError)
     return (
-      <p role="alert" className="cb-piece-onglet-note">
-        {texteDeLErreur(ecritures.error, OU, t("common.error"))}
-      </p>
+      <div className="cb-piece-onglet-note">
+        <LectureEnEchec lectures={[ecritures]} ou={OU} surface="comptabilite" />
+      </div>
     );
   const vivante = ecritures.data.find((e) => e.vivante) ?? ecritures.data[0];
   if (!vivante) return <p className="cb-piece-onglet-note">{t("cab.biblio.piece.sansEcriture")}</p>;
@@ -223,9 +253,9 @@ function HistoriqueDeLaPiece({ piece }: { piece: DocumentComptable }) {
   if (audit.isPending) return <p className="cb-piece-onglet-note">{t("common.loading")}</p>;
   if (audit.isError)
     return (
-      <p role="alert" className="cb-piece-onglet-note">
-        {texteDeLErreur(audit.error, OU, t("common.error"))}
-      </p>
+      <div className="cb-piece-onglet-note">
+        <LectureEnEchec lectures={[audit]} ou={OU} surface="comptabilite" />
+      </div>
     );
   return (
     <ol className="cb-piece-historique">

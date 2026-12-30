@@ -365,8 +365,9 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
       assert.match(d.incoherence_proposee ?? "", /donne 511\.000, la pièce porte 810\.000/);
       // 2. Le montant en lettres, reconnu à 510.
       assert.equal(d.lettres, "510.000");
-      // 3. Le verdict du sudoku et la règle qui tranche : les lettres donnent le total.
-      assert.equal(d.sudoku, "prouvee");
+      // 3. Le verdict du sudoku et la règle qui tranche : les lettres donnent le total. Ses
+      //    montants sont prouvés ; la pièce, dont aucune ligne d'article n'est lue, reste signalée.
+      assert.equal(d.sudoku, "signalee");
       assert.equal(d.regle, "lettres:total_ttc");
       assert.equal(d.ecart_ttc, "300.000", "810,000 proposé − 510,000 prouvé");
       // 4. Le rattrapage : pas déclenché — la lecture désignée par la preuve est parfaite.

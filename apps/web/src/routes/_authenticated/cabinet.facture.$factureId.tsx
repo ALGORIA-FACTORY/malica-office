@@ -21,6 +21,7 @@ import type { ReactNode } from "react";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ConfirmationDuGeste } from "@/components/malica/confirmation-du-geste";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useTelechargerLaNoteDHonoraires } from "@/hooks/use-telecharger-la-facture";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
@@ -28,7 +29,7 @@ import { SaisieNonEnregistree } from "@/components/malica/saisie-non-enregistree
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { montant } from "@/lib/lisible";
+import { jourLocal, montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
@@ -133,10 +134,12 @@ const BOUTON_PIERRE =
 function CabinetFacture() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
+  // Chaque geste suit son droit ; la base refuse les mêmes.
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   const { factureId } = Route.useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jourLocal(new Date());
 
   const facture = useQuery({
     queryKey: ["cab-hono-facture", factureId],
@@ -271,6 +274,7 @@ function CabinetFacture() {
   }
 
   const brouillon = f.statut === "brouillon";
+  const modifiable = brouillon && droits.includes("honoraires.facturer");
   // Un avoir n'attend aucun règlement : il n'est jamais en retard.
   const enRetard =
     f.statut === "emise" && !f.avoirDe && f.echeanceLe !== null && f.echeanceLe < today;
@@ -379,7 +383,7 @@ function CabinetFacture() {
           </div>
           <span className="flex-1" />
           <div className="flex flex-wrap gap-2">
-            {brouillon ? (
+            {modifiable ? (
               <>
                 <button
                   type="button"
@@ -418,7 +422,7 @@ function CabinetFacture() {
                 </button>
               </>
             ) : null}
-            {f.statut === "emise" && !f.avoirDe ? (
+            {f.statut === "emise" && !f.avoirDe && droits.includes("honoraires.encaisser") ? (
               <button
                 type="button"
                 onClick={() => setEncaisser((v) => !v)}
@@ -427,7 +431,7 @@ function CabinetFacture() {
                 {t("cab.hono.facture.encaisser")}
               </button>
             ) : null}
-            {aRendre ? (
+            {aRendre && droits.includes("honoraires.encaisser") ? (
               <button
                 type="button"
                 onClick={() => setEncaisser((v) => !v)}
@@ -446,7 +450,9 @@ function CabinetFacture() {
                 {t("cab.hono.facture.pdf")}
               </button>
             ) : null}
-            {(f.statut === "emise" || f.statut === "payee") && !f.avoirDe ? (
+            {(f.statut === "emise" || f.statut === "payee") &&
+            !f.avoirDe &&
+            droits.includes("honoraires.avoir") ? (
               <button
                 type="button"
                 onClick={() => setAConfirmer("avoir")}
@@ -600,7 +606,7 @@ function CabinetFacture() {
 
           {/* ---- les lignes */}
           <div className="mt-6">
-            {brouillon ? (
+            {modifiable ? (
               <LignesEditables
                 lignes={lignes}
                 onChange={modifierLigne}
@@ -739,6 +745,7 @@ function CabinetFacture() {
                       somme={somme}
                       dateLongue={dateLongue}
                       today={today}
+                      peutEnregistrer={droits.includes("honoraires.encaisser")}
                       onFait={rafraichir}
                       onErreur={surErreur}
                     />
@@ -778,7 +785,7 @@ function CabinetFacture() {
 
         {/* ---- la colonne */}
         <aside className="min-w-0 space-y-4">
-          {brouillon ? (
+          {modifiable ? (
             <div className="border border-border bg-card p-4">
               <p className={ETIQUETTE}>{t("cab.hono.facture.parametres")}</p>
               <div className="mt-3 grid gap-3">
@@ -974,6 +981,7 @@ function RetenuesDeLEncaissement({
   somme,
   dateLongue,
   today,
+  peutEnregistrer,
   onFait,
   onErreur,
 }: {
@@ -981,6 +989,8 @@ function RetenuesDeLEncaissement({
   somme: (valeur: string) => string;
   dateLongue: (iso: string) => string;
   today: string;
+  /** Le certificat s'inscrit avec le droit d'encaisser ; sans lui, il se lit. */
+  peutEnregistrer: boolean;
   onFait: () => void;
   onErreur: (e: unknown) => void;
 }) {
@@ -1021,7 +1031,7 @@ function RetenuesDeLEncaissement({
             date: dateLongue(certificat.le),
           })}
         </p>
-      ) : (
+      ) : peutEnregistrer ? (
         <button
           type="button"
           aria-expanded={ouvert}
@@ -1030,7 +1040,7 @@ function RetenuesDeLEncaissement({
         >
           {t("cab.hono.certificat.enregistrer")}
         </button>
-      )}
+      ) : null}
       {ouvert && !certificat ? (
         <form
           onSubmit={(e) => {

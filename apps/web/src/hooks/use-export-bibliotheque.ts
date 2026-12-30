@@ -11,6 +11,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { useI18n } from "@/i18n";
+import { auRythmeDuServeur } from "@/lib/au-rythme-du-serveur";
 import { transport } from "@/lib/transport";
 import { ErreurApi } from "@/lib/transport/erreurs";
 
@@ -36,11 +37,13 @@ export function useExportBibliotheque() {
   const qc = useQueryClient();
   const preparer = useMutation({
     mutationFn: async (demande: DemandeDExport): Promise<IssueDExport> => {
-      const reponse = await transport().appeler("/exports/bibliotheque", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...demande, langue: locale }),
-      });
+      const reponse = await auRythmeDuServeur(() =>
+        transport().appeler("/exports/bibliotheque", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...demande, langue: locale }),
+        }),
+      );
       const corps = (await reponse.json().catch(() => null)) as {
         etat?: "pret" | "trop_volumineuse";
         fichiers?: FichierExporte[];
@@ -67,7 +70,9 @@ export function useExportBibliotheque() {
   });
   const remettre = useMutation({
     mutationFn: async (fichier: FichierExporte) => {
-      const reponse = await transport().appeler(`/exports/${fichier.id}/contenu`);
+      const reponse = await auRythmeDuServeur(() =>
+        transport().appeler(`/exports/${fichier.id}/contenu`),
+      );
       if (!reponse.ok)
         throw new ErreurApi(`/exports/:id/contenu : ${reponse.status}`, reponse.status);
       return enregistrerUnFichier(await reponse.blob(), fichier.nomDeFichier);

@@ -19,6 +19,7 @@ import pg from "pg";
 
 import { texteSansUnicode } from "@malica/socle/texte-sans-unicode";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { creerCompte, type Utilisateur } from "../../auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { executerRpc } from "../../rpc.ts";
@@ -69,7 +70,11 @@ describe("un glyphe perdu", () => {
 
 describe("la CNSS 144 s'inscrit", { skip: !BASE_CONFIGUREE }, () => {
   const marque = `glyphe-perdu-${Date.now()}`;
-  const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"], max: 1 });
+  const admin = new pg.Pool({
+    Client: ClientEnFile,
+    connectionString: process.env["DATABASE_URL_ADMIN"],
+    max: 1,
+  });
   let client: Utilisateur;
   let org = "";
   let couche: PdfTextLayer;

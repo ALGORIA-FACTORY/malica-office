@@ -53,15 +53,21 @@ const VISEES: Record<string, MessageKey> = {
   electronique: "cab.settings.cal.vise.electronique",
 };
 
+/** Les régimes du référentiel, sous le nom que la fiche leur donne. */
+const REGIMES: Record<string, MessageKey> = {
+  reel: "fiche.regime.imposition.reel",
+  forfaitaire: "fiche.regime.imposition.forfaitaire",
+};
+
 /** À qui l'obligation s'applique, dans la langue de la personne — ou « tous ». */
 function viseeDe(
   o: ObligationDuCalendrier,
   t: (k: MessageKey, v?: Record<string, string | number>) => string,
 ): string {
-  const parts = [o.formeJuridique, o.modeDepot]
+  const NOMS = { ...VISEES, ...REGIMES };
+  const parts = [o.formeJuridique, o.modeDepot, o.regime]
     .filter((v): v is string => Boolean(v))
-    .map((v) => (VISEES[v] ? t(VISEES[v]!) : v));
-  if (o.regime) parts.push(t("cab.settings.cal.vise.regime", { regime: o.regime }));
+    .map((v) => (NOMS[v] ? t(NOMS[v]!) : v));
   return parts.length > 0 ? parts.join(" · ") : t("cab.settings.cal.vise.tous");
 }
 /**

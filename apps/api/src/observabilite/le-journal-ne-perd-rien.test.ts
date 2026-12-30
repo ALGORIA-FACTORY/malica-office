@@ -237,9 +237,11 @@ describe("le journal ne perd rien", { skip: !BASE_CONFIGUREE }, () => {
             JOURNAL_INTERVALLE_MS: "600000",
             JOURNAL_LOT: "1000",
           },
-          stdio: ["ignore", "pipe", "inherit"],
+          stdio: ["ignore", "pipe", "pipe"],
         },
       );
+      let plaintes = "";
+      api.stderr.on("data", (d: Buffer) => (plaintes += d.toString()));
       const sortie = new Promise<number | null>((r) => api.once("exit", (code) => r(code)));
       await new Promise<void>((resoudre, rejeter) => {
         api.stdout.on("data", (d: Buffer) => {
@@ -265,6 +267,7 @@ describe("le journal ne perd rien", { skip: !BASE_CONFIGUREE }, () => {
       );
       assert.deepEqual(rows, [{ issue: "refus", statut: 401 }]);
       assert.deepEqual(await fichiers(rep), [], "tout est en base, rien n'attend sur disque");
+      assert.ok(!plaintes.includes("[journal]"), `la purge du démarrage aboutit : ${plaintes}`);
     },
   );
 

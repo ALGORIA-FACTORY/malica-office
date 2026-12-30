@@ -10,7 +10,7 @@
  * La garde est celle de la base : `tour.suisJePlateforme` lit
  * `app.is_platform()`, la route RPC refuse tout dépôt `tour` à qui n'est pas
  * opérateur, et chaque lecture porte en plus le prédicat de plateforme. À un
- * autre compte, l'écran dit que la tour est réservée, et ne montre rien.
+ * autre compte, l'écran dit que la tour est réservée, et ne montre rien ; une panne n'est pas ce refus.
  */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
 import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MarqueRg } from "@/components/malica/office-ui";
 import { PastilleATraiter } from "@/components/malica/tour/pastille-a-traiter";
 import { entreeActive, MENU, type EntreeDuMenu } from "@/components/malica/tour/sections";
@@ -50,6 +51,17 @@ function LaTour() {
     return (
       <main className="w-full px-4 py-8 sm:px-6 lg:px-9 lg:py-12">
         <Squelette lignes={4} />
+      </main>
+    );
+  }
+  // Une vérification qui échoue n'est pas un refus : elle se dit, et se reprend.
+  if (plateforme.isError) {
+    return (
+      <main data-tour-en-echec className="mx-auto max-w-xl px-4 py-16 text-center">
+        <h1 className="text-[20px] font-semibold">{t("tour.titre")}</h1>
+        <div className="mt-2">
+          <LectureEnEchec lectures={[plateforme]} ou="routes/_authenticated/tour" />
+        </div>
       </main>
     );
   }
@@ -109,7 +121,7 @@ function Coquille() {
             type="button"
             aria-label={t("malica.panneau.fermer")}
             onClick={fermerTiroir}
-            className="flex-1 bg-foreground/30"
+            className="flex-1 bg-voile"
           />
         </div>
       ) : null}

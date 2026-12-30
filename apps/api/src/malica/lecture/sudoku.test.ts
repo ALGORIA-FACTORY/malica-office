@@ -5,6 +5,7 @@ import pg from "pg";
 
 import { moteurDisponible, resoudre, type Grille, type SortieDuSudoku } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import { JEU_D_OR } from "./jeu-d-or.ts";
@@ -609,8 +610,12 @@ describe("sudoku — la sélection rendue", () => {
     assert.equal(sudoku.champsAInscrire(lecture), null);
     assert.deepEqual(
       appels.map((a) => a.methode),
-      ["contexteSudoku"],
+      ["contexteSudoku", "contexteSudoku"],
+      "un second essai, un seul",
     );
+    assert.deepEqual(sudoku.constats(lecture), [
+      { field: "moteur", code: "moteur.non_execute", detail: "Error" },
+    ]);
     // Sans date lue, les règles se lisent au jour de la réception.
     assert.deepEqual(appels[0]!.args, ["d", "k", "facture", devise.code, "2026-10-02"]);
   });
@@ -862,7 +867,7 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
   };
 
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     const { rows } = await pool.query<{ id: string }>(
       `select id from ref_packs_v where jurisdiction = 'TN'
         and effective_from <= $1::date order by effective_from desc limit 1`,
@@ -1008,6 +1013,69 @@ describe("sudoku — le chemin de production", { skip: !(MOTEUR && BASE) }, () =
         assert.equal(a?.[m[2]!], attendu, `${cas.nom} : ${chemin}`);
       }
     }
+  });
+
+  it("le moteur tombe une fois : un second essai contrôle la pièce, sans drapeau", async () => {
+    const cas = JEU_D_OR[0]!;
+    const lecture = {
+      tokens: recollerLesMilliers(cas.tokens),
+      selection: cas.designation,
+    } as unknown as VisionRead;
+    const essayer = async (
+      pannes: number,
+      mode: "designe" | "observe" = "designe",
+      sansModele = false,
+    ) => {
+      let demandes = 0;
+      const api = {
+        async rpc<T>(): Promise<T> {
+          demandes += 1;
+          if (demandes <= pannes) throw new TypeError("connexion coupée");
+          const branche: ContexteDuSudokuBranche = {
+            ...contexte,
+            mode,
+            relectureDesCellules: true,
+            zonesParIa: 0,
+            ...(mode === "observe" ? { pack: undefined as never } : {}),
+          };
+          return branche as T;
+        },
+        async contenu(): Promise<never> {
+          throw new Error("hors base");
+        },
+      };
+      const sudoku = creerLeSudoku(api, {
+        pieceId: "p",
+        dossierId: "d",
+        packId: "k",
+        recueLe: JOUR,
+        dates: REGLES_DE_LECTURE_D_ESSAI.dates,
+        devise,
+        dossier: DOSSIER_D_OR,
+        tiers: [],
+      });
+      const rendue = await sudoku.lire(
+        sansModele ? { ...lecture, sansModele: { motif: "budget" } as never } : lecture,
+      );
+      return { rendue, demandes, sudoku };
+    };
+    const uneFois = await essayer(1);
+    assert.equal(uneFois.demandes, 2);
+    assert.equal(uneFois.sudoku.prouvee(uneFois.rendue), true, "prouvée au second essai");
+    assert.ok(
+      !uneFois.sudoku.constats(uneFois.rendue).some((f) => f.code === "moteur.non_execute"),
+    );
+    const deuxFois = await essayer(2);
+    assert.equal(deuxFois.demandes, 2, "jamais plus d'un second essai");
+    assert.equal(deuxFois.rendue, lecture, "la lecture du modèle reste, telle quelle");
+    assert.deepEqual(deuxFois.sudoku.constats(deuxFois.rendue), [
+      { field: "moteur", code: "moteur.non_execute", detail: "TypeError" },
+    ]);
+    // Lue par le moteur seul, il n'y a rien à garder : l'échec se dit, et la file rejoue.
+    await assert.rejects(essayer(2, "designe", true), /connexion coupée/);
+    // En observation, le moteur ne contrôle rien : sa panne ne met pas la pièce en alerte.
+    const observee = await essayer(0, "observe");
+    assert.deepEqual(observee.sudoku.constats(observee.rendue), []);
   });
 
   it("observe par défaut : la lecture ressort à l'identique, et ce qu'il a lu s'inscrit", async () => {

@@ -81,6 +81,7 @@ const sansCleBrute = (conteneur: HTMLElement) =>
 // ------------------------------------------------------------------------------------------ journal
 const LIGNES = [
   {
+    id: "00000000-0000-4000-8000-000000000001",
     le: "2026-12-01T09:30:00.000Z",
     source: "tour" as const,
     action: "acces_total.accorde",
@@ -91,6 +92,7 @@ const LIGNES = [
     detail: {},
   },
   {
+    id: "00000000-0000-4000-8000-000000000002",
     le: "2026-11-30T08:00:00.000Z",
     source: "licence" as const,
     action: "licence.suspension",
@@ -126,12 +128,13 @@ describe("TOU-10 · le journal d'audit", () => {
   }
 
   it("filtre par préfixe d'action et demande la page des gestes plus anciens", async () => {
-    // Une page pleine (50) : il y a peut-être plus ancien ; la page suivante part du dernier instant lu.
+    // Une page pleine (50) : il y a peut-être plus ancien ; la page suivante part de la dernière ligne lue.
     const pleine = Array.from({ length: 50 }, (_, i) => ({
       ...LIGNES[0]!,
+      id: `l-${i}`,
       le:
         i === 49
-          ? "2026-11-30T08:00:00.000Z"
+          ? "2026-11-30T08:00:00.000001Z"
           : `2026-12-01T09:${String(59 - i).padStart(2, "0")}:00.000Z`,
       action: i === 0 ? "acces_total.accorde" : `licence.suspension.${i}`,
     }));
@@ -144,7 +147,11 @@ describe("TOU-10 · le journal d'audit", () => {
     await waitFor(() => expect(tour.journal).toHaveBeenLastCalledWith(null, 50, "licence."));
     fireEvent.click(await screen.findByRole("button", { name: dit("tour.journal.plusAncien") }));
     await waitFor(() =>
-      expect(tour.journal).toHaveBeenLastCalledWith("2026-11-30T08:00:00.000Z", 50, "licence."),
+      expect(tour.journal).toHaveBeenLastCalledWith(
+        { le: "2026-11-30T08:00:00.000001Z", id: "l-49" },
+        50,
+        "licence.",
+      ),
     );
   });
 

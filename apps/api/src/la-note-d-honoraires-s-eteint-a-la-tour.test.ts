@@ -21,6 +21,7 @@ import { after, describe, it } from "node:test";
 import { MESSAGES } from "@malica/socle/messages";
 import pg from "pg";
 
+import { ClientEnFile } from "./client-en-file.ts";
 import {
   brouillonDEssai as brouillon,
   enPersonne,
@@ -32,7 +33,7 @@ import {
 } from "./notes-d-honoraires-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
-const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+const pool = ADMIN ? new pg.Pool({ Client: ClientEnFile, connectionString: ADMIN, max: 1 }) : null;
 
 const REFUS = "refus.honoraires.notes_eteintes";
 

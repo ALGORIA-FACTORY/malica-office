@@ -129,16 +129,12 @@
     "transmettreLesPieces"
   ],
   "conseil": [
-    "configurationCitee",
     "contexte",
     "creer",
     "decider",
-    "exigerBudget",
-    "exigerDebit",
     "file",
     "lire",
     "nomsDesCorpus",
-    "relecture",
     "statistiques",
     "veille"
   ],
@@ -181,7 +177,6 @@
   ],
   "fabrique": [
     "codesDuReferentiel",
-    "contexteDeDesignation",
     "decisions",
     "derives",
     "etatDUneVersion",
@@ -263,6 +258,7 @@
     "verifierPaiement"
   ],
   "honoraires": [
+    "appliquerMandatType",
     "avoir",
     "calculerReglement",
     "cloreMandat",
@@ -329,6 +325,7 @@
     "retirerMonAppareil",
     "revoquerInvitation",
     "revoquerMandat",
+    "verificationsRestantes",
     "verifierDossiers"
   ],
   "immo": [
@@ -357,6 +354,7 @@
     "book",
     "bookedExtracts",
     "choisirLaNatureDeVente",
+    "confirmerLeControle",
     "confirmerLeProrata",
     "contrePasserLEcritureDuConfrere",
     "coursDeChange",
@@ -513,6 +511,7 @@
     "cgvEnVigueur",
     "chercherOrganisations",
     "clients",
+    "cloreLeSignalement",
     "confierOrganisation",
     "conseilCiteEtat",
     "consulterUnClient",
@@ -545,6 +544,7 @@
     "fonctions",
     "gabarits",
     "grilleEnVigueur",
+    "integrite",
     "interventions",
     "journal",
     "lecturesEnAttente",
@@ -574,6 +574,7 @@
     "qualiteDeLAssistant",
     "reactiverOrganisation",
     "reglageAbonnement",
+    "reglageDeLAdresse",
     "reglageFacturationAuto",
     "reglageFactures",
     "reglageIa",
@@ -590,6 +591,7 @@
     "reglerFonction",
     "reglerFournisseurIa",
     "reglerIa",
+    "reglerLAdresse",
     "reglerLesPannes",
     "reglerPaiement",
     "reglerPlafondDeLAssistant",
@@ -599,6 +601,7 @@
     "reglerSecours",
     "reglerSeuilDeLecture",
     "reglerTransactionnel",
+    "reglerVerifications",
     "reglerZones",
     "relectureDeLAssistant",
     "relecturesDeNuit",

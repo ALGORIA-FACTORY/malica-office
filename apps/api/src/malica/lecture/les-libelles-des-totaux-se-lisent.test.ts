@@ -28,6 +28,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { porteDEnvoi } from "./envoi-externe.ts";
 import { deviseDEssai, devisesDEssai } from "../../scan/devise-d-essai.ts";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
@@ -124,7 +125,7 @@ describe("les libellés des totaux se lisent", { skip: !MOTEUR || !BASE }, () =>
   let contexte: ContexteDuSudoku;
 
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     const { rows } = await pool.query<{ id: string }>(
       `select id from ref_packs_v where jurisdiction = 'TN'
         and effective_from <= $1::date order by effective_from desc limit 1`,

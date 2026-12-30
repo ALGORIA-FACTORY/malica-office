@@ -15,9 +15,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
-import { AdresseAConfirmer } from "@/components/malica/AdresseAConfirmer";
+import { BandeauDeLAdresse } from "@/components/malica/adresse-du-compte";
+import { CLE_DE_L_ADRESSE } from "@/hooks/use-adresse-du-compte";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useCleDuSecret } from "@/hooks/use-lien-d-app";
 import { useI18n } from "@/i18n";
+import { ouvrirLaSociete } from "@/lib/active-org";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -38,21 +41,27 @@ export const Route = createFileRoute("/invitation")({
   component: InvitationDuLien,
 });
 
-/** Le jeton, le temps d'une session d'onglet : il survit à la création d'accès. */
+/**
+ * Ce que le lien porte : le jeton de l'invitation, puis, dans un courriel, une signature que lui seul
+ * a. Elle prouve l'adresse invitée. Un lien copié à la main ne porte que le jeton.
+ */
+const LIEN = /^([0-9a-f]{64})(\.[A-Za-z0-9_-]{43})?$/;
+
+/** Le lien, le temps d'une session d'onglet : il survit à la création d'accès. */
 const CLE = "malica.invitation.jeton";
 
 /**
- * Le jeton arrive dans le FRAGMENT (`/invitation#…`) : aucun serveur ne l'a vu.
+ * Le lien arrive dans le FRAGMENT (`/invitation#…`) : aucun serveur ne l'a vu.
  * On le range en mémoire de session et on l'efface de la barre d'adresse, pour
  * qu'il ne reste ni dans l'historique ni dans un lien copié par mégarde.
  */
-function recupererJeton(): string | null {
+function recupererLeLien(): string | null {
   const brut = window.location.hash.replace(/^#/, "");
-  if (/^[0-9a-f]{64}$/.test(brut)) {
+  if (LIEN.test(brut)) {
     try {
       sessionStorage.setItem(CLE, brut);
     } catch {
-      // Stockage refusé (navigation privée stricte) : le jeton vit dans la page.
+      // Stockage refusé (navigation privée stricte) : le lien vit dans la page.
     }
     window.history.replaceState(null, "", window.location.pathname);
     return brut;
@@ -67,7 +76,7 @@ function recupererJeton(): string | null {
 /** Un autre lien d'invitation reçu pendant que la page est ouverte la rouvre à neuf. */
 function InvitationDuLien() {
   const cle = useCleDuSecret();
-  return <Invitation key={cle} lien={cle} />;
+  return <Invitation key={cle} ouverture={cle} />;
 }
 
 /**
@@ -78,7 +87,7 @@ function InvitationDuLien() {
  * et un seul bouton. Accepté, le contact arrive dans son espace — vide, avec
  * un seul geste proposé : photographier sa première facture.
  */
-function Invitation({ lien }: { lien: number }) {
+function Invitation({ ouverture }: { ouverture: number }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -90,26 +99,45 @@ function Invitation({ lien }: { lien: number }) {
   // undefined : pas encore lu. La lecture efface le fragment de l'adresse — un
   // effet de bord qui n'a pas sa place dans le rendu : le routeur réagit à
   // l'historique, et se mettrait à jour en plein rendu de cette page.
-  const [jeton, setJeton] = useState<string | null | undefined>(undefined);
-  useEffect(() => setJeton(recupererJeton()), []);
+  const [lien, setLien] = useState<string | null | undefined>(undefined);
+  useEffect(() => setLien(recupererLeLien()), []);
+  const jeton = lien ? LIEN.exec(lien)![1]! : lien;
 
   const compte = useQuery({ queryKey: ["compte"], queryFn: () => office().auth.session() });
+  /*
+   * L'invitation reçue par courriel prouve l'adresse : personne ne lit un second e-mail. Un refus
+   * (lien copié, autre adresse) ne se dit pas ici : la page dit ce qu'il reste à faire.
+   */
+  const preuve = useQuery({
+    queryKey: ["invitation-prouve", ouverture, compte.data?.id],
+    queryFn: async () => {
+      await office()
+        .auth.confirmerAdresse(lien!)
+        .catch(() => undefined);
+      await qc.invalidateQueries({ queryKey: CLE_DE_L_ADRESSE });
+      return true;
+    },
+    enabled: Boolean(lien && lien !== jeton && compte.data),
+    staleTime: Infinity,
+    retry: false,
+  });
   const lue = useQuery({
-    queryKey: ["invitation-lue", lien],
+    queryKey: ["invitation-lue", ouverture],
     queryFn: () => office().identity.lireInvitationParLien(jeton!),
-    enabled: Boolean(jeton && compte.data),
+    enabled: Boolean(jeton && compte.data) && (lien === jeton || preuve.isSuccess),
     retry: false,
   });
 
   const accepter = useMutation({
     mutationFn: () => office().identity.accepterInvitationParLien(jeton!),
-    onSuccess: () => {
+    onSuccess: ({ tenantId }) => {
       try {
         sessionStorage.removeItem(CLE);
       } catch {
         /* rien à ranger */
       }
       aRelire();
+      ouvrirLaSociete(tenantId);
       void navigate({ to: "/pme", replace: true });
     },
   });
@@ -137,14 +165,18 @@ function Invitation({ lien }: { lien: number }) {
         invitationId: null,
         cabinetTenantId: choisie!,
       }),
-    onSuccess: () => {
+    onSuccess: ({ cabinetTenantId }) => {
       try {
         sessionStorage.removeItem(CLE);
       } catch {
         /* rien à ranger */
       }
       aRelire();
-      void navigate({ to: "/cabinet/clients", replace: true });
+      void navigate({
+        to: "/cabinet/clients",
+        search: { societe: cabinetTenantId },
+        replace: true,
+      });
     },
   });
 
@@ -161,12 +193,13 @@ function Invitation({ lien }: { lien: number }) {
 
   const inv = lue.data;
   const adresseDifferente =
-    inv && compte.data && inv.email.toLowerCase() !== compte.data.email.toLowerCase();
+    inv && compte.data && inv.email.toLowerCase() !== compte.data.email?.toLowerCase();
 
   // Un lien qui n'ouvre rien ne s'annonce pas « Votre espace est prêt »
-  // (ANO-037) : le titre dit ce que le corps dit.
-  const introuvable =
-    jeton === null || Boolean(compte.data && (lue.isError || (lue.isSuccess && !inv)));
+  // (ANO-037) : le titre dit ce que le corps dit. Une lecture en panne n'est
+  // pas un lien mort : elle se dit et se relance.
+  const introuvable = jeton === null || Boolean(compte.data && lue.isSuccess && !inv);
+  const enPanne = [compte, lue].some((q) => q.isError && !q.data);
   const lienMort = introuvable || Boolean(inv && !inv.valable);
 
   let corps: React.ReactNode;
@@ -174,7 +207,9 @@ function Invitation({ lien }: { lien: number }) {
     corps = <p className="cx-sub">{t("common.loading")}</p>;
   } else if (introuvable) {
     corps = <p className="cx-sub">{t("invitation.introuvable")}</p>;
-  } else if (compte.isLoading || (compte.data && lue.isLoading)) {
+  } else if (enPanne) {
+    corps = <LectureEnEchec lectures={[compte, lue]} ou="invitation" surface="societe" />;
+  } else if (compte.isLoading || (compte.data && lue.isPending)) {
     corps = <p className="cx-sub">{t("common.loading")}</p>;
   } else if (!compte.data) {
     corps = (
@@ -198,7 +233,9 @@ function Invitation({ lien }: { lien: number }) {
         <p className="cx-sub">
           {inv.pourLaComptabilite
             ? t("invitation.comptabilite", { pme: inv.pme })
-            : t("invitation.dossier", { cabinet: inv.cabinet ?? "—", pme: inv.pme })}
+            : inv.pourUneEquipe
+              ? t("invitation.equipe", { par: inv.cabinet ?? inv.pme, pme: inv.pme })
+              : t("invitation.dossier", { cabinet: inv.cabinet ?? "—", pme: inv.pme })}
         </p>
         <p className="cx-sub">{t("invitation.adresse", { email: inv.email })}</p>
         {adresseDifferente ? (
@@ -234,7 +271,10 @@ function Invitation({ lien }: { lien: number }) {
                   {t("invitation.comptabilite.creer")}
                 </Link>
               </>
+            ) : mesOrgs.isPending ? (
+              <p className="cx-sub">{t("common.loading")}</p>
             ) : null}
+            <LectureEnEchec lectures={[mesOrgs]} ou="invitation : mandat" surface="societe" />
             {accepterLeMandat.isError ? (
               <p role="alert" className="cx-msg cx-err">
                 {texteDeLErreur(accepterLeMandat.error, "invitation : mandat", t("common.error"))}
@@ -281,13 +321,20 @@ function Invitation({ lien }: { lien: number }) {
       <div className="cx-form">
         <div className="cx-head">
           <p className="cx-kicker">{t("invitation.kicker")}</p>
+          {/* « Prêt » ne se dit que d'une invitation qu'on a pu lire. */}
           <h1 className="cx-title">
-            {t(lienMort ? "invitation.titreLienMort" : "invitation.titre")}
+            {t(
+              lienMort
+                ? "invitation.titreLienMort"
+                : enPanne
+                  ? "invitation.titrePanne"
+                  : "invitation.titre",
+            )}
           </h1>
         </div>
         {corps}
-        {/* L'invitation attend l'adresse confirmée (audit du 23 novembre 2026). */}
-        {compte.data ? <AdresseAConfirmer /> : null}
+        {/* L'invitation attend l'adresse prouvée (audit du 23 novembre 2026). */}
+        {compte.data && !lienMort && !adresseDifferente ? <BandeauDeLAdresse toujours /> : null}
       </div>
     </CadreConnexion>
   );

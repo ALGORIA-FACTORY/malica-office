@@ -8,12 +8,18 @@
  * le dirigeant, demander le mandat d'une société déjà inscrite, affecter le
  * collaborateur, poser le mandat type, proposer l'abonnement. Rien n'est
  * facturé avant l'arrivée de chaque dirigeant (A2).
+ *
+ * Le mandat type se pose par qui en tient le droit (`honoraires.mandat`) ; les autres ouvrent
+ * les clients sans mandat, et l'écran dit que l'expert-comptable le définira.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP } from "@/components/malica/clients/fiche-client";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
@@ -51,12 +57,15 @@ export function ImportClients({
 }) {
   const { t } = useI18n();
   const { org } = useCabinet();
+  const definitLeMandat = Boolean(useMonAcces(org.id).data?.droits.includes("honoraires.mandat"));
   const qc = useQueryClient();
   const panneau = useRef<HTMLDivElement | null>(null);
   const [etape, setEtape] = useState<Etape>(1);
   const [lignes, setLignes] = useState<LigneImport[]>([]);
   const [verifs, setVerifs] = useState<LigneVerifiee[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Chaque ligne invite un client ou demande un mandat : l'adresse se prouve avant de créer.
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [colle, setColle] = useState("");
   const [collaborateur, setCollaborateur] = useState("");
   const [forfait, setForfait] = useState("");
@@ -87,6 +96,13 @@ export function ImportClients({
       setEtape(2);
     },
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
+  });
+
+  // Ce qui reste à vérifier aujourd'hui, relu après chaque vérification ; nul tant qu'il en reste assez.
+  const restantes = useQuery({
+    queryKey: ["cab-verifications-restantes", org.id, verifier.submittedAt],
+    enabled: etape === 2,
+    queryFn: () => office().identity.verificationsRestantes(org.id),
   });
 
   const charger = (tableau: string[][]) => {
@@ -140,8 +156,13 @@ export function ImportClients({
               adresse: l.adresse || null,
             });
             b.ouverts++;
-            await office().identity.inviterContact(d.id, l.email);
-            b.invites++;
+            const invitation = await office().identity.inviterContact(d.id, l.email);
+            if (invitation.courriel === "envoye") b.invites++;
+            else
+              b.echecs.push({
+                nom: l.raison_sociale,
+                motif: t("pme.inviterCompta.nonPartie", { email: l.email }),
+              });
             if (collaborateur) {
               await office().collab.assign({
                 cabinetTenantId: org.id,
@@ -150,7 +171,7 @@ export function ImportClients({
               });
             }
             const montant = l.honoraires || forfait;
-            if (montant) {
+            if (montant && definitLeMandat) {
               await office().honoraires.definirMandat({
                 cabinetTenantId: org.id,
                 clientTenantId: d.id,
@@ -384,7 +405,7 @@ export function ImportClients({
                             {v.statut === "pret"
                               ? t("cab.cli.import.r.pret")
                               : v.statut === "existant"
-                                ? t("cab.cli.import.r.existant", { nom: v.organisation ?? "" })
+                                ? t("cab.cli.import.r.existant")
                                 : v.statut === "deja_client"
                                   ? t("cab.cli.import.r.deja")
                                   : motif(v.motif)}
@@ -404,10 +425,16 @@ export function ImportClients({
               {aCorriger ? (
                 <p className="text-muted-foreground">{t("cab.cli.import.corriger.aide")}</p>
               ) : null}
+              {typeof restantes.data === "number" ? (
+                <p role="status" className="text-muted-foreground">
+                  {t("cab.cli.import.restantes", { count: restantes.data })}
+                </p>
+              ) : null}
             </div>
           ) : etape === 3 ? (
             <div className="space-y-4 text-[13px]">
               <p className="text-text-2">{t("cab.cli.import.communs.lede")}</p>
+              <AdresseAProuver etat={adresseDuCompte} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-[11px] font-semibold text-text-2">
@@ -430,15 +457,21 @@ export function ImportClients({
                   <span className="text-[11px] font-semibold text-text-2">
                     {t("cab.cli.import.forfait")}
                   </span>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.001"
-                    value={forfait}
-                    onChange={(e) => setForfait(e.target.value)}
-                    placeholder={t("cab.cli.import.forfait.aide")}
-                    className={cn(CHAMP, "num")}
-                  />
+                  {definitLeMandat ? (
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.001"
+                      value={forfait}
+                      onChange={(e) => setForfait(e.target.value)}
+                      placeholder={t("cab.cli.import.forfait.aide")}
+                      className={cn(CHAMP, "num")}
+                    />
+                  ) : (
+                    <span className="mt-1.5 block text-muted-foreground">
+                      {t("cab.cli.import.mandatParLExpert")}
+                    </span>
+                  )}
                 </label>
                 {commerce ? (
                   <label className="block">
@@ -510,6 +543,7 @@ export function ImportClients({
                 {[
                   bilan?.invites ? t("cab.cli.import.fin.invites", { count: bilan.invites }) : null,
                   bilan?.mandats ? t("cab.cli.import.fin.mandats", { count: bilan.mandats }) : null,
+                  bilan?.ouverts && !definitLeMandat ? t("cab.cli.import.mandatParLExpert") : null,
                   t("cab.cli.import.fin.suite"),
                 ]
                   .filter(Boolean)
@@ -589,7 +623,7 @@ export function ImportClients({
           ) : etape === 3 ? (
             <button
               type="button"
-              disabled={creer.isPending}
+              disabled={creer.isPending || adresseDuCompte?.attendue}
               onClick={() => creer.mutate()}
               className="cab-button cab-button-primary"
             >

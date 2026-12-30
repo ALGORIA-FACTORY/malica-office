@@ -18,10 +18,7 @@
  * coque pour le téléphone. Le transport ne sait pas lequel il tient.
  */
 
-export interface Compte {
-  id: string;
-  email: string;
-}
+import type { Compte } from "@malica/socle/ports/auth";
 
 export interface CoffreJetons {
   lire(): Promise<string | null>;
@@ -41,7 +38,7 @@ export interface CoffreJetons {
 }
 
 /** Où le coffre range : des chaînes, sous une clé. */
-interface Rangement {
+export interface Rangement {
   lire(cle: string): Promise<string | null>;
   ecrire(cle: string, valeur: string): Promise<void>;
   effacer(cle: string): Promise<void>;
@@ -65,7 +62,9 @@ function coffreSur(rangement: Rangement, rangementDesFermetures = rangement): Co
       try {
         const garde: unknown = JSON.parse((await rangement.lire(CLE_COMPTE)) ?? "null");
         const { id, email } = (garde ?? {}) as Partial<Compte>;
-        return typeof id === "string" && typeof email === "string" ? { id, email } : null;
+        return typeof id === "string" && (typeof email === "string" || email === null)
+          ? { id, email }
+          : null;
       } catch {
         return null;
       }
@@ -119,7 +118,7 @@ export function coffreMemoire(initial: string | null = null): CoffreJetons {
  * elle seule, et que la sauvegarde d'Android ne recopie pas (`allowBackup`
  * est faux). Le greffon vient en import différé : jamais dans un navigateur.
  */
-export function coffrePreferences(): CoffreJetons {
+export function rangementPreferences(): Rangement {
   /*
    * Le greffon est un Proxy : toute propriété lue devient un appel natif.
    * Le rendre comme valeur d'une promesse (`.then((m) => m.Preferences)`)
@@ -131,7 +130,7 @@ export function coffrePreferences(): CoffreJetons {
    * moment de s'en servir. `coffre-preferences.test.ts` tient ce piège.
    */
   const module = () => import("@capacitor/preferences");
-  return coffreSur({
+  return {
     async lire(cle) {
       const { value } = await (await module()).Preferences.get({ key: cle });
       return value;
@@ -142,11 +141,15 @@ export function coffrePreferences(): CoffreJetons {
     async effacer(cle) {
       await (await module()).Preferences.remove({ key: cle });
     },
-  });
+  };
+}
+
+export function coffrePreferences(): CoffreJetons {
+  return coffreSur(rangementPreferences());
 }
 
 /** Le stockage de la page. */
-const stockageDeLaPage: Rangement = {
+export const stockageDeLaPage: Rangement = {
   async lire(cle) {
     try {
       return window.localStorage.getItem(cle);

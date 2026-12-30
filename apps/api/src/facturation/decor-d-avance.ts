@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../client-en-file.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
 import {
@@ -24,7 +25,9 @@ export { auJourDeLaPlateforme, payerLesDus };
 import type { BilanDuJour } from "./demarrer-la-facturation.ts";
 
 export const ADMIN = process.env["DATABASE_URL_ADMIN"];
-export const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+export const pool = ADMIN
+  ? new pg.Pool({ Client: ClientEnFile, connectionString: ADMIN, max: 1 })
+  : null;
 
 /** Exécute `corps` dans une transaction qu'on annule toujours. */
 export async function aBlanc<T>(corps: (db: pg.PoolClient) => Promise<T>): Promise<T> {

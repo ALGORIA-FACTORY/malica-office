@@ -9,9 +9,10 @@
  *
  * Ce qui tient désormais : une adresse seulement déclarée ne voit ni n'accepte
  * aucune invitation, ni depuis sa liste ni par un lien. Elle se prouve par le
- * lien de confirmation, et par lui seul : le contre-audit a montré qu'un lien
- * d'invitation n'est pas une preuve — l'usurpateur s'invitait lui-même depuis
- * une société à lui, recevait le jeton à l'écran, et se « prouvait » l'adresse.
+ * courriel reçu : le contre-audit a montré qu'un lien d'invitation n'est pas une
+ * preuve — l'usurpateur s'invitait lui-même depuis une société à lui, recevait le
+ * jeton à l'écran, et se « prouvait » l'adresse. La signature que porte le seul
+ * courriel s'éprouve dans `on-entre-aussitot-et-l-adresse-se-prouve.test.ts`.
  *
  *   node --experimental-strip-types --test src/une-adresse-se-prouve-avant-l-invitation.test.ts
  */
@@ -24,12 +25,11 @@ import pg from "pg";
 import type { InvitationRecue } from "@malica/socle/ports/repositories";
 
 import {
-  adresseConfirmee,
   confirmerAdresse,
-  creerCompte,
   demanderConfirmationAdresse,
-  type Utilisateur,
-} from "./auth.ts";
+  etatDeLAdresse,
+} from "./adresse-du-compte.ts";
+import { creerCompte, type Utilisateur } from "./auth.ts";
 import { BASE_CONFIGUREE } from "./circuit-d-essai.ts";
 import { compteDEssai } from "./compte-d-essai.ts";
 import { fermerLePool, sousIdentiteDuServeur } from "./db.ts";
@@ -45,6 +45,8 @@ async function refus(promesse: Promise<unknown>): Promise<string> {
   }
   return "accepte";
 }
+
+const adresseConfirmee = async (id: string) => (await etatDeLAdresse(id)).confirmee;
 
 const MDP = "MotDePasseTresLong2026!";
 
@@ -195,7 +197,7 @@ describe("une adresse se prouve avant d'ouvrir une invitation", { skip: !BASE_CO
   it("confirmée par son lien, la vraie personne accepte l'invitation", async () => {
     const demande = await demanderConfirmationAdresse(usurpateur.id);
     assert.ok(demande);
-    assert.equal(await confirmerAdresse(demande.secret), true);
+    assert.equal(await confirmerAdresse(demande.secret, usurpateur.id), "confirmee");
     const r = (await fait(usurpateur, "identite.accepterInvitationDeLaSociete", {
       jeton,
       invitationId: null,
@@ -204,16 +206,15 @@ describe("une adresse se prouve avant d'ouvrir une invitation", { skip: !BASE_CO
     assert.equal(r.pmeTenantId, pme);
   });
 
-  it("le lien de confirmation prouve l'adresse, une seule fois", async () => {
+  it("le lien de confirmation prouve l'adresse, et son secret n'est jamais gardé", async () => {
     const neuf = await creerCompte(`${marque}-neuf@essai.local`, MDP);
     assert.ok(neuf);
     const demande = await demanderConfirmationAdresse(neuf.id);
     assert.ok(demande, "un lien part pour une adresse déclarée");
     assert.equal(demande.email, `${marque}-neuf@essai.local`);
-    assert.equal(await confirmerAdresse("inconnu-inconnu-inconnu"), false);
-    assert.equal(await confirmerAdresse(demande.secret), true);
+    assert.equal(await confirmerAdresse("inconnu-inconnu-inconnu", neuf.id), "perime");
+    assert.equal(await confirmerAdresse(demande.secret, neuf.id), "confirmee");
     assert.equal(await adresseConfirmee(neuf.id), true);
-    assert.equal(await confirmerAdresse(demande.secret), false, "le lien ne sert qu'une fois");
     assert.equal(await demanderConfirmationAdresse(neuf.id), null, "plus rien à confirmer");
     const empreintes = await admin.query<{ empreinte: string }>(
       `select empreinte from auth.confirmations_adresse where user_id = $1`,
@@ -225,31 +226,31 @@ describe("une adresse se prouve avant d'ouvrir une invitation", { skip: !BASE_CO
     );
   });
 
-  it("par HTTP : l'adresse se lit, se confirme par le lien, et un lien inconnu répond 410", async () => {
+  it("par HTTP : l'adresse se lit, se confirme par le lien, et personne ne la confirme sans session", async () => {
     const r = await fetch(`${base}/auth/adresse/confirmer`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ secret: "x".repeat(32) }),
     });
-    assert.equal(r.status, 410);
+    assert.equal(r.status, 401);
   });
 
-  it("dix mots de passe faux pour un même compte : le onzième essai est refusé, quelle que soit l'adresse IP", async () => {
+  it("des mots de passe faux pour un même compte : changer d'adresse IP n'y change rien", async () => {
     const email = `${marque}-cible@essai.local`;
     await compteDEssai(email, MDP);
-    const essai = (mdp: string) =>
+    const essai = (mdp: string, ip: number) =>
       fetch(`${base}/auth/connexion`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-forwarded-for": `192.0.2.${ip}` },
         body: JSON.stringify({ email, motDePasse: mdp }),
       });
     const statuts: number[] = [];
-    for (let i = 0; i < 10; i += 1) statuts.push((await essai(`Faux-mot-de-passe-${i}!`)).status);
-    assert.ok(
-      statuts.every((s) => s === 401),
-      `dix refus ordinaires : ${statuts.join(",")}`,
-    );
-    assert.equal((await essai("Faux-mot-de-passe-11!")).status, 429);
-    assert.equal((await essai(MDP)).status, 429, "le compte est tenu un quart d'heure");
+    for (let i = 1; i <= 5; i += 1)
+      statuts.push((await essai(`Faux-mot-de-passe-${i}!`, i)).status);
+    assert.deepEqual(statuts, [401, 401, 401, 401, 401]);
+    // Le compte ralentit pour toute provenance inconnue, même avec le bon mot de passe. Le détail
+    // des compteurs : `les-essais-de-connexion-se-comptent-par-provenance.test.ts`.
+    assert.equal((await essai("Faux-mot-de-passe-6!", 6)).status, 429);
+    assert.equal((await essai(MDP, 7)).status, 429);
   });
 });

@@ -11,7 +11,8 @@
  * rend le défaut. Rien n'est calculé ici au-delà de « décision, sinon défaut ».
  *
  * Restent au responsable, hors de cette page : l'équipe, les abonnements et la facture Malica
- * (droits verrouillés du référentiel). Le responsable lui-même ne se règle pas. Le réglage d'un
+ * (droits verrouillés du référentiel), et, quand la tour a allumé les notes d'honoraires, le mandat
+ * et l'avoir. Le responsable lui-même ne se règle pas. Le réglage d'un
  * seul membre se fait sur sa carte, dans Équipe.
  */
 import type { Droit, DroitsDuCabinet } from "@malica/socle/ports/repositories";
@@ -26,6 +27,7 @@ import { useI18n } from "@/i18n";
 import { aideDuDroit, nomDuDroit } from "@/lib/droits-lisibles";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { initialesDe } from "@/lib/initiales";
+import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { roleDuCabinet } from "@/lib/role-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -42,6 +44,7 @@ function CabinetRoles() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
+  const notes = useNotesDHonoraires();
   const [erreur, setErreur] = useState<string | null>(null);
   const [choisi, setChoisi] = useState<string | null>(null);
 
@@ -227,7 +230,7 @@ function CabinetRoles() {
 
       <p className="cb-note">
         <Lock size={13} aria-hidden className="me-1.5 inline" />
-        {t("cab.roles.verrouilles")}
+        {t(notes.ouvertes ? "cab.roles.verrouillesHonoraires" : "cab.roles.verrouilles")}
       </p>
       <p className="cb-note">
         {t("cab.roles.parMembre.equipe")}{" "}

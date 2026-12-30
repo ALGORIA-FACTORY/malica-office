@@ -98,7 +98,7 @@ const json = { "Content-Type": "application/json" };
 const inscription = await appel("/auth/inscription", {
   method: "POST",
   headers: json,
-  body: JSON.stringify({ email: EMAIL, motDePasse: MDP, nom: NOM }),
+  body: JSON.stringify({ email: EMAIL, motDePasse: MDP, nom: NOM, attendLeLien: true }),
 });
 if (inscription.status === 201) {
   dit(`compte créé : ${EMAIL}`);
@@ -108,6 +108,9 @@ if (inscription.status === 201) {
     headers: json,
     body: JSON.stringify({ email: EMAIL, motDePasse: MDP }),
   });
+  if (inscription.status === 202 && connexion.status === 401) {
+    throw new Error(`accès à ouvrir pour ${EMAIL} : suivez le lien reçu, puis relancez`);
+  }
   if (connexion.status !== 200) {
     throw new Error(`connexion refusée pour ${EMAIL} : ${connexion.status}`);
   }

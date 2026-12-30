@@ -17,8 +17,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { ApercuDeFacture, EnvoyerALaLecture } from "@/components/malica/facture-vers-la-lecture";
+import { LectureEnEchec, type LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
+import { useForfait } from "@/hooks/use-forfait";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useEstPrincipal, useMonAnnuel } from "@/hooks/use-principal";
@@ -35,6 +37,7 @@ import {
   isoleEnLtr,
   jourOuInstant,
   montant,
+  montantASaisir,
   montantEtDevise,
   quantite,
 } from "@/lib/lisible";
@@ -54,6 +57,17 @@ import { office } from "@/verticals/malica-office/composition";
 import type { EtatDeFacture, OffreDeLaGrille } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/abonnement-pilote";
+
+/** Ce que la page n'a pas pu lire se dit et se relit : jamais « aucun », « désactivé » ni « rien à régler ». */
+const NonLu = ({ lectures }: { lectures: readonly LectureSuivie[] }) => (
+  <LectureEnEchec lectures={lectures} ou={OU} surface="societe" />
+);
+
+/** L'abonnement est-il lu ? Avant, personne ne peut dire qui en est le propriétaire principal. */
+const useAbonnementLu = () => {
+  const { ligne, enCours, illisible } = usePme().forfait;
+  return ligne !== null || !(enCours || illisible);
+};
 
 /** Les empêchements que la base nomme, et leur phrase. Un code inconnu se tait. */
 const EMPECHEMENTS: Record<string, MessageKey> = {
@@ -150,10 +164,12 @@ export function AbonnementDeLaComptabilite({
   const lignes = (propositions.data ?? []).filter(
     (a) => a.statut === "propose" || (a.statut === "actif" && !propositionsSeules),
   );
-  if (lignes.length === 0 && !d && !retour) return null;
+  const nonLu = <NonLu lectures={[propositions, descente]} />;
+  if (lignes.length === 0 && !d && !retour) return nonLu;
   return (
     // `.org` porte la typographie des propositions (`.mn`) et leurs boutons (`.acts`).
     <div className="org mt-3">
+      {nonLu}
       {d ? (
         <div>
           <p className="mn">
@@ -246,6 +262,7 @@ export function ChangerDOffre({
   const aLEchelle = usePrix();
   const invalider = useRelireLAbonnement();
   const principal = useEstPrincipal();
+  const abonnementLu = useAbonnementLu();
   const offres = useQuery({
     queryKey: ["mes-offres", pme.tenantId],
     queryFn: () => office().facturation.mesOffres(pme.tenantId),
@@ -339,6 +356,7 @@ export function ChangerDOffre({
   });
 
   if (!principal) {
+    if (!abonnementLu) return null;
     return (
       <div className="card">
         <p className="t-body">{t("pme.reglages.offres.principalSeul")}</p>
@@ -371,12 +389,16 @@ export function ChangerDOffre({
     (o) => o.courant || o.empechement !== "choisi_par_la_comptabilite",
   );
   const choisie = visibles.find((o) => o.code === armee) ?? null;
+  const nonLu = <NonLu lectures={[offres, descente]} />;
+  if (offres.isError && !offres.data && !descente.data) return nonLu;
   // La base dit seule si l'offre du site existe et se prend (R4) : sinon, aucune étiquette.
   const duSite =
     visibles.find((o) => o.code === offreDuSite && !o.courant && !o.empechement)?.code ?? null;
 
   return (
     <div className="rg-choix">
+      {nonLu}
+      <LectureEnEchec lectures={[devis]} ou={OU} surface="societe" surPlace />
       {descente.data ? (
         <div className="card" data-descente-programmee role="status">
           <p className="t-body">
@@ -393,6 +415,11 @@ export function ChangerDOffre({
           >
             {t("pme.reglages.offres.descenteAnnuler")}
           </button>
+          {annuler.isError ? (
+            <p className="warn" role="alert">
+              {refus(annuler.error, t)}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {comptabilite ? (
@@ -506,7 +533,6 @@ export function ChangerDOffre({
           {retour.texte}
         </p>
       ) : null}
-      {offres.error ? <p className="warn">{refus(offres.error, t)}</p> : null}
     </div>
   );
 }
@@ -541,6 +567,7 @@ export function OffreDeLArrivee({
   const aLEchelle = usePrix();
   const invalider = useRelireLAbonnement();
   const principal = useEstPrincipal();
+  const abonnementLu = useAbonnementLu();
   const offres = useQuery({
     queryKey: ["mes-offres", pme.tenantId],
     queryFn: () => office().facturation.mesOffres(pme.tenantId),
@@ -598,7 +625,7 @@ export function OffreDeLArrivee({
   if (!principal) {
     return (
       <>
-        <p className="arv-msg">{t("pme.reglages.offres.principalSeul")}</p>
+        {abonnementLu ? <p className="arv-msg">{t("pme.reglages.offres.principalSeul")}</p> : null}
         <span className="arv-espace" />
         <button type="button" className="arv-bouton" onClick={onSuite}>
           {t("arrivee.continuer")}
@@ -627,7 +654,8 @@ export function OffreDeLArrivee({
       : o.prix_ttc !== null
         ? `${aLEchelle(o.prix_ttc)}\n${t("arrivee.offre.parMois")}`
         : "";
-  const aRegler = devis.data?.a_regler_ttc ?? offre?.prix_ttc ?? null;
+  // Un devis non lu n'annonce aucune somme : la page de paiement la dira.
+  const aRegler = devis.isError ? null : (devis.data?.a_regler_ttc ?? offre?.prix_ttc ?? null);
   const prestataire = moyens.data?.prestataire?.libelle ?? null;
 
   return (
@@ -666,11 +694,7 @@ export function OffreDeLArrivee({
           </button>
         ))}
       </div>
-      {offres.error ? (
-        <p className="arv-msg" data-ton="erreur" role="alert">
-          {refus(offres.error, t)}
-        </p>
-      ) : null}
+      <NonLu lectures={[offres, essai, devis]} />
       {erreur ? (
         <p className="arv-msg" data-ton="erreur" role="alert">
           {erreur}
@@ -762,10 +786,14 @@ export function Resilier() {
   if (!principal || !active || programmee.isPending) return null;
   // Une résiliation déjà appliquée se dit dans la garde (B-17) : ici, seule la programmée.
   const effet = programmee.data && !programmee.data.appliquee ? programmee.data.effet_le : null;
+  const nonLu = <NonLu lectures={[programmee]} />;
+  // Non lue, elle est peut-être déjà prévue : on ne propose pas de résilier.
+  if (programmee.data === undefined) return nonLu;
 
   return (
     // Au repos, un simple texte sous la page (maquette du 6 décembre 2026) ; armé, sa carte.
     <div className={effet || armee || retour ? "card" : "rg-resilier"} data-resiliation>
+      {nonLu}
       {effet ? (
         <>
           <p className="t-body" role="status">
@@ -906,7 +934,7 @@ export function PayerALAnnee() {
       <p>
         {t("pme.reglages.annuel.detail", {
           offre: libelleDOffre(catalogue, p.offre),
-          prix: p.prix_mensuel_ht,
+          prix: aLEchelle(p.prix_mensuel_ht),
           payes: 12 - p.mois_offerts,
           offerts: p.mois_offerts,
           devise: pme.currency,
@@ -966,7 +994,8 @@ function FinDeLAnnee() {
     onSuccess: () => void invalider(),
   });
   const d = terme.data;
-  if (!d || !(d.annoncer || d.choisi)) return null;
+  if (!d) return <NonLu lectures={[terme]} />;
+  if (!(d.annoncer || d.choisi)) return null;
   const cle = d.choisi ? "choisi" : d.ouvert ? "choix" : "mois";
   return (
     <div className="mt-4" role="group" aria-labelledby="fin-de-l-annee" data-fin-de-l-annee={cle}>
@@ -1036,9 +1065,9 @@ export function MesRecharges() {
   useEffect(() => {
     if (auto.data?.active) {
       setPalierAuto(auto.data.recharge_code ?? "");
-      setPlafond(auto.data.plafond_mois_ht ?? "");
+      setPlafond(montantASaisir(auto.data.plafond_mois_ht ?? "", locale));
     }
-  }, [auto.data]);
+  }, [auto.data, locale]);
 
   const acheter = useMutation({
     mutationFn: (code: string) => office().facturation.acheterRecharge(code, pme.tenantId),
@@ -1092,48 +1121,51 @@ export function MesRecharges() {
 
   // Les recharges achetées, utilisables ou non : une recharge payée ne
   // disparaît jamais de l'écran (recette du 11 novembre, 1.5).
-  const reserve =
-    (miennes.data ?? []).length === 0 ? (
-      <p className="t-body">{t("pme.reglages.recharges.aucune")}</p>
-    ) : (
-      (miennes.data ?? []).map((r) => (
-        <div key={r.recharge_id} className="reserve" data-recharge={r.recharge_id}>
-          <span className="bd">
-            <u>{t("pme.reglages.recharges.miennes")}</u>
-            <b>
-              {r.expire_le === null
-                ? t("pme.reglages.recharges.reste.sansDateLimite", {
-                    restantes: r.restantes,
-                    lectures: r.lectures,
-                  })
-                : t("pme.reglages.recharges.reste", {
-                    restantes: r.restantes,
-                    lectures: r.lectures,
-                    date: dateEnLettres(r.expire_le, locale),
-                  })}
-            </b>
+  const reserve = !miennes.data ? (
+    miennes.isPending ? (
+      <p className="t-body">{t("common.loading")}</p>
+    ) : null
+  ) : miennes.data.length === 0 ? (
+    <p className="t-body">{t("pme.reglages.recharges.aucune")}</p>
+  ) : (
+    miennes.data.map((r) => (
+      <div key={r.recharge_id} className="reserve" data-recharge={r.recharge_id}>
+        <span className="bd">
+          <u>{t("pme.reglages.recharges.miennes")}</u>
+          <b>
+            {r.expire_le === null
+              ? t("pme.reglages.recharges.reste.sansDateLimite", {
+                  restantes: r.restantes,
+                  lectures: r.lectures,
+                })
+              : t("pme.reglages.recharges.reste", {
+                  restantes: r.restantes,
+                  lectures: r.lectures,
+                  date: dateEnLettres(r.expire_le, locale),
+                })}
+          </b>
+        </span>
+        {!r.payee ? (
+          <>
+            <span data-a-payer>{t("pme.reglages.recharges.aPayer")}</span>
+            <button
+              type="button"
+              className="btn btn-sec"
+              aria-label={t("pme.reglages.recharges.retirer.laquelle", { n: r.lectures })}
+              disabled={retirer.isPending}
+              onClick={() => retirer.mutate(r.recharge_id)}
+            >
+              {t("pme.reglages.recharges.retirer")}
+            </button>
+          </>
+        ) : r.gelee || r.expiree ? (
+          <span>
+            {r.gelee ? t("pme.reglages.recharges.gelee") : t("pme.reglages.recharges.expiree")}
           </span>
-          {!r.payee ? (
-            <>
-              <span data-a-payer>{t("pme.reglages.recharges.aPayer")}</span>
-              <button
-                type="button"
-                className="btn btn-sec"
-                aria-label={t("pme.reglages.recharges.retirer.laquelle", { n: r.lectures })}
-                disabled={retirer.isPending}
-                onClick={() => retirer.mutate(r.recharge_id)}
-              >
-                {t("pme.reglages.recharges.retirer")}
-              </button>
-            </>
-          ) : r.gelee || r.expiree ? (
-            <span>
-              {r.gelee ? t("pme.reglages.recharges.gelee") : t("pme.reglages.recharges.expiree")}
-            </span>
-          ) : null}
-        </div>
-      ))
-    );
+        ) : null}
+      </div>
+    ))
+  );
 
   const dit = retour ? (
     <p className="t-body" aria-live="polite">
@@ -1153,6 +1185,7 @@ export function MesRecharges() {
             <span>{t("pme.reglages.recharges.verrou")}</span>
           </span>
         </div>
+        <NonLu lectures={[miennes]} />
         {(miennes.data ?? []).length > 0 ? reserve : null}
         {dit}
       </>
@@ -1165,8 +1198,12 @@ export function MesRecharges() {
    * l'écran ne calcule pas de prix (R3, R4).
    */
   const choisi = liste.find((p) => p.code === palier) ?? liste[liste.length - 1] ?? null;
+  const lectures = [miennes, paliers, auto];
+  const nonLu = <NonLu lectures={lectures} />;
+  if (lectures.every((l) => l.isError && !l.data)) return nonLu;
   return (
     <>
+      {nonLu}
       {reserve}
 
       <div className="paliers mt-3" role="group" aria-label={t("pme.reglages.recharges")}>
@@ -1204,91 +1241,99 @@ export function MesRecharges() {
         </button>
       ) : null}
 
-      <div className="card mt-3">
-        <b>{t("pme.reglages.recharges.auto")}</b>
-        <p className="t-body">{t("pme.reglages.recharges.auto.sous")}</p>
-        <p className="t-body">
-          {auto.data?.active
-            ? t("pme.reglages.recharges.auto.active", {
-                palier: libelleDu(auto.data.recharge_code),
-                plafond: auto.data.plafond_mois_ht ?? "",
-                devise: pme.currency,
-              })
-            : t("pme.reglages.recharges.auto.inactive")}
-        </p>
-        {/* S21 : « active » qui ne peut pas s'acheter se dit, avec sa cause : les lectures s'épuisent. */}
-        {auto.data?.active && auto.data.inoperante ? (
-          <p className="t-body warn" role="alert" data-auto-inoperante>
-            {t("pme.reglages.recharges.auto.inoperante", {
-              cause: t(auto.data.inoperante as MessageKey),
-            })}
-          </p>
-        ) : null}
-        {/* Payer d'avance (25 novembre 2026) : sans débit automatique (D4), elle ne se règle pas ;
-            une recharge déjà active peut toujours s'arrêter. */}
-        {!auto.data?.disponible ? (
-          <p className="t-body" data-auto-indisponible>
-            {t("pme.reglages.recharges.auto.indisponible")}
-          </p>
-        ) : null}
-        <div className="rg-auto mt-2">
-          {auto.data?.disponible ? (
+      {auto.data || auto.isPending ? (
+        <div className="card mt-3">
+          <b>{t("pme.reglages.recharges.auto")}</b>
+          <p className="t-body">{t("pme.reglages.recharges.auto.sous")}</p>
+          {auto.data ? (
             <>
-              <select
-                value={palierAuto}
-                onChange={(e) => setPalierAuto(e.target.value)}
-                aria-label={t("pme.reglages.recharges.auto.palier")}
-                className={champ}
-              >
-                <option value="">{t("pme.reglages.recharges.auto.palier")}</option>
-                {liste.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {t("pme.reglages.recharges.palier", { n: p.lectures })} —{" "}
-                    {t("pme.reglages.recharges.prix", {
-                      prix: aLEchelle(p.prix_ht),
+              <p className="t-body">
+                {auto.data.active
+                  ? t("pme.reglages.recharges.auto.active", {
+                      palier: libelleDu(auto.data.recharge_code),
+                      plafond: aLEchelle(auto.data.plafond_mois_ht),
                       devise: pme.currency,
-                    })}
-                  </option>
-                ))}
-              </select>
-              <label className="grid gap-1 t-body">
-                <span>{t("pme.reglages.recharges.auto.plafond")}</span>
-                <input
-                  inputMode="decimal"
-                  value={plafond}
-                  onChange={(e) => setPlafond(e.target.value)}
-                  className={champ}
-                />
-              </label>
-              <button
-                type="button"
-                className="btn"
-                style={{ width: "auto" }}
-                disabled={regler.isPending || palierAuto === "" || plafond.trim() === ""}
-                onClick={() => regler.mutate(true)}
-              >
-                {t("pme.reglages.recharges.auto.activer")}
-              </button>
-              {palierAuto === "" || plafond.trim() === "" ? (
-                <p className="t-body" data-besoin-plafond>
-                  {t("pme.reglages.recharges.auto.besoinPlafond")}
+                    })
+                  : t("pme.reglages.recharges.auto.inactive")}
+              </p>
+              {/* S21 : « active » qui ne peut pas s'acheter se dit, avec sa cause : les lectures s'épuisent. */}
+              {auto.data.active && auto.data.inoperante ? (
+                <p className="t-body warn" role="alert" data-auto-inoperante>
+                  {t("pme.reglages.recharges.auto.inoperante", {
+                    cause: t(auto.data.inoperante as MessageKey),
+                  })}
                 </p>
               ) : null}
+              {/* Payer d'avance (25 novembre 2026) : sans débit automatique (D4), elle ne se règle pas ;
+            une recharge déjà active peut toujours s'arrêter. */}
+              {!auto.data.disponible ? (
+                <p className="t-body" data-auto-indisponible>
+                  {t("pme.reglages.recharges.auto.indisponible")}
+                </p>
+              ) : null}
+              <div className="rg-auto mt-2">
+                {auto.data.disponible ? (
+                  <>
+                    <select
+                      value={palierAuto}
+                      onChange={(e) => setPalierAuto(e.target.value)}
+                      aria-label={t("pme.reglages.recharges.auto.palier")}
+                      className={champ}
+                    >
+                      <option value="">{t("pme.reglages.recharges.auto.palier")}</option>
+                      {liste.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {t("pme.reglages.recharges.palier", { n: p.lectures })} —{" "}
+                          {t("pme.reglages.recharges.prix", {
+                            prix: aLEchelle(p.prix_ht),
+                            devise: pme.currency,
+                          })}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="grid gap-1 t-body">
+                      <span>{t("pme.reglages.recharges.auto.plafond")}</span>
+                      <input
+                        inputMode="decimal"
+                        value={plafond}
+                        onChange={(e) => setPlafond(e.target.value)}
+                        className={champ}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ width: "auto" }}
+                      disabled={regler.isPending || palierAuto === "" || plafond.trim() === ""}
+                      onClick={() => regler.mutate(true)}
+                    >
+                      {t("pme.reglages.recharges.auto.activer")}
+                    </button>
+                    {palierAuto === "" || plafond.trim() === "" ? (
+                      <p className="t-body" data-besoin-plafond>
+                        {t("pme.reglages.recharges.auto.besoinPlafond")}
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+                {auto.data.active ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ width: "auto" }}
+                    disabled={regler.isPending}
+                    onClick={() => regler.mutate(false)}
+                  >
+                    {t("pme.reglages.recharges.auto.arreter")}
+                  </button>
+                ) : null}
+              </div>
             </>
-          ) : null}
-          {auto.data?.active ? (
-            <button
-              type="button"
-              className="btn"
-              style={{ width: "auto" }}
-              disabled={regler.isPending}
-              onClick={() => regler.mutate(false)}
-            >
-              {t("pme.reglages.recharges.auto.arreter")}
-            </button>
-          ) : null}
+          ) : (
+            <p className="t-body">{t("common.loading")}</p>
+          )}
         </div>
-      </div>
+      ) : null}
       {dit}
     </>
   );
@@ -1331,6 +1376,7 @@ export function MesProprietaires({ onInviter }: { onInviter?: (() => void) | und
   }
 
   const moi = compte.data?.id ?? null;
+  const lus = compte.data !== undefined && sieges.data !== undefined;
   const autres = (sieges.data ?? []).filter(
     (s) => s.role === "dirigeant" && s.tenant_id === pme.tenantId && s.user_id !== moi,
   );
@@ -1348,10 +1394,11 @@ export function MesProprietaires({ onInviter }: { onInviter?: (() => void) | und
         >
           {t(ouvert ? "common.cancel" : "pme.reglages.proprietaires.transmettre")}
         </button>
+        {ouvert ? <NonLu lectures={[compte, sieges]} /> : null}
         {ouvert ? (
-          sieges.isPending ? (
+          sieges.isPending || compte.isPending ? (
             <p className="t-body">{t("common.loading")}</p>
-          ) : autres.length > 0 ? (
+          ) : !lus ? null : autres.length > 0 ? (
             <>
               {autres.map((s) => (
                 <TransmettreLeRole
@@ -1484,20 +1531,25 @@ export function ARegler() {
 
   if (!principal) return null;
   const blocs = reglements.data ?? [];
-  if (blocs.length === 0 && !retour) return null;
+  const nonLu = <NonLu lectures={blocs.length > 0 ? [reglements, paiements] : [reglements]} />;
+  if (blocs.length === 0 && !retour) return nonLu;
   // Tout est réglé : le verdict du prestataire seul, sans « 0 opération en attente » (recette du
   // 11 novembre 2026, 3.5).
   if (blocs.length === 0) {
     return (
-      <p className="t-body" aria-live="polite" data-a-regler>
-        {retour}
-      </p>
+      <>
+        {nonLu}
+        <p className="t-body" aria-live="polite" data-a-regler>
+          {retour}
+        </p>
+      </>
     );
   }
   const parId = new Map((paiements.data ?? []).map((p) => [p.paiement_id, p]));
 
   return (
     <div className="grid gap-3" data-a-regler>
+      {nonLu}
       {blocs.map((b) => {
         const lignes = b.membres.flatMap((id) => parId.get(id) ?? []);
         return (
@@ -1620,6 +1672,7 @@ export function MesFactures() {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const pme = usePme();
   const principal = useEstPrincipal();
   const catalogue = useCatalogueDesOffres().data;
   const [erreur, setErreur] = useState<string | null>(null);
@@ -1649,7 +1702,14 @@ export function MesFactures() {
     onError: (e: unknown) => setErreur(refus(e, t)),
   });
 
-  if (!principal || !factures.data) return null;
+  if (!principal) return pme.forfait.illisible ? <AbonnementNonLu tenantId={pme.tenantId} /> : null;
+  if (!factures.data) {
+    return factures.isPending ? (
+      <p className="t-body">{t("common.loading")}</p>
+    ) : (
+      <NonLu lectures={[factures]} />
+    );
+  }
 
   const toutes = factures.data;
   const compte = compterLesFactures(toutes, paiement, lecture);
@@ -1667,6 +1727,7 @@ export function MesFactures() {
       <div className="sec">
         <h2>{t("pme.reglages.factures.titre")}</h2>
       </div>
+      <NonLu lectures={[factures, solde]} />
       {/* Vide, le bloc reste : il dit où la première facture arrivera (B-10). */}
       {toutes.length === 0 ? <p className="t-body">{t("pme.reglages.factures.vide")}</p> : null}
       {solde.data ? (
@@ -1844,6 +1905,11 @@ export function MesFactures() {
       ) : null}
     </div>
   );
+}
+
+/** L'abonnement lui-même ne se lit pas : la page le dit, au lieu de rester vide. */
+function AbonnementNonLu({ tenantId }: { tenantId: string }) {
+  return <NonLu lectures={[useForfait(tenantId)]} />;
 }
 
 /** La teinte de la pastille d'état : un seul sens par couleur (succès, alerte, erreur). */

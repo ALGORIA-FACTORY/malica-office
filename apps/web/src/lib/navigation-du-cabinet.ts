@@ -37,7 +37,7 @@ import {
 
 import { COMMERCE } from "@/capabilities/coque";
 import type { MessageKey } from "@/i18n";
-import type { Droit } from "@malica/socle/ports/repositories";
+import { DROITS_QUI_OUVRENT_LES_HONORAIRES, type Droit } from "@malica/socle/ports/repositories";
 
 /** Les comptes réels qu'une page peut porter en badge. */
 export type CompteDuCabinet =
@@ -51,8 +51,8 @@ export interface PageDuCabinet {
   exact?: boolean;
   /** Les autres adresses qui appartiennent à cette page (une pièce, un dossier, un livre). */
   aussi?: readonly string[];
-  /** Le droit qui ouvre la page ; sans droit, elle est à tous les membres. */
-  droit?: Droit;
+  /** Le droit qui ouvre la page, ou un seul de plusieurs ; sans droit, elle est à tous. */
+  droit?: Droit | readonly Droit[];
   compte?: CompteDuCabinet;
   /** Le badge parle d'une attente (or) plutôt que d'un volume (encre). */
   attente?: boolean;
@@ -180,8 +180,9 @@ export const SECTIONS_DU_CABINET: readonly SectionDuCabinet[] = [
         label: "cab.nav.honoraires",
         icon: ReceiptText,
         aussi: ["/cabinet/facture/"],
-        // La facture Malica et les honoraires : à qui le référentiel ouvre les abonnements.
-        droit: "cabinet.abonnements",
+        // La facture Malica et les honoraires : au responsable, et à qui il délègue la
+        // facturation ou l'encaissement.
+        droit: DROITS_QUI_OUVRENT_LES_HONORAIRES,
       },
     ],
   },
@@ -281,7 +282,9 @@ export function pageDeLAdresse(
 /** La page est-elle ouverte à ces droits ? Une page sans droit l'est à tout membre. */
 function pageOuverte(page: PageDuCabinet, droits: readonly Droit[]): boolean {
   if (page.commerce && !COMMERCE) return false;
-  return !page.droit || droits.includes(page.droit);
+  if (!page.droit) return true;
+  const ouvrent = typeof page.droit === "string" ? [page.droit] : page.droit;
+  return ouvrent.some((d) => droits.includes(d));
 }
 
 /** Les sections que ces droits ouvrent, chacune avec ses seules pages ouvertes. */

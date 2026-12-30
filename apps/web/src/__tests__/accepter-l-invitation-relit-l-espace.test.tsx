@@ -31,7 +31,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/malica/cadre-connexion", () => ({
   CadreConnexion: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/malica/AdresseAConfirmer", () => ({ AdresseAConfirmer: () => null }));
+vi.mock("@/components/malica/adresse-du-compte", () => ({ BandeauDeLAdresse: () => null }));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     auth: { session: async () => ({ email: "expert@essai.local" }), deconnexion: vi.fn() },
@@ -74,7 +74,10 @@ describe("accepter une invitation relit l'espace", () => {
     api.identity.listMyOrganizations.mockResolvedValue([
       { id: "cab-1", name: "Cabinet", kind: "cabinet", role: "expert" },
     ]);
-    api.identity.accepterInvitationDeLaSociete.mockResolvedValue({ pmeTenantId: "pme-1" });
+    api.identity.accepterInvitationDeLaSociete.mockResolvedValue({
+      pmeTenantId: "pme-1",
+      cabinetTenantId: "cab-1",
+    });
     const client = monter();
     fireEvent.click(await screen.findByText("invitation.comptabilite.accepter"));
     await waitFor(() => expect(api.navigate).toHaveBeenCalled());
@@ -90,7 +93,10 @@ describe("accepter une invitation relit l'espace", () => {
       pme: "SOCIETE ESSAI",
       cabinet: "Cabinet",
     });
-    api.identity.accepterInvitationParLien.mockResolvedValue(undefined);
+    api.identity.accepterInvitationParLien.mockResolvedValue({
+      tenantId: "pme-1",
+      role: "dirigeant",
+    });
     const client = monter();
     fireEvent.click(await screen.findByText("invitation.rejoindre"));
     await waitFor(() => expect(api.navigate).toHaveBeenCalled());

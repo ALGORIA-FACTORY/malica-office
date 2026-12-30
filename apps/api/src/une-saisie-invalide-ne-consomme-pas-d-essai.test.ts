@@ -17,7 +17,6 @@ import { after, before, describe, it } from "node:test";
 import { LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 
 process.env["AUTH_ESSAIS_PAR_MINUTE"] = "1000";
-process.env["AUTH_ECHECS_PAR_COMPTE"] = "3";
 process.env["AUTH_COURRIELS_PAR_ADRESSE"] = "3";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
@@ -82,7 +81,7 @@ describe("une saisie invalide ne consomme pas d'essai", { skip: !BASE_CONFIGUREE
   it("les vrais échecs comptent toujours, et le refus dit combien de temps attendre", async () => {
     const email = adresse("force");
     assert.equal((await poster("/auth/inscription", { email, motDePasse: BON })).status, 201);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       assert.equal(
         (await poster("/auth/connexion", { email, motDePasse: `${BON}-faux` })).status,
         401,
@@ -91,7 +90,7 @@ describe("une saisie invalide ne consomme pas d'essai", { skip: !BASE_CONFIGUREE
     const refus = await poster("/auth/connexion", { email, motDePasse: BON });
     assert.equal(refus.status, 429);
     const attente = Number(refus.headers.get("retry-after"));
-    assert.ok(attente > 0 && attente <= 15 * 60, `Retry-After plausible : ${attente}`);
+    assert.ok(attente > 0 && attente <= 2, `Retry-After plausible : ${attente}`);
   });
 
   it("le navigateur peut lire le délai (en-tête exposé par CORS)", async () => {

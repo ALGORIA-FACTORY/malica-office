@@ -320,7 +320,7 @@ export async function evaluerUneVersion(
     [recetteVersionId, tenantId],
   );
   const version = versions[0];
-  if (!version) throw new Error(`recette_version introuvable ou non lisible : ${recetteVersionId}`);
+  if (!version) throw new Error("refus.introuvable.recette");
 
   const [reglages, bornes] = await Promise.all([
     lireLesReglages(db, tenantId),

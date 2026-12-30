@@ -13,7 +13,7 @@ import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { depuisUniteMineure } from "@malica/socle/somme-decimale";
 import type { Requete } from "./db.ts";
 import { JOINTURE_DE_LA_DECLARATION } from "./depots/declaration.ts";
-import { refusMetier } from "./depots/refus-metier.ts";
+import { lireLaSaisie, refusMetier } from "./depots/refus-metier.ts";
 import {
   COLONNES_DU_SUIVI,
   EST_ACCOMPAGNANTE,
@@ -305,9 +305,7 @@ async function avecStatuts(
   if (documents.length === 0) return documents;
   const ids = documents.map((d) => d.id);
   const { rows } = await db.query<Record<string, unknown>>(
-    `select p.id, ${COLONNES_DU_SUIVI}
-       from unnest($1::uuid[]) as p(id)
-       cross join lateral app.suivi_de_la_piece(p.id) s`,
+    `select s.piece_id as id, ${COLONNES_DU_SUIVI} from app.suivis_des_pieces($1::uuid[]) s`,
     [ids],
   );
   const comptabilisees = await piecesComptabilisees(db, cabinetId, ids);
@@ -332,8 +330,8 @@ async function exigerMandat(
   cabinetId: string,
   clientId: string,
 ): Promise<"mandat" | "archive"> {
-  Id.parse(cabinetId);
-  Id.parse(clientId);
+  lireLaSaisie(Id, cabinetId);
+  lireLaSaisie(Id, clientId);
   const { rows } = await db.query<{ acces: "mandat" | "archive" }>(
     `select 'mandat' as acces from engagements_v g
       where g.cabinet_org_id = $1 and g.pme_org_id = $2 and g.status = 'actif'
@@ -354,7 +352,7 @@ export async function documents(
   clientId: string,
   periode: string | null,
 ): Promise<DocumentComptable[]> {
-  Periode.parse(periode);
+  lireLaSaisie(Periode, periode);
   await exigerMandat(db, cabinetId, clientId);
   const fuseau = await fuseauDeLaPersonne(db);
   const { rows } = await db.query<LigneDocument>(
@@ -432,7 +430,7 @@ export async function documentsLies(
   clientId: string,
   pieces: string[],
 ): Promise<DossierComptable> {
-  Choix.parse(pieces);
+  lireLaSaisie(Choix, pieces);
   // Même garde de licence et de dates que les exports existants. L'archive
   // d'un mandat terminé n'en dépend pas : elle est à la comptabilité qui a
   // travaillé, et la base la borne à ce qu'elle a pris en charge.
@@ -533,7 +531,7 @@ export async function documentsAImprimer(
   cabinetId: string | null,
   pieces: string[],
 ): Promise<SocieteAImprimer[]> {
-  Choix.parse(pieces);
+  lireLaSaisie(Choix, pieces);
   const { rows: vues } = await db.query<{ id: string; tenant_id: string }>(
     `select id, tenant_id from pieces_v where id = any($1::uuid[]) and vis <> 'personnel'`,
     [pieces],
@@ -605,7 +603,7 @@ export async function controlesPiece(
   cabinetId: string,
   pieceId: string,
 ): Promise<ControlesComptables | null> {
-  Id.parse(pieceId);
+  lireLaSaisie(Id, pieceId);
   const { rows: pieces } = await db.query<{ tenant_id: string }>(
     `select tenant_id from pieces_v where id = $1 and vis = 'partage'`,
     [pieceId],

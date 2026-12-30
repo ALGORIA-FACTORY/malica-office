@@ -2,10 +2,10 @@
  * La file hors ligne, vue par un écran — et ce qui la fait repartir.
  *
  * Les déclencheurs : le montage (on arrive sur l'espace), le retour du réseau,
- * le retour au premier plan (un téléphone verrouillé pendant l'envoi), et un
- * minuteur tant qu'il reste quelque chose — c'est lui qui couvre les délais
- * de nouvel essai. Le vidage, lui, refuse de tourner deux fois : appeler
- * souvent ne coûte rien.
+ * le retour au premier plan (un téléphone verrouillé pendant l'envoi), l'heure
+ * du prochain essai qu'un échec a programmé (1 s, 2 s, 4 s…), et un minuteur
+ * tant qu'il reste quelque chose, pour ce qui n'a pas d'heure. Le vidage, lui,
+ * refuse de tourner deux fois : appeler souvent ne coûte rien.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import { auRetour } from "@/lib/au-retour";
 import { rafraichirLApercu } from "@/lib/rafraichir-l-apercu";
 import type { FileDAttente } from "@/components/malica/pme-context";
 import { vidage } from "@/lib/hors-ligne";
-import { estAbandonne, type ElementDeFile } from "@/lib/hors-ligne/file";
+import { estAbandonne, prochainPassageDans, type ElementDeFile } from "@/lib/hors-ligne/file";
 
 const TOUTES_LES_MS = 60_000;
 
@@ -37,6 +37,13 @@ export function useFileDAttente(tenantId: string | null): FileDAttente {
      */
     let derniere: ElementDeFile[] = [];
     const sortants = new Map<string, ElementDeFile>();
+    const relancer = () => void v.vider();
+    let prochainEssai: number | undefined;
+    const programmer = () => {
+      window.clearTimeout(prochainEssai);
+      const dans = prochainPassageDans(derniere, Date.now());
+      if (monte && dans !== null) prochainEssai = window.setTimeout(relancer, dans);
+    };
     const montrer = () => {
       if (!monte) return;
       const cles = new Set(derniere.map((e) => e.cle));
@@ -67,11 +74,11 @@ export function useFileDAttente(tenantId: string | null): FileDAttente {
         });
       }
       derniere = encore;
+      programmer();
       montrer();
     };
     void v.elements().then(recevoir);
     const desabonner = v.surChangement(recevoir);
-    const relancer = () => void v.vider();
     const arreter = auRetour(relancer);
     const minuteur = window.setInterval(() => {
       void v.elements().then((liste) => {
@@ -84,6 +91,7 @@ export function useFileDAttente(tenantId: string | null): FileDAttente {
       desabonner();
       arreter();
       window.clearInterval(minuteur);
+      window.clearTimeout(prochainEssai);
     };
   }, [qc]);
 

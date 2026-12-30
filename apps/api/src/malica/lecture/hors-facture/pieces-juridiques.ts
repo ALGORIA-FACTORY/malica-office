@@ -79,6 +79,38 @@ export function planDesLignes(lignes: readonly Ligne[]): PageToken[] {
   return plan;
 }
 
+/** Une facture fictive : son titre, l'en-tête du tableau, ses rangées, puis ses totaux. */
+export function planDUneFacture(f: {
+  readonly titre?: string;
+  readonly x: readonly number[];
+  readonly entete: readonly string[];
+  readonly rangees: readonly (readonly string[])[];
+  readonly totaux: readonly (readonly [libelle: string, montant: string])[];
+}): PageToken[] {
+  const ligne = (textes: readonly string[]): Ligne => ({
+    texte: textes.join(" "),
+    cellules: textes.flatMap((texte, i) =>
+      texte === "" ? [] : [{ texte, x: f.x[i]!, aDroite: i > 0 }],
+    ),
+  });
+  return planDesLignes([
+    { texte: f.titre ?? "FACTURE", taille: 1.6 },
+    { texte: "N° : FA-2026-0147" },
+    { texte: "Date : 12/03/2026" },
+    { texte: "" },
+    ...(f.entete.length > 0 ? [ligne(f.entete)] : []),
+    ...f.rangees.map(ligne),
+    { texte: "" },
+    ...f.totaux.map(([libelle, montant]) => ({
+      texte: `${libelle} ${montant}`,
+      cellules: [
+        { texte: libelle, x: 0.6 },
+        { texte: montant, x: 0.95, aDroite: true },
+      ],
+    })),
+  ]);
+}
+
 /** Les abscisses des colonnes d'un extrait de compte : date, libellé, débit et crédit. */
 const COLONNES_D_UN_EXTRAIT = { date: MARGE, libelle: 0.22, debit: 0.7, credit: 0.88 } as const;
 

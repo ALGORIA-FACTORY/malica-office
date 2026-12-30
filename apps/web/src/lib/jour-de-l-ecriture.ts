@@ -1,14 +1,10 @@
+import { jourOuInstant } from "@/lib/lisible";
+
 /**
- * Une date d'écriture, dans la langue de la personne — jamais un horodatage
- * brut. Lue par la file du cabinet et par ses échéances.
+ * Une date d'écriture, dans la langue de la personne — jamais un horodatage brut. Une date se
+ * lit telle quelle, un instant à l'heure du lecteur, comme l'heure qu'on lui montre à côté.
  */
 export function jourDeLEcriture(iso: string, locale: string): string {
-  const d = new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
-  if (!Number.isFinite(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(locale, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(d);
+  if (Number.isNaN(Date.parse(iso))) return iso;
+  return jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 }

@@ -12,6 +12,7 @@ import type { EtatDuConseilCite } from "@malica/socle/ports/repositories";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
+import { montantTape } from "./commun";
 import { ENTIER, LaConsigne, LeReglageDesModeles, type Messages } from "./consigne-et-modeles";
 
 const MESSAGES: Messages<"tour.conseilCite"> = {
@@ -51,7 +52,11 @@ export function LaConsigneDuConseil() {
   );
 }
 
-const DISTANCE = /^[01](\.\d{1,4})?$/;
+/** Une distance tapée : de 0 à moins de 2, quatre décimales au plus. */
+const distance = (texte: string): string | null => {
+  const lu = montantTape(texte, 4);
+  return lu !== null && Number(lu) < 2 ? lu : null;
+};
 
 /** Les champs propres au conseil cité, tels que l'écran les saisit (en texte). */
 const saisir = (r: NonNullable<EtatDuConseilCite["reglage"]>) => ({
@@ -77,8 +82,8 @@ export function LeReglageDuConseil() {
         [s.corpusDistinctsDifficile, s.passagesMax, s.sortieMaxJetons].every((v) =>
           ENTIER.test(v.trim()),
         ) &&
-        DISTANCE.test(s.distanceMax.trim()) &&
-        DISTANCE.test(s.distanceMaxMots.trim())
+        distance(s.distanceMax) !== null &&
+        distance(s.distanceMaxMots) !== null
       }
       regler={(commun, v, motif) =>
         office().tour.reglerConseilCite(
@@ -86,8 +91,8 @@ export function LeReglageDuConseil() {
             ...commun,
             corpusDistinctsDifficile: Number(v.corpusDistinctsDifficile),
             passagesMax: Number(v.passagesMax),
-            distanceMax: v.distanceMax.trim(),
-            distanceMaxMots: v.distanceMaxMots.trim(),
+            distanceMax: distance(v.distanceMax) ?? "",
+            distanceMaxMots: distance(v.distanceMaxMots) ?? "",
             sortieMaxJetons: Number(v.sortieMaxJetons),
           },
           motif,

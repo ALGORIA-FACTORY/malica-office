@@ -28,6 +28,7 @@
  *
  * Ce module est pur : la transition est une fonction, le vidage est ailleurs.
  */
+import type { DefautDePhoto } from "@/capabilities/scanner";
 import type { Visibility } from "@malica/socle/ports/repositories";
 
 export type EtatElement =
@@ -84,6 +85,8 @@ export interface ElementDeFile {
    */
   remplace?: string | null;
   nomFichier: string;
+  /** Les défauts d'une photo importée, tant que sa question attend (`photos-en-attente.ts`). */
+  defauts?: readonly DefautDePhoto[];
   /** En octets — pour le plafond, et pour dire « 1,2 Mo » à l'écran. */
   taille: number;
   /** ISO. Décide de l'ordre d'envoi, et du mois affiché. */
@@ -350,6 +353,20 @@ export function estADeclencher(e: ElementDeFile, maintenant: number): boolean {
   }
   if (!partiraSeul(e)) return false;
   return e.prochainEssaiLe === null || Date.parse(e.prochainEssaiLe) <= maintenant;
+}
+
+/**
+ * Dans combien de temps la file a de nouveau quelque chose à faire : l'heure du
+ * prochain essai le plus proche. `null` : aucun essai n'est programmé.
+ */
+export function prochainPassageDans(
+  elements: readonly ElementDeFile[],
+  maintenant: number,
+): number | null {
+  const heures = elements
+    .filter((e) => estAbandonne(e) || partiraSeul(e))
+    .flatMap((e) => (e.prochainEssaiLe === null ? [] : [Date.parse(e.prochainEssaiLe)]));
+  return heures.length === 0 ? null : Math.max(0, Math.min(...heures) - maintenant);
 }
 
 /** Où l'appareil en est d'un élément, l'application fermée. */

@@ -83,6 +83,12 @@ export async function nomsDesReglages(db: Requete, locale: string): Promise<Map<
   return new Map(rows.map((r) => [r.code, r.nom]));
 }
 
+/** Un pack que l'appelant nomme et qui n'existe pas : introuvable. Un pack connu mais incomplet reste une panne. */
+async function exigerLePack(db: Requete, packId: string): Promise<void> {
+  const { rows } = await db.query(`select 1 from ref.jurisdiction_packs where id = $1`, [packId]);
+  if (rows.length === 0) throw new Error("refus.introuvable");
+}
+
 export const referentiel = {
   /**
    * Les juridictions que le produit sait traiter, et leur devise.
@@ -476,6 +482,7 @@ export const referentiel = {
         where c.pack_version_id = $1 and c.valid_from <= $2`,
       [packId, jour, locale],
     );
+    if (rows.length === 0) await exigerLePack(db, packId);
     // Un droit fixé l'est dans la devise du pack, à son exposant (revue de #148).
     const exposant = await exposantDuPack(db, packId);
     return rows
@@ -500,6 +507,7 @@ export const referentiel = {
       `select code, value_text, value_num from ref_socle_params_v where pack_version_id = $1`,
       [packId],
     );
+    if (rows.length === 0) await exigerLePack(db, packId);
     const parCode = new Map<string, { text: string | null; num: unknown }>();
     for (const r of rows) {
       const row = r as Record<string, unknown>;

@@ -94,6 +94,7 @@ export function FenetreDUneLigne({
   nomDuMotif,
   erreur,
   enCours,
+  lectureSeule,
   onFaire,
   onFermer,
 }: {
@@ -108,6 +109,8 @@ export function FenetreDUneLigne({
   nomDuMotif: (id: string) => string | undefined;
   erreur: string | null;
   enCours: boolean;
+  /** Mandat terminé : la ligne se relit, sans aucun geste. */
+  lectureSeule: boolean;
   /** Fait un geste, et dit les lignes du relevé qu'il change. */
   onFaire: (ligneIds: readonly string[], geste: () => Promise<unknown>) => void;
   onFermer: () => void;
@@ -509,7 +512,7 @@ export function FenetreDUneLigne({
         </>
       ) : null}
       <div className="cb-saisie-pied">
-        {ligne.status === "ignoree" ? (
+        {lectureSeule ? null : ligne.status === "ignoree" ? (
           bouton(
             t("cab.banque.remettre"),
             () => onFaire([ligne.id], () => office().banque.setLineStatus(ligne.id, "ouverte")),

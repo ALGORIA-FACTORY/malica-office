@@ -37,11 +37,21 @@ const SUR_LE_CHEMIN_DE_CHAQUE_LIGNE = [
   "piece_connue_du_cabinet",
   "piece_lisible",
   "piece_remplacee",
+  "pieces_lisibles",
   "plateforme_requise",
   "relecture_due",
   "service",
   "version_courante",
+  "versions_de_la_piece",
 ];
+
+/**
+ * La règle écrite pour une liste : le tableau reçu ferait choisir un plan sur mesure, donc une
+ * planification par appel, que `piece_lisible` paierait à chaque ligne (29 décembre 2026).
+ */
+const REGLAGES: Readonly<Record<string, readonly string[]>> = {
+  pieces_lisibles: ["plan_cache_mode=force_generic_plan"],
+};
 
 describe("la lisibilité ne se replanifie plus", { skip: !BASE_CONFIGUREE }, () => {
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
@@ -72,7 +82,11 @@ describe("la lisibilité ne se replanifie plus", { skip: !BASE_CONFIGUREE }, () 
       assert.equal(r.langage, "plpgsql", `app.${r.nom} est replanifiée à chaque appel`);
       assert.ok(r.stable, `app.${r.nom} n'est plus stable`);
       assert.ok(r.definer, `app.${r.nom} n'est plus security definer`);
-      assert.deepEqual(r.chemin, ['search_path=""'], `app.${r.nom} a perdu son search_path vide`);
+      assert.deepEqual(
+        r.chemin,
+        ['search_path=""', ...(REGLAGES[r.nom] ?? [])],
+        `app.${r.nom} a perdu son search_path vide, ou son plan gardé`,
+      );
     }
   });
 });

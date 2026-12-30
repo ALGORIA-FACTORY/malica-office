@@ -35,13 +35,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { COMMERCE } from "@/capabilities/coque";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { LienDInvitation } from "@/components/malica/lien-d-invitation";
 import { usePme } from "@/components/malica/pme-context";
 import { usePrix } from "@/hooks/use-decimales";
 import { usePrixEnPlus } from "@/hooks/use-prix-en-plus";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
+import type { Invitation, InvitationEnvoyee } from "@malica/socle/ports/repositories";
+
+const OU = "components/malica/inviter-dans-mon-dossier";
 
 type Role = "utilisateur" | "proprietaire";
 
@@ -75,6 +82,14 @@ export interface InvitationPilotable {
   inviterUnProprietaire(): void;
 }
 
+/**
+ * Une invitation qui attend encore : ni acceptée, ni annulée, ni expirée. `revokedAt` peut manquer
+ * d'un serveur plus ancien.
+ */
+function attend(i: Invitation & { revokedAt?: string | null }): boolean {
+  return !i.acceptedAt && !i.revokedAt && Date.parse(i.expiresAt) > Date.now();
+}
+
 export function InviterDansMonDossier({
   occupes,
   ref,
@@ -96,10 +111,12 @@ export function InviterDansMonDossier({
   const [choisie, setChoisie] = useState<string | null>(null);
   const cible = pme.dossiers.length > 1 ? choisie : pme.tenantId;
   const grille = usePrixEnPlus(cible ?? pme.tenantId);
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("utilisateur");
   const [erreur, setErreur] = useState<string | null>(null);
-  const [envoyee, setEnvoyee] = useState<string | null>(null);
+  const [emise, setEmise] = useState<InvitationEnvoyee | null>(null);
+  const [annulee, setAnnulee] = useState<string | null>(null);
   const carte = useRef<HTMLDivElement>(null);
   const adresse = useRef<HTMLInputElement>(null);
 
@@ -130,19 +147,20 @@ export function InviterDansMonDossier({
         : office().facturation.inviterSiege(email.trim(), cible!),
     onSuccess: async (r) => {
       setErreur(null);
-      setEnvoyee(r.email);
+      setAnnulee(null);
+      setEmise(r);
       setEmail("");
       await qc.invalidateQueries({ queryKey: ["invitations-du-dossier", cible] });
       await qc.invalidateQueries({ queryKey: ["forfait-sieges"] });
       await qc.invalidateQueries({ queryKey: ["mon-forfait"] });
     },
     onError: (e: unknown) => {
-      setEnvoyee(null);
-      setErreur(texteDeLErreur(e, "components/malica/inviter-dans-mon-dossier", t("common.error")));
+      setEmise(null);
+      setErreur(texteDeLErreur(e, OU, t("common.error")));
     },
   });
 
-  const enAttente = (invitations.data ?? []).filter((i) => !i.acceptedAt);
+  const enAttente = (invitations.data ?? []).filter(attend);
   // Un prix à zéro veut dire « pas de place en plus dans cette offre » : on ne
   // l'annonce pas comme un tarif.
   const g = COMMERCE && grille.data && Number(grille.data.prix_siege_sup) > 0 ? grille.data : null;
@@ -239,11 +257,17 @@ export function InviterDansMonDossier({
       </label>
 
       {cout ? <p className="cout">{cout}</p> : null}
+      <AdresseAProuver etat={adresseDuCompte} />
       <button
         type="button"
         className="btn"
         onClick={() => inviter.mutate()}
-        disabled={inviter.isPending || email.trim().length === 0 || cible === null}
+        disabled={
+          inviter.isPending ||
+          email.trim().length === 0 ||
+          cible === null ||
+          adresseDuCompte?.attendue
+        }
       >
         {t("pme.inviter.envoyer")}
       </button>
@@ -253,28 +277,111 @@ export function InviterDansMonDossier({
        * un mot laisse croire qu'on a mal cliqué, et on la renvoie trois fois.
        */}
       {erreur ? <p className="warn">{erreur}</p> : null}
-      {envoyee ? (
+      {/* « Envoyée » ne se dit que si le courriel est parti ; sinon, le lien se transmet. */}
+      {emise?.courriel === "envoye" ? (
         <p className="ok" aria-live="polite">
-          {t("pme.membres.envoyee", { email: envoyee })}
+          {t("pme.membres.envoyee", { email: emise.email })}
         </p>
+      ) : emise ? (
+        <>
+          <p className="warn" aria-live="polite">
+            {t("pme.inviterCompta.nonPartie", { email: emise.email })}
+          </p>
+          <LienDInvitation key={emise.jeton} emis={emise} className="btn btn-sec" />
+        </>
       ) : null}
 
+      <LectureEnEchec lectures={[invitations]} ou={OU} surface="societe" />
+      {annulee ? (
+        <p className="ok" role="status">
+          {t("pme.inviter.annulee", { email: annulee })}
+        </p>
+      ) : null}
       {enAttente.length > 0 ? (
         <div className="attente">
           <span className="lb">{t("pme.inviter.enAttente")}</span>
           <ul>
             {enAttente.map((i) => (
-              <li key={i.id}>
-                <span className="av" aria-hidden>
-                  {i.email.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="ml">{i.email}</span>
-                <span className="pill am">{t("pme.membres.attend")}</span>
-              </li>
+              <InvitationEnAttente
+                key={i.id}
+                invitation={i}
+                societe={pme.dossiers.find((d) => d.id === i.tenantId)?.name ?? pme.orgName}
+                onAnnulee={() => {
+                  setAnnulee(i.email);
+                  return qc.invalidateQueries({ queryKey: ["invitations-du-dossier", cible] });
+                }}
+              />
             ))}
           </ul>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Une invitation qui attend, et son annulation en deux touches : la première nomme l'adresse et la
+ * société, la seconde l'envoie. Qui peut annuler, c'est la base qui le dit ; son refus s'affiche.
+ */
+function InvitationEnAttente({
+  invitation,
+  societe,
+  onAnnulee,
+}: {
+  invitation: Invitation;
+  societe: string;
+  onAnnulee: () => Promise<unknown>;
+}) {
+  const { t } = useI18n();
+  const [aConfirmer, setAConfirmer] = useState(false);
+  const annuler = useMutation({
+    mutationFn: () => office().identity.revoquerInvitation(invitation.id),
+    onSuccess: onAnnulee,
+    onError: () => setAConfirmer(false),
+  });
+  const demander = () => {
+    annuler.reset();
+    setAConfirmer(true);
+  };
+  return (
+    <li className="flex-wrap">
+      <span className="av" aria-hidden>
+        {invitation.email.slice(0, 1).toUpperCase()}
+      </span>
+      <span className="ml">{invitation.email}</span>
+      <span className="pill am">{t("pme.membres.attend")}</span>
+      {aConfirmer ? (
+        <>
+          <p className="t-body w-full">
+            {t("pme.inviter.annuler.confirmation", { email: invitation.email, societe })}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sec btn-sup"
+            disabled={annuler.isPending}
+            onClick={() => annuler.mutate()}
+          >
+            {t("pme.inviter.annuler")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sec"
+            disabled={annuler.isPending}
+            onClick={() => setAConfirmer(false)}
+          >
+            {t("pme.inviter.garder")}
+          </button>
+        </>
+      ) : (
+        <button type="button" className="btn btn-sec btn-sup" onClick={demander}>
+          {t("pme.inviter.annuler")}
+        </button>
+      )}
+      {annuler.isError ? (
+        <p className="warn w-full" role="alert">
+          {texteDeLErreur(annuler.error, OU, t("common.error"))}
+        </p>
+      ) : null}
+    </li>
   );
 }

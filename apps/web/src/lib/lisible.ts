@@ -46,6 +46,17 @@ export function isoleEnLtr(fragment: string): string {
   return fragment === "" ? "" : `\u2066${fragment}\u2069`;
 }
 
+/**
+ * Une échéance et sa période (« TVA · 2026-11 »). La période reste écrite de gauche à droite :
+ * après un mot arabe, elle se lirait « 11-2026 ».
+ *
+ * Une DATE mise en forme par `Intl` suit la règle inverse : en arabe elle porte elle-même les
+ * marques de son sens, et se pose sans `dir="ltr"` (« 31/12 » y deviendrait « 3112/ »).
+ */
+export function echeanceEtPeriode(libelle: string, periode: string | null | undefined): string {
+  return periode ? `${libelle} · ${isoleEnLtr(periode)}` : libelle;
+}
+
 /** Le montant sans son signe : au relevé, la colonne dit déjà le sens. */
 export function sansSigne(valeur: string): string {
   const propre = valeur.trim();

@@ -59,6 +59,8 @@ function ComptesDeTiers() {
   const navigate = useNavigate();
   const { clients, chargement: clientsEnCours, dossier } = useDossierDesLivres();
   const client = clients.find((c) => c.tenantId === dossier?.id) ?? null;
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const lectureSeule = client !== null && client.engagementStatus !== "actif";
   const [sens, setSens] = useState<SensDeTiers>("facture_achat");
   const [lettrages, setLettrages] = useState(PAGE);
   const [volet, setVolet] = useState<Volet | null>(null);
@@ -166,29 +168,30 @@ function ComptesDeTiers() {
               montant: isoleEnLtr(montant(sansSigne(g.total), locale)),
             })
       }`,
-      geste: g.lettrable ? (
-        <button
-          type="button"
-          className="cb-bouton"
-          {...(g.solde ? { "data-plein": "" } : { "data-petit": "" })}
-          aria-label={`${t("cab.banque.match")} · ${nom(g)}`}
-          onClick={() =>
-            setVolet({
-              type: "lettrer",
-              groupe: g,
-              cochees: new Set(g.solde ? g.lignes.map((l) => l.id) : []),
-            })
-          }
-        >
-          {t("cab.banque.match")}
-        </button>
-      ) : null,
+      geste:
+        g.lettrable && !lectureSeule ? (
+          <button
+            type="button"
+            className="cb-bouton"
+            {...(g.solde ? { "data-plein": "" } : { "data-petit": "" })}
+            aria-label={`${t("cab.banque.match")} · ${nom(g)}`}
+            onClick={() =>
+              setVolet({
+                type: "lettrer",
+                groupe: g,
+                cochees: new Set(g.solde ? g.lignes.map((l) => l.id) : []),
+              })
+            }
+          >
+            {t("cab.banque.match")}
+          </button>
+        ) : null,
       lignes: g.lignes.map(ligneDuTableau),
     })),
     ...groupesLettres(lignes).map((g) => ({
       cle: g.cle,
       titre: `${nom(g)} · ${t("cab.tiers.solde")}`,
-      geste: (
+      geste: lectureSeule ? null : (
         <button
           type="button"
           className="cb-bouton"
@@ -224,25 +227,28 @@ function ComptesDeTiers() {
       <EnteteDesLivres
         comptes={{ "/cabinet/tiers": ouvertes.length }}
         gestes={
-          <div className="cb-seg" role="group" aria-label={t("cab.nav.tiers")}>
-            {SENS.map(([code, cle]) => {
-              const compte = (code === sens ? lecture : autre).data?.compte;
-              return (
-                <button
-                  key={code}
-                  type="button"
-                  aria-pressed={code === sens}
-                  onClick={() => {
-                    setSens(code);
-                    setLettrages(PAGE);
-                    setError(null);
-                  }}
-                >
-                  {[t(cle), compte].filter(Boolean).join(" ")}
-                </button>
-              );
-            })}
-          </div>
+          <>
+            {lectureSeule ? <span className="cb-surtitre">{t("cab.archive.badge")}</span> : null}
+            <div className="cb-seg" role="group" aria-label={t("cab.nav.tiers")}>
+              {SENS.map(([code, cle]) => {
+                const compte = (code === sens ? lecture : autre).data?.compte;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={code === sens}
+                    onClick={() => {
+                      setSens(code);
+                      setLettrages(PAGE);
+                      setError(null);
+                    }}
+                  >
+                    {[t(cle), compte].filter(Boolean).join(" ")}
+                  </button>
+                );
+              })}
+            </div>
+          </>
         }
       />
 

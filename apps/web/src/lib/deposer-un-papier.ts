@@ -14,6 +14,9 @@ import { files, type PickedFile } from "@/capabilities/files";
 import { vidage } from "@/lib/hors-ligne";
 import type { Visibility } from "@malica/socle/ports/repositories";
 
+/** Le type de la carte d'identification fiscale, rangée dès qu'elle a servi à remplir une fiche. */
+export const TYPE_DE_LA_CARTE = "carte_identification_fiscale";
+
 /** La clé de l'élément dans la file : `vidage().attendre(cle)` suit son arrivée. */
 export function deposerUnPapier(
   pris: PickedFile,
@@ -30,7 +33,7 @@ export function deposerUnPapier(
 ): Promise<string> {
   return vidage().deposer(
     {
-      cle: files.newIdempotencyKey(),
+      cle: pris.cle ?? files.newIdempotencyKey(),
       tenantId: p.tenantId,
       entityId: p.entityId,
       source: pris.source,

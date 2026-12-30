@@ -89,6 +89,8 @@ function EtatDeRapprochementDuCompte() {
   const { compte: demande } = Route.useSearch();
   const { clients, chargement: clientsEnCours, dossier } = useDossierDesLivres();
   const client = clients.find((c) => c.tenantId === dossier?.id) ?? null;
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const lectureSeule = client !== null && client.engagementStatus !== "actif";
   const [base, setBase] = useState<Pick<RapprochementALire, "au" | "saisi">>({
     au: null,
     saisi: null,
@@ -327,15 +329,19 @@ function EtatDeRapprochementDuCompte() {
             >
               {t("cab.etat.exporter")}
             </button>
-            <button
-              type="button"
-              className="cb-bouton"
-              data-plein=""
-              disabled={!etat || !explique || dejaArrete || arreter.isPending}
-              onClick={() => (departDiffere ? setJustification("") : arreter.mutate(null))}
-            >
-              {t(dejaArrete ? "cab.etat.arrete" : "cab.etat.arreter")}
-            </button>
+            {lectureSeule ? (
+              <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+            ) : (
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={!etat || !explique || dejaArrete || arreter.isPending}
+                onClick={() => (departDiffere ? setJustification("") : arreter.mutate(null))}
+              >
+                {t(dejaArrete ? "cab.etat.arrete" : "cab.etat.arreter")}
+              </button>
+            )}
           </>
         }
       />

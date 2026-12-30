@@ -160,9 +160,23 @@ export const DROITS = [
   "cabinet.equipe",
   "cabinet.abonnements",
   "dossier.tenir",
+  "honoraires.mandat",
+  "honoraires.facturer",
+  "honoraires.encaisser",
+  "honoraires.avoir",
 ] as const;
 
 export type Droit = (typeof DROITS)[number];
+
+/**
+ * Un seul de ces droits ouvre les honoraires du cabinet : la page, et la réponse de l'assistant.
+ * Chaque geste demande ensuite le sien, sur les dossiers confiés à la personne.
+ */
+export const DROITS_QUI_OUVRENT_LES_HONORAIRES = [
+  "cabinet.abonnements",
+  "honoraires.facturer",
+  "honoraires.encaisser",
+] as const satisfies readonly Droit[];
 
 /** Les éléments du modèle de lettre au confrère : rien n'est envoyé par Malica. */
 /**
@@ -299,12 +313,19 @@ export interface IdentityRepository {
   }>;
   /**
    * Proposer un mandat à une PME inscrite, par son identifiant fiscal. Le
-   * mandat naît « proposé » ; c'est la PME qui l'active.
+   * mandat naît « proposé » ; c'est la PME qui l'active. `pmeName` : vide tant qu'elle ne l'a pas
+   * fait.
    */
   proposerMandat(
     cabinetTenantId: string,
     legalId: string,
-  ): Promise<{ id: string; pmeTenantId: string; pmeName: string; status: string; deja: boolean }>;
+  ): Promise<{
+    id: string;
+    pmeTenantId: string;
+    pmeName: string;
+    status: string;
+    deja: boolean;
+  }>;
   /**
    * Le cabinet ouvre le dossier d'une PME qui n'existe pas encore : la PME, son
    * établissement principal et un mandat actif. Un matricule qui a déjà un
@@ -329,22 +350,15 @@ export interface IdentityRepository {
     email: string;
     jeton: string;
     expiresAt: string;
-    courriel: "envoye" | "non_configure" | "echec";
+    courriel: StatutCourriel;
     lien: string | null;
   }>;
   /** Les invitations d'un dossier et leur état. Jamais le jeton. */
   invitationsDuDossier(pmeTenantId: string): Promise<InvitationDuDossier[]>;
+  /** L'annuler : par l'expert mandaté pour un dossier, par le responsable pour son équipe. */
   revoquerInvitation(invitationId: string): Promise<{ id: string; statut: "revoquee" }>;
   /** Ce que le lien fait rejoindre ; null pour un jeton inconnu. */
-  lireInvitationParLien(jeton: string): Promise<{
-    pme: string;
-    cabinet: string | null;
-    email: string;
-    statut: StatutInvitation;
-    valable: boolean;
-    /** La société invite sa comptabilité (7.1) : on choisit la comptabilité, on ne rejoint pas. */
-    pourLaComptabilite?: boolean;
-  } | null>;
+  lireInvitationParLien(jeton: string): Promise<InvitationParLien | null>;
   /** Le contact rejoint le dossier ; son compte doit porter l'adresse invitée. */
   accepterInvitationParLien(jeton: string): Promise<{ tenantId: string; role: string }>;
   /**
@@ -360,7 +374,7 @@ export interface IdentityRepository {
     jeton: string;
     expiresAt: string;
     relance: boolean;
-    courriel: "envoye" | "non_configure" | "echec";
+    courriel: StatutCourriel;
     lien: string | null;
   }>;
   /** La dernière invitation de la comptabilité, pour le propriétaire. */
@@ -402,13 +416,11 @@ export interface IdentityRepository {
     cabinetId: string,
     lignes: Array<{ matricule: string; raison_sociale: string; email: string }>,
   ): Promise<LigneVerifiee[]>;
+  /** Les vérifications qui restent aujourd'hui, à partir du reste annoncé ; `null` avant. */
+  verificationsRestantes(cabinetId: string): Promise<number | null>;
   etatDesClients(cabinetId: string): Promise<EtatDuClient[]>;
   /** Donnée si la comptabilité paie l'abonnement, suggérée au propriétaire sinon. */
-  placePourLeClient(
-    cabinetId: string,
-    pmeId: string,
-    email: string,
-  ): Promise<{ mode: "donnee" | "suggeree" }>;
+  placePourLeClient(cabinetId: string, pmeId: string, email: string): Promise<PlacePourLeClient>;
   /** Le prénom salue, le nom complet facture. `null` tant que rien n'est écrit. */
   monProfil(): Promise<MonProfil | null>;
   /**
@@ -448,6 +460,42 @@ export interface MonProfil {
   cote_du_plus: CoteDuPlus;
   /** L'écran d'arrivée a déjà été vu sur ce compte (UX-06 / ONB-30). */
   arrivee_vue: boolean;
+}
+
+/** Ce qu'est devenu le courriel d'une invitation : « envoyée » ne se dit que sur `envoye`. */
+export type StatutCourriel = "envoye" | "non_configure" | "echec";
+
+/**
+ * Une invitation à rejoindre une équipe, telle qu'elle vient d'être émise. Le jeton n'est rendu
+ * qu'ici ; `lien` est absolu quand l'adresse publique est connue. `deja` : elle en remplace une
+ * qui attendait, dont le lien ne sert plus.
+ */
+export interface InvitationEnvoyee {
+  id: string;
+  email: string;
+  role: string;
+  expiresAt: string;
+  deja: boolean;
+  jeton: string;
+  courriel: StatutCourriel;
+  lien: string | null;
+}
+
+/** Une place donnée est une invitation émise, avec le sort de son courriel ; suggérée, un avis. */
+export type PlacePourLeClient = { mode: "suggeree" } | ({ mode: "donnee" } & InvitationEnvoyee);
+
+/** Ce que le lien d'une invitation fait rejoindre. */
+export interface InvitationParLien {
+  pme: string;
+  /** Qui invite : la comptabilité qui a ouvert le dossier, ou la personne qui invite dans son équipe. */
+  cabinet: string | null;
+  email: string;
+  statut: StatutInvitation;
+  valable: boolean;
+  /** La société invite sa comptabilité (7.1) : on choisit la comptabilité, on ne rejoint pas. */
+  pourLaComptabilite?: boolean;
+  /** On rejoint l'équipe de `pme`, comme collègue ou salarié : personne n'ouvre de dossier. */
+  pourUneEquipe?: boolean;
 }
 
 export type StatutInvitation = "en_attente" | "acceptee" | "expiree" | "revoquee";
@@ -544,6 +592,13 @@ export type OrigineDuClient =
   | "interne";
 
 /** Le résultat de la vérification d'une ligne à importer. */
+/** Les vérifications de matricules d'un cabinet, par jour (`plateforme.reglages_verification_matricules`). */
+export interface PlafondsDeVerification {
+  par_jour: number;
+  decouvertes_par_jour: number;
+  reste_annonce: number;
+}
+
 export interface LigneVerifiee {
   ligne: number;
   statut: "pret" | "existant" | "deja_client" | "a_corriger";
@@ -3009,6 +3064,11 @@ export type PropositionDePiece = (
     }
 ) & {
   /**
+   * Le contrôle automatique n'a pas tourné sur la lecture : l'écriture ne s'inscrit qu'après
+   * `confirmerLeControle`, dit par la personne qui a comparé la pièce.
+   */
+  aControler?: boolean;
+  /**
    * Les champs que le contrôle `confiance_lecture` du dernier jugement de la
    * dernière lecture dit réellement à vérifier (`issuer`, `document_date`…) :
    * ceux qu'aucun calcul, recoupement ni source bien lue ne prouve. Un champ
@@ -3136,6 +3196,12 @@ export interface OfficeRepository {
    * `refus.avoir.*` (droits, facture d'un autre dossier ou d'un autre sens).
    */
   rattacherLaFacture(pieceId: string, factureId: string): Promise<PropositionDePiece>;
+  /**
+   * « J'ai contrôlé cette pièce » : lève, pour cette lecture, le refus
+   * `refus.ecriture.piece_non_controlee` (alerte `non_controlee`). Un fait daté, au nom de qui
+   * supervise le dossier ; l'écriture s'inscrit ensuite par le geste habituel.
+   */
+  confirmerLeControle(pieceId: string): Promise<void>;
   /**
    * QUALIFIER LE TIMBRE imprimé sur un avoir (13 décembre 2026) : un code de
    * `ref.qualifications_du_timbre_d_avoir`, un fait daté, puis la proposition relue.
@@ -4856,6 +4922,7 @@ export interface CollabRepository {
   }): Promise<PvReunion>;
   /** Fige le PV, le journalise et prévient le client. */
   pvEnvoyer(id: string): Promise<{ id: string; statut: string; envoyeLe: string | null }>;
+  /** Les invitations qui attendent encore : ni acceptées, ni remplacées, ni annulées, ni expirées. */
   invitations(cabinetTenantId: string): Promise<Invitation[]>;
   /** Les invitations adressées à mon adresse, encore valables. */
   invitationsPourMoi(): Promise<InvitationRecue[]>;
@@ -4863,11 +4930,7 @@ export interface CollabRepository {
     id: string,
     accepte: boolean,
   ): Promise<{ id: string; tenantId: string; role: string; rejoint: boolean }>;
-  inviter(input: {
-    tenantId: string;
-    email: string;
-    role: string;
-  }): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviter(input: { tenantId: string; email: string; role: string }): Promise<InvitationEnvoyee>;
   stats(tenantIds: string[]): Promise<ClientStats[]>;
   notifications(tenantIds: string[]): Promise<Notification[]>;
   markRead(id: string): Promise<void>;
@@ -6057,6 +6120,16 @@ export interface HonorairesRepository {
     delaiPaiementJours: number;
     couverture: string[];
   }): Promise<{ id: string }>;
+  /**
+   * Le mandat type, pour les seuls clients sans mandat en cours ni à venir. La base rend ceux
+   * qu'elle a dotés, et ceux qu'elle a laissés tels quels avec sa raison : `mandat_existant`,
+   * ou une clé de refus.
+   */
+  appliquerMandatType(input: {
+    cabinetTenantId: string;
+    clientTenantIds: string[];
+    forfait: string;
+  }): Promise<{ faits: string[]; passes: Array<{ client: string; raison: string }> }>;
   cloreMandat(id: string): Promise<{ id: string }>;
   factures(
     cabinetTenantId: string,
@@ -6527,18 +6600,12 @@ export interface FacturationRepository {
   siegesDesSocietes(tenantIds: readonly string[]): Promise<SiegeDeLaLicence[]>;
   /** L'offre et le cabinet de chaque société, en un appel (planche 4). Ni prix ni paiement. */
   fichesDesSocietes(tenantIds: readonly string[]): Promise<FicheDeSociete[]>;
-  inviterSiege(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterSiege(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /**
    * Le propriétaire invite le comptable interne de sa société, sur la place
    * « comptable » comprise dans l'offre (7.2). La base refuse la place de trop.
    */
-  inviterComptableInterne(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterComptableInterne(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /** La place « comptable » de la société, et qui l'occupe ou l'attend. */
   placeComptable(tenantId: string): Promise<PlaceComptable>;
   /** `{ libere: false, motif }` tant qu'il reste des pièces à trancher. */
@@ -6689,10 +6756,7 @@ export interface FacturationRepository {
   ): Promise<{ active: boolean; palier: string | null; plafond_mois_ht: string | null } | null>;
 
   /** Un propriétaire : un dirigeant de plus, sur une place payée. */
-  inviterProprietaire(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterProprietaire(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /** Le rôle de propriétaire principal passe à un propriétaire de la société. */
   transmettreLicence(tenantId: string, nouveau: string): Promise<{ licence: string | null }>;
 
@@ -7785,6 +7849,13 @@ export interface InterventionDeLaTour {
   le: string;
 }
 
+/** Quand rappeler une adresse à prouver, et combien de comptes naissent d'une provenance par jour. */
+export interface ReglageDeLAdresse {
+  rappels_jours: number[];
+  comptes_par_jour: number;
+  decide_le: string;
+}
+
 /** Le réglage de la passe de nuit en vigueur (`plateforme.reglages_relecture_nuit`). */
 export interface ReglageRelectureNuit {
   actif: boolean;
@@ -7857,13 +7928,20 @@ export interface AccesTotalEnVigueur {
   operateur: boolean;
 }
 
+/** La dernière ligne lue d'une liste de la tour, d'où la page suivante reprend : son instant et son identifiant. */
+export interface RepereDeLaTour {
+  le: string;
+  id: string;
+}
+
 /**
  * Une ligne du journal d'audit de la tour (TOU-10) : les gestes de la plateforme (`tour`), les gestes sur une
  * licence (`licence`) et les actes sans tenant (`plateforme`), lus ensemble, du plus récent. En lecture seule.
  */
 export interface LigneDuJournalDeLaTour {
-  /** L'instant, ISO 8601. */
+  /** L'instant, ISO 8601, à la microseconde : la page suivante reprend exactement là. */
   le: string;
+  id: string;
   source: "tour" | "licence" | "plateforme";
   action: string;
   par_email: string | null;
@@ -8324,6 +8402,38 @@ export interface EtatDesZones {
   pannes: Array<{ le: string; modele: string; erreur: string }>;
 }
 
+/**
+ * Un verdict Play Integrity de l'application Android, tel que le journal le garde
+ * (`apps/api/src/integrite-play.ts`) : jamais un jeton, jamais l'acteur.
+ */
+export interface VerdictDIntegriteDeLaTour {
+  id: number;
+  le: string;
+  issue: "ok" | "refus" | "erreur";
+  societe: string | null;
+  version: string | null;
+  /** Une clé absente n'a pas été consignée : un verdict ancien n'en porte que six. */
+  detail: {
+    concorde?: boolean;
+    motif?: string;
+    appareil?: string;
+    application?: string;
+    licence?: string;
+    activite?: string;
+    android?: number;
+    play_protect?: string;
+    risque_d_acces?: string;
+    erreur?: string;
+  };
+}
+
+/** L'intégrité de l'application vue de la tour, sur les jours que le journal conserve. */
+export interface IntegriteDeLaTour {
+  jours: number;
+  compte: { ok: number; refus: number; erreur: number };
+  derniers: VerdictDIntegriteDeLaTour[];
+}
+
 /** Le réglage du conseil cité, tel que la tour le saisit. */
 export interface ReglageDuConseilCite {
   modeleCourant: string;
@@ -8373,13 +8483,16 @@ export interface PanneDeLaTour {
   version: string | null;
   /** La plateforme ou l'appareil. */
   plateforme: string | null;
+  /** L'instant, ISO 8601, à la microseconde : la page suivante reprend exactement là. */
   at: string;
 }
 
 export interface TourRepository {
   suisJePlateforme(): Promise<boolean>;
-  /** Le journal des pannes de tous les utilisateurs, du plus récent (200 au plus). */
-  pannes(): Promise<PanneDeLaTour[]>;
+  /** Le journal des pannes de tous les utilisateurs, du plus récent : `avant`, la dernière ligne lue. */
+  pannes(avant?: RepereDeLaTour | null, limite?: number): Promise<PanneDeLaTour[]>;
+  /** Clore un signalement ou une panne hors dossier : une marque datée, rien n'est effacé. */
+  cloreLeSignalement(id: string): Promise<{ le: string }>;
   /** « Tout est réglé » sur le journal d'un dossier : une marque datée, rien n'est effacé. */
   reglerLesPannes(tenantId: string): Promise<{ le: string }>;
   /** Tous les cabinets et toutes les PME, avec ou sans cabinet : des compteurs et des états. */
@@ -8405,6 +8518,14 @@ export interface TourRepository {
   ): Promise<ResultatDUnAvantage[]>;
   /** Arrêter aujourd'hui une durée offerte, motivé (`plateforme.offert_arreter`). */
   offertArreter(licenceId: string, motif: string): Promise<unknown>;
+  /** Les rappels d'une adresse à prouver, et les comptes qui naissent d'une même provenance. */
+  reglageDeLAdresse(): Promise<ReglageDeLAdresse>;
+  /** `rappelsJours` : les jours après la déclaration de l'adresse, croissants, cinq au plus. */
+  reglerLAdresse(
+    rappelsJours: number[],
+    comptesParJour: number,
+    motif: string,
+  ): Promise<ReglageDeLAdresse>;
   /** La passe de nuit : son réglage et l'état du relecteur, libellé dans la langue demandée. */
   reglageRelectureNuit(
     locale: string,
@@ -8509,9 +8630,9 @@ export interface TourRepository {
   designerEmetteur(organisationId: string, valideDes: string, motif: string): Promise<unknown>;
   /** Les comptes qui ont l'accès total à toutes les organisations (plateforme, lecture). */
   accesTotal(): Promise<AccesTotalEnVigueur[]>;
-  /** Le journal d'audit de la tour, du plus récent : `avant` (ISO) pour la page suivante, `prefixe` pour filtrer. */
+  /** Le journal d'audit de la tour, du plus récent : `avant`, la dernière ligne lue ; `prefixe` pour filtrer. */
   journal(
-    avant: string | null,
+    avant: RepereDeLaTour | null,
     limite: number,
     prefixe: string | null,
   ): Promise<LigneDuJournalDeLaTour[]>;
@@ -8543,6 +8664,13 @@ export interface TourRepository {
     niveau: NiveauDEnvoi | null,
     motif: string,
   ): Promise<NiveauDEnvoi>;
+  /** `cabinetId` nul règle le défaut ; des plafonds nuls rendent un cabinet à ce défaut. */
+  reglerVerifications(
+    cabinetId: string | null,
+    parJour: number | null,
+    decouvertes: number | null,
+    motif: string,
+  ): Promise<PlafondsDeVerification>;
   plafondsPropres(): Promise<PlafondPropre[]>;
   /** Baisser le plafond de dépense d'une organisation, jamais au-dessus du général. */
   reglerPlafondPropre(
@@ -8652,6 +8780,11 @@ export interface TourRepository {
    * désignation, et les fournisseurs d'IA branchés — « plug and play », sans code.
    */
   zones(): Promise<EtatDesZones>;
+  /**
+   * Les contrôles Play Integrity de l'application Android : le compte par issue et les derniers
+   * verdicts, en observation — rien n'est jamais refusé à l'appareil.
+   */
+  integrite(): Promise<IntegriteDeLaTour>;
   /** La tour règle un rang de la chaîne des zones : fournisseur, modèle, période, plafond. */
   reglerZones(
     rang: 1 | 2,

@@ -54,6 +54,7 @@ describe("Tout exporter", () => {
       <QueryClientProvider client={qc}>
         <ToutExporter
           cabinetId="cab"
+          lectures={[]}
           mois={["2026-11", "2026-12"]}
           clients={[
             { id: "a", nom: "A", parMois: new Map([["2026-12", 2]]) },

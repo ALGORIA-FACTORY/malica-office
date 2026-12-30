@@ -7,7 +7,11 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-const reponse = vi.hoisted(() => ({ statut: 429, entetes: {} as Record<string, string> }));
+const reponse = vi.hoisted(() => ({
+  statut: 429,
+  entetes: {} as Record<string, string>,
+  erreur: "trop d'essais",
+}));
 vi.mock("@/lib/transport", () => ({
   transport: () => ({
     porteUnJeton: () => true,
@@ -16,7 +20,7 @@ vi.mock("@/lib/transport", () => ({
     fermerLaSession: async () => {},
     retenirLaSession: async () => {},
     appeler: async () =>
-      new Response(JSON.stringify({ erreur: "trop d'essais" }), {
+      new Response(JSON.stringify({ erreur: reponse.erreur }), {
         status: reponse.statut,
         headers: reponse.entetes,
       }),
@@ -59,5 +63,20 @@ describe("trop d'essais", () => {
     const e = await echec(auth.connexion("a@b.tn", "MotDePasseLong2026"));
     expect(e.motif).toBe("trop_d_essais");
     expect(e.attenteSecondes).toBeNull();
+  });
+
+  it("un compte visé par trop de mots de passe faux dit d'attendre, ou de réinitialiser", async () => {
+    try {
+      reponse.erreur = "refus.connexion.trop_d_essais";
+      reponse.entetes = { "Retry-After": "8" };
+      const attendre = await echec(auth.connexion("a@b.tn", "MotDePasseLong2026"));
+      expect([attendre.motif, attendre.attenteSecondes]).toEqual(["compte_ralenti", 8]);
+      reponse.erreur = "refus.connexion.reinitialiser";
+      reponse.entetes = {};
+      const fini = await echec(auth.connexion("a@b.tn", "MotDePasseLong2026"));
+      expect(fini.motif).toBe("reinitialisation_requise");
+    } finally {
+      reponse.erreur = "trop d'essais";
+    }
   });
 });

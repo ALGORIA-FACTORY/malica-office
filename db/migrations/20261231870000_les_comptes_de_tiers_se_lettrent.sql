@@ -457,10 +457,15 @@ as $function$
 declare
   -- Le jour d'un lettrage est celui du dossier, à l'heure de qui tient ses livres.
   v_fuseau text;
+  -- Mandat terminé : la fin de l'archive. Ce qui s'est passé après n'est pas à relire.
+  v_clos_le timestamptz;
 begin
   if p_tenant not in (select app.engaged_orgs())
      and p_tenant not in (select app.mes_dossiers_sans_cabinet()) then
-    raise exception 'refus.introuvable.dossier' using errcode = '42501';
+    select max(a.clos_le) into v_clos_le from app.mes_archives() a where a.pme = p_tenant;
+    if v_clos_le is null then
+      raise exception 'refus.introuvable.dossier' using errcode = '42501';
+    end if;
   end if;
   v_fuseau := app.fuseau_du_cabinet(coalesce(app.cabinet_du_parametrage(p_tenant), p_tenant));
   return query
@@ -468,13 +473,16 @@ begin
       select l.id, e.id as ecriture, e.piece_id as piece, e.date_ecriture as jour, e.booked_at,
              e.journal as code_journal, l.account_code, e.libelle as dit,
              l.debit::numeric as d, l.credit::numeric as c,
-             app.lettrage_en_cours(l.id) as lettrage,
+             (select g.id from tiers.lettrages g
+               where g.id = app.lettrage_en_cours(l.id)
+                 and (v_clos_le is null or g.created_at <= v_clos_le)) as lettrage,
              case when e.piece_id is not null then app.facture_du_dossier(e.piece_id) end as facture
         from socle.ecritures e
         join socle.ecriture_lignes l on l.ecriture_id = e.id
        where e.tenant_id = p_tenant and e.status = 'booked'
-         and (e.vis = 'partage'::app.vis_t
-              or p_tenant in (select app.mes_dossiers_sans_cabinet()))
+         and case when v_clos_le is not null then app.ecriture_en_archive(e.id)
+                  else e.vis = 'partage'::app.vis_t
+                       or p_tenant in (select app.mes_dossiers_sans_cabinet()) end
          and app.sens_du_compte_de_tiers(e.pack_version_id, l.account_code) = p_sens
     ), rangees as (
       select x.*, count(*) filter (where x.lettrage is not null) over () as lettrees,
