@@ -30,7 +30,7 @@ const api = vi.hoisted(() => ({
   attendre: vi.fn(),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
-  usePme: () => ({ tenantId: "dossier", entityId: "societe", packId: "pack" }),
+  usePme: () => ({ tenantId: "dossier", entityId: "societe", packId: "pack", jurisdiction: "TN" }),
 }));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -132,8 +132,8 @@ function monter(
   vis: "personnel" | "partage" = "personnel",
   monnaie: { devise: string; decimales: number } = { devise: "TND", decimales: 3 },
   sens: "depense" | "revenu" = "depense",
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { unmount } = render(
     <QueryClientProvider client={client}>
       <Banc ttcMineur={ttcMineur} vis={vis} sens={sens} {...monnaie} />
@@ -264,9 +264,16 @@ describe("la déclaration d'un règlement", () => {
       (screen.getByRole("button", { name: "pme.paiement.ajouterUn" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "doc.retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.reessayer" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(api.paiements).toHaveBeenCalledTimes(2);
+  });
+
+  it("sans règle en vigueur pour le pays, le bloc le dit au lieu de se taire", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["ref-pack", "TN"], null);
+    monter(119000, "personnel", undefined, "depense", client);
+    expect((await screen.findByRole("alert")).textContent).toContain("common.reessayer");
   });
 
   /** Le total entier, réglé d'un virement. */
