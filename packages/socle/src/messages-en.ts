@@ -6940,6 +6940,7 @@ export const en: Dict = {
   "pme.reglages.factures.corrigee_par": "Corrected by credit note {numeros}",
   "pme.reglages.factures.etat.a_echoir": "Not yet due",
   "pme.reglages.factures.etat.en_retard": "Overdue",
+  "refus.paiement.facture_annulee": "This invoice was cancelled: nothing is left to pay.",
   "refus.paiement.facture_rien_a_regler": "Nothing is left to pay on this invoice.",
   "refus.paiement.depasse_le_total": "This payment is more than what remains due on the invoice.",
   "refus.paiement.autre_devise":
