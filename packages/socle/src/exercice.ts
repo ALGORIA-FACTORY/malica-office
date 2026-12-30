@@ -42,28 +42,134 @@ export function debutDExercice(cloture: string | null, periode: string): string 
   return lendemain.toISOString().slice(0, 10);
 }
 
-/**
- * Le rang d'un mois dans les exercices d'un dossier, compté depuis l'an zéro : la division par douze
- * donne l'exercice, le reste donne le mois dans l'exercice. L'exercice N se clôt en N ; clos en
- * décembre, il est l'année civile.
- */
-export function rangDansLExercice(moisDeCloture: number, date: string): number {
-  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + (12 - moisDeCloture);
-}
-
-/** Le premier jour du mois de ce rang. */
-export function moisDuRang(moisDeCloture: number, rang: number): Mois {
-  const civil = rang - (12 - moisDeCloture);
-  return `${Math.floor(civil / 12)}-${String((civil % 12) + 1).padStart(2, "0")}`;
+/** La clôture de l'exercice N, pour une clôture « MM-JJ » : au plus le dernier jour du mois. */
+export function clotureDeLExercice(cloture: string, exercice: number): string {
+  const mois = `${exercice}-${cloture.slice(0, 2)}`;
+  const [jour, fin] = [`${mois}-${cloture.slice(3)}`, finDuMois(mois)];
+  return jour < fin ? jour : fin;
 }
 
 /** L'exercice d'une date : celui qui se clôt cette année-là, ou la suivante. */
-export const exerciceDeLaDate = (moisDeCloture: number, date: string): number =>
-  Math.floor(rangDansLExercice(moisDeCloture, date) / 12);
+export function exerciceDeLaDate(cloture: string, date: string): number {
+  const annee = Number(date.slice(0, 4));
+  return date > clotureDeLExercice(cloture, annee) ? annee + 1 : annee;
+}
 
-/** « 2026 » pour une année civile, « 2025/26 » pour un exercice à cheval sur deux années. */
-export const nomDeLExercice = (moisDeCloture: number, exercice: number): string =>
-  moisDeCloture === 12 ? String(exercice) : `${exercice - 1}/${String(exercice).slice(-2)}`;
+/** « 2026 » dans une année civile, « 2025/26 » pour un exercice à cheval sur deux années. */
+export const nomDeLExercice = (exercice: { debut: string; cloture: string }): string => {
+  const [debut, fin] = [exercice.debut.slice(0, 4), exercice.cloture.slice(0, 4)];
+  return debut === fin ? fin : `${debut}/${fin.slice(-2)}`;
+};
+
+/** Le lendemain d'une date. */
+export function lendemain(date: string): string {
+  const [a, m, j] = date.split("-").map(Number);
+  return new Date(Date.UTC(a!, m! - 1, j! + 1)).toISOString().slice(0, 10);
+}
+
+/** L'exercice N d'un dossier, dont la clôture n'a pas changé. */
+export const exerciceDuDossier = (cloture: string, exercice: number) => ({
+  debut: lendemain(clotureDeLExercice(cloture, exercice - 1)),
+  cloture: clotureDeLExercice(cloture, exercice),
+});
+
+/**
+ * Un exercice vu par un bien : ses dates, et ses mois `[de, a[`, comptés depuis l'an zéro.
+ *
+ * Quand la clôture tombe en cours de mois, les mois se comptent d'une clôture à l'autre : clos le 15,
+ * un mois va du 16 au 15. Un exercice compte ainsi des mois entiers, quel que soit son dernier jour.
+ */
+export interface ExerciceDuBien {
+  exercice: number;
+  debut: string;
+  cloture: string;
+  de: number;
+  a: number;
+}
+
+const rangCivil = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+
+/** Le dernier jour des mois de l'exercice : 31 quand il se clôt en fin de mois (28 février compris). */
+function dernierJourDesMois(cloture: string): number {
+  return cloture === finDuMois(cloture.slice(0, 7)) || cloture.endsWith("-02-28")
+    ? 31
+    : Number(cloture.slice(8));
+}
+
+/** Le rang du mois entamé à cette date, dans l'exercice qui la contient. */
+export const rangDuJour = (e: ExerciceDuBien, date: string): number =>
+  Math.max(e.de, rangCivil(date) + (Number(date.slice(8)) > dernierJourDesMois(e.cloture) ? 1 : 0));
+
+/** Le premier et le dernier jour du mois de ce rang, dans son exercice. */
+export function joursDuRang(e: ExerciceDuBien, rang: number): { premier: string; dernier: string } {
+  const mois = (r: number): Mois =>
+    `${Math.floor(r / 12)}-${String((r % 12) + 1).padStart(2, "0")}`;
+  const jour = String(dernierJourDesMois(e.cloture)).padStart(2, "0");
+  const fin = (r: number) => {
+    const [voulu, dernier] = [`${mois(r)}-${jour}`, finDuMois(mois(r))];
+    return voulu < dernier ? voulu : dernier;
+  };
+  return {
+    premier: rang === e.de ? e.debut : lendemain(fin(rang - 1)),
+    dernier: rang === e.a - 1 ? e.cloture : fin(rang),
+  };
+}
+
+/**
+ * Les exercices d'un bien, de sa mise en service jusqu'à `jusqua`.
+ *
+ * Un exercice doté garde sa clôture, quoi que dise la fiche ensuite. Après le dernier, la clôture de
+ * la fiche s'applique : si elle a changé, l'exercice de transition va de l'ancienne clôture à la
+ * première nouvelle, et dure moins de douze mois (code de l'IRPP et de l'IS, art. 10, II et IV).
+ * La base tient le même découpage (`app.exercices_du_bien`).
+ */
+export function exercicesDuBien(input: {
+  /** La clôture de la fiche, « MM-JJ ». */
+  cloture: string;
+  /** Les clôtures des exercices déjà dotés. */
+  cloturesDotees: readonly string[];
+  miseEnService: string;
+  jusqua: string;
+}): ExerciceDuBien[] {
+  const exercices: ExerciceDuBien[] = [];
+  /** La clôture qu'un exercice doté a suivie : le dernier jour du mois le reste, 29 février compris. */
+  const regle = (cloture: string) =>
+    cloture === finDuMois(cloture.slice(0, 7)) ? `${cloture.slice(5, 7)}-31` : cloture.slice(5);
+  const ajouter = (cloture: string, suivie: string) => {
+    const a = rangCivil(cloture) + 1;
+    const avant = exercices.at(-1);
+    const annee = Number(cloture.slice(0, 4));
+    exercices.push({
+      exercice: annee,
+      debut: lendemain(avant?.cloture ?? clotureDeLExercice(suivie, annee - 1)),
+      cloture,
+      de: avant?.a ?? a - 12,
+      a,
+    });
+  };
+  /** Une clôture possible vient après la précédente, et pas avant la mise en service. */
+  const possible = (cloture: string) => {
+    const avant = exercices.at(-1);
+    return avant ? cloture > avant.cloture : cloture >= input.miseEnService;
+  };
+  for (const dotee of [...input.cloturesDotees].sort()) {
+    // Un exercice sauté entre deux dotations garde sa place.
+    const sautees: string[] = [];
+    for (let annee = Number(dotee.slice(0, 4)) - 1; ; annee -= 1) {
+      const cloture = clotureDeLExercice(regle(dotee), annee);
+      if (!possible(cloture)) break;
+      sautees.unshift(cloture);
+    }
+    for (const cloture of [...sautees, dotee]) ajouter(cloture, regle(dotee));
+  }
+  let annee = Number((exercices.at(-1)?.cloture ?? input.miseEnService).slice(0, 4));
+  while (exercices.length === 0 || exercices.at(-1)!.cloture < input.jusqua) {
+    const cloture = clotureDeLExercice(input.cloture, annee);
+    if (possible(cloture)) ajouter(cloture, input.cloture);
+    annee += 1;
+  }
+  return exercices;
+}
 
 /*
  * ================================================== LES MOIS QU'UN ÉCRAN MONTRE

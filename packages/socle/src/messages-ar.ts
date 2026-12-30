@@ -4060,10 +4060,6 @@ export const ar: DictArabe = {
   "refus.immo.exercice_a_venir":
     "السنة المحاسبية {exercice} لم تُفتح بعدُ: يُثبت قسطها ابتداءً من {debut}.",
   "refus.immo.date_hors_exercice": "يجب أن يقع تاريخ القسط داخل السنة المحاسبية {exercice}.",
-  "refus.immo.cloture_en_cours_de_mois":
-    "تُختم السنة المحاسبية في {cloture}، أي خلال الشهر. يُحتسب الاستهلاك بالأشهر الكاملة: سجّل هذا القسط ضمن القيود، أو صحّح تاريخ الختم في البطاقة الجبائية.",
-  "refus.immo.cloture_changee":
-    "يُستهلك هذا الأصل على سنوات محاسبية تُختم في {cloture}، والبطاقة الجبائية تذكر الآن {nouvelle}. ليس للسنة الانتقالية قسط في الجدول: سجّله ضمن القيود.",
   "refus.exercice.cloture_inconnue":
     "تاريخ ختم السنة المحاسبية غير مُدخل في البطاقة الجبائية للملف: أدخله أولًا.",
   "refus.journal.role_absent":

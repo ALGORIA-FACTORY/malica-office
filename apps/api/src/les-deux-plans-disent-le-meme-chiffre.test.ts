@@ -11,7 +11,7 @@ import { after, before, describe, it } from "node:test";
 
 import { computeAmortissement, sortieDuPlan, type AmortissementParams } from "@malica/socle";
 
-import { finDuMois } from "@malica/socle/exercice";
+import { clotureDeLExercice, exercicesDuBien, finDuMois } from "@malica/socle/exercice";
 
 import {
   BASE_CONFIGUREE,
@@ -93,17 +93,17 @@ describe("le plan du Socle et celui de la base", { skip: !BASE_CONFIGUREE }, () 
       3,
     );
     const { rows } = await s.admin.query<{
-      exercice: number;
+      cloture: string;
       mois: number;
       dotation: string;
       cumul: string;
     }>(
-      `select exercice, mois, dotation::numeric(38,3)::text as dotation,
+      `select cloture::text as cloture, mois, dotation::numeric(38,3)::text as dotation,
               cumul::numeric(38,3)::text as cumul
-         from app.plan_d_amortissement_au($1, $2) order by exercice`,
+         from app.plan_d_amortissement_au($1, $2) order by cloture`,
       [id, at],
     );
-    const du = rows.find((r) => r.exercice === attendu.exercice);
+    const du = rows.find((r) => r.cloture === attendu.cloture);
     assert.deepEqual(
       {
         mois: du?.mois ?? 0,
@@ -169,7 +169,7 @@ describe("le plan du Socle et celui de la base", { skip: !BASE_CONFIGUREE }, () 
           valeurBrute: (brute / 1000).toFixed(3),
           valeurResiduelle: "0",
           miseEnService: jour(depart, mois, 1 + au(28)),
-          moisDeCloture,
+          cloture,
           depreciations: Array.from({ length: au(3) }, () => au(dureeAnnees * 12))
             .sort((a, b) => a - b)
             .map((k) => ({
@@ -185,6 +185,70 @@ describe("le plan du Socle et celui de la base", { skip: !BASE_CONFIGUREE }, () 
           await comparer(id, bien, milieu);
         }
       }
+    }
+  });
+
+  it("au millime près quand la clôture change ou tombe en cours de mois", async () => {
+    const au = tirage(20280615);
+    // L'année civile en dernier : l'épreuve suivante la suppose.
+    const clotures = ["06-30", "06-15", "02-28", "09-01", "03-30", "12-31"];
+    for (const [rang, cloture] of clotures.entries()) {
+      await saisirLaClotureDEssai(s.admin, s.pme, s.gens.amel.id, cloture, jour(2022, rang + 1, 1));
+      for (const ancienne of clotures)
+        for (let n = 0; n < 4; n += 1) {
+          const dureeAnnees = 2 + au(8);
+          const depart = 2012 + au(6);
+          const mois = 1 + au(12);
+          const brute = 1000 + au(90_000_000);
+          const miseEnService = jour(depart, mois, 1 + au(28));
+          // Des exercices dotés à l'ancienne clôture, dont un sauté une fois sur deux.
+          const premiere = depart + (`${depart}-${ancienne}` < miseEnService ? 1 : 0);
+          const cloturesDotees = Array.from({ length: 1 + au(Math.min(3, dureeAnnees)) }, (_, i) =>
+            clotureDeLExercice(ancienne, premiere + i),
+          ).filter((_, i, toutes) => i === toutes.length - 1 || n % 2 === 0);
+          const bien: Bien = {
+            method: n % 3 === 0 ? "degressif" : "lineaire",
+            dureeAnnees,
+            coefficient: ["1.5", "2", "2.5"][au(3)]!,
+            valeurBrute: (brute / 1000).toFixed(3),
+            valeurResiduelle: "0",
+            miseEnService,
+            cloture,
+            cloturesDotees,
+            depreciations: Array.from({ length: au(3) }, () => au(dureeAnnees * 12))
+              .sort((a, b) => a - b)
+              .map((k) => ({
+                at: jour(depart + Math.floor((mois - 1 + k) / 12), ((mois - 1 + k) % 12) + 1, 28),
+                mouvement: ((1 + au(Math.floor(brute / 12))) / 1000).toFixed(3),
+              })),
+          };
+          const id = await inscrire(bien);
+          for (const dotee of cloturesDotees)
+            await s.admin.query(
+              `insert into immo.dotations (tenant_id, asset_id, exercice, months, dotation, cumul,
+                                           vnc, pack_version_id, cloture)
+               values ($1, $2, extract(year from $3::date), 12, 0, 0, 0, $4, $3::date)`,
+              [s.pme, id, dotee, s.pack],
+            );
+          const jusqua = `${depart + dureeAnnees + 1}-12-31`;
+          const { rows: exercices } = await s.admin.query(
+            `select exercice, debut::text as debut, cloture::text as cloture, de, a
+               from app.exercices_du_bien($1, $2) order by cloture`,
+            [id, jusqua],
+          );
+          assert.deepEqual(
+            exercices,
+            exercicesDuBien({ cloture, cloturesDotees, miseEnService, jusqua }),
+            JSON.stringify(bien),
+          );
+          const plan = computeAmortissement({ ...bien, currency: "TND", decimals: 3 });
+          assert.equal(plan.totals.vnc_finale === "0.000" || bien.depreciations!.length > 0, true);
+          for (const l of plan.lignes) await comparer(id, bien, l.cloture);
+          for (let k = 0; k < 6; k += 1) {
+            const at = jour(depart + au(dureeAnnees + 2), 1 + au(12), 1 + au(28));
+            if (at >= miseEnService) await comparer(id, bien, at);
+          }
+        }
     }
   });
 

@@ -41,7 +41,12 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourLocal, montant, montantSigne } from "@/lib/lisible";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
-import { exerciceDeLaDate, finDuMois, nomDeLExercice } from "@malica/socle/exercice";
+import {
+  exerciceDeLaDate,
+  exerciceDuDossier,
+  finDuMois,
+  nomDeLExercice,
+} from "@malica/socle/exercice";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { office } from "@/verticals/malica-office/composition";
@@ -51,6 +56,8 @@ import {
   computeAmortissement,
   computeCession,
   computeDepreciation,
+  datesDeLExercice,
+  exerciceDuPlan,
   situationDuPlan,
   sortieDuPlan,
   vncNette,
@@ -162,7 +169,8 @@ function parametresDuPlan(a: Asset, currency: string, params: SocleParams): Amor
     valeurBrute: a.valeurBrute,
     valeurResiduelle: a.valeurResiduelle,
     miseEnService: a.miseEnService,
-    moisDeCloture: a.moisDeCloture,
+    cloture: a.cloture,
+    cloturesDotees: a.cloturesDotees,
     enUneFois: a.amortiEnUneFois,
   };
 }
@@ -175,7 +183,7 @@ interface AAnnuler {
 }
 
 /** L'écriture à relire avant qu'elle ne parte. */
-type AConfirmer = { quoi: "dotation"; exercice: number } | { quoi: "sortie" | "depreciation" };
+type AConfirmer = { quoi: "dotation"; cloture: string } | { quoi: "sortie" | "depreciation" };
 
 function CabinetImmobilisations() {
   const { t, locale } = useI18n();
@@ -286,8 +294,8 @@ function CabinetImmobilisations() {
   const plan = asset ? (plans.get(asset.id) ?? null) : null;
 
   // L'exercice lu : celui d'aujourd'hui, ou l'un de ceux que les plans touchent.
-  const moisDeCloture = assetRows[0]?.moisDeCloture ?? 12;
-  const exerciceCourant = exerciceDeLaDate(moisDeCloture, jourLocal(new Date()));
+  const cloture = assetRows[0]?.cloture ?? "12-31";
+  const exerciceCourant = exerciceDeLaDate(cloture, jourLocal(new Date()));
   const exercices = useMemo(() => {
     const s = new Set<number>([exerciceCourant]);
     for (const p of plans.values()) for (const l of p.lignes) s.add(l.exercice);
@@ -308,7 +316,7 @@ function CabinetImmobilisations() {
       // La valeur nette d'un exercice retire les dépréciations constatées jusqu'à sa fin.
       deprecie: sommeDecimale(
         (depreciations.data ?? [])
-          .filter((d) => d.assetId === a.id && exerciceDeLaDate(a.moisDeCloture, d.at) <= exercice)
+          .filter((d) => p && d.assetId === a.id && exerciceDuPlan(p, d.at) <= exercice)
           .map((d) => d.mouvement),
         decimals,
       ),
@@ -335,7 +343,7 @@ function CabinetImmobilisations() {
   };
 
   const assetDotations = (dotations.data ?? []).filter((d) => d.assetId === asset?.id);
-  const constatees = new Set(assetDotations.map((d) => d.exercice));
+  const constatees = new Set(assetDotations.map((d) => d.cloture));
   const assetDepreciations = (depreciations.data ?? []).filter((d) => d.assetId === asset?.id);
   const assetCessions = (cessions.data ?? []).filter((c) => c.assetId === asset?.id);
   const assetAnnulations = (annulations.data ?? []).filter((n) => n.assetId === asset?.id);
@@ -525,8 +533,8 @@ function CabinetImmobilisations() {
   });
 
   const record = useMutation({
-    mutationFn: async (input: { assetId: string; exercice: number }) => {
-      const ligne = plans.get(input.assetId)?.lignes.find((l) => l.exercice === input.exercice);
+    mutationFn: async (input: { assetId: string; cloture: string }) => {
+      const ligne = plans.get(input.assetId)?.lignes.find((l) => l.cloture === input.cloture);
       if (!ligne || !pack.data) throw new Error("plan.missing");
       return office().immo.constaterDotation({
         assetId: input.assetId,
@@ -536,6 +544,8 @@ function CabinetImmobilisations() {
         cumul: ligne.cumul,
         vnc: ligne.vnc,
         packVersionId: pack.data.id,
+        // Deux exercices peuvent se clore la même année : la date dit lequel est doté.
+        date: ligne.cloture < aujourdhui ? ligne.cloture : aujourdhui,
       });
     },
     onSuccess: reussi,
@@ -586,7 +596,7 @@ function CabinetImmobilisations() {
   const canEdit = livresLus && !constate && !lectureSeule;
   const dotationAConfirmer =
     aConfirmer?.quoi === "dotation"
-      ? (plan?.lignes.find((l) => l.exercice === aConfirmer.exercice) ?? null)
+      ? (plan?.lignes.find((l) => l.cloture === aConfirmer.cloture) ?? null)
       : null;
   const depreciationPrete =
     livresLus &&
@@ -803,9 +813,15 @@ function CabinetImmobilisations() {
         {t("cab.immo.annuler")}
       </ActionButton>
     ) : null;
+  /** L'exercice d'une dotation, comme le plan le nomme. */
+  const nomDeLaDotation = (close: string) =>
+    nomDeLExercice(
+      plan?.lignes.find((l) => l.cloture === close) ??
+        exerciceDuDossier(close.slice(5), Number(close.slice(0, 4))),
+    );
   const nomDuConstat = (
     nature: AnnulationDeConstat["nature"],
-    quand: { exercice?: number | null; at?: string | null },
+    quand: { cloture?: string | null; at?: string | null },
   ) =>
     [
       t(
@@ -815,7 +831,7 @@ function CabinetImmobilisations() {
             ? "cab.immo.ligne.deprec"
             : "cab.immo.cession.title",
       ),
-      quand.at ? dateLisible(quand.at) : nomDeLExercice(moisDeCloture, quand.exercice!),
+      quand.at ? dateLisible(quand.at) : nomDeLaDotation(quand.cloture!),
     ].join(" · ");
   const fermerLeFormulaire = () => {
     setForm(null);
@@ -909,7 +925,7 @@ function CabinetImmobilisations() {
                     >
                       {exercices.map((y) => (
                         <option key={y} value={y}>
-                          {nomDeLExercice(moisDeCloture, y)}
+                          {nomDeLExercice(datesDeLExercice(plans.values(), cloture, y))}
                         </option>
                       ))}
                     </select>
@@ -1095,10 +1111,8 @@ function CabinetImmobilisations() {
                             empile
                           >
                             {plan.lignes.map((l) => (
-                              <InkTableRow key={l.exercice}>
-                                <InkCell numeric>
-                                  {nomDeLExercice(plan.mois_de_cloture, l.exercice)}
-                                </InkCell>
+                              <InkTableRow key={l.cloture}>
+                                <InkCell numeric>{nomDeLExercice(l)}</InkCell>
                                 <InkCell numeric label={t("cab.immo.months")}>
                                   {l.months}
                                 </InkCell>
@@ -1115,7 +1129,7 @@ function CabinetImmobilisations() {
                                   {montant(l.vnc, locale)}
                                 </InkCell>
                                 <InkCell className="text-end">
-                                  {constatees.has(l.exercice) ? (
+                                  {constatees.has(l.cloture) ? (
                                     <span className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-signal-ok">
                                       {t("cab.immo.recorded")}
                                     </span>
@@ -1130,7 +1144,7 @@ function CabinetImmobilisations() {
                                       type="button"
                                       disabled={record.isPending || lectureSeule || !livresLus}
                                       onClick={() =>
-                                        setAConfirmer({ quoi: "dotation", exercice: l.exercice })
+                                        setAConfirmer({ quoi: "dotation", cloture: l.cloture })
                                       }
                                       className="border border-foreground bg-foreground px-2.5 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-background hover:bg-background hover:text-foreground disabled:opacity-40"
                                     >
@@ -1157,15 +1171,15 @@ function CabinetImmobilisations() {
                           )}
                           {dotationAConfirmer ? (
                             <ConfirmerLEcriture
-                              key={dotationAConfirmer.exercice}
-                              titre={`${t("cab.immo.dotation")} ${nomDeLExercice(plan.mois_de_cloture, dotationAConfirmer.exercice)}`}
+                              key={dotationAConfirmer.cloture}
+                              titre={`${t("cab.immo.dotation")} ${nomDeLExercice(dotationAConfirmer)}`}
                               lignes={ecritureDeDotation(dotationAConfirmer.dotation)}
                               comptes={comptes.data}
                               enCours={record.isPending}
                               onConfirmer={() =>
                                 record.mutate({
                                   assetId: asset.id,
-                                  exercice: dotationAConfirmer.exercice,
+                                  cloture: dotationAConfirmer.cloture,
                                 })
                               }
                               onAnnuler={() => setAConfirmer(null)}
@@ -1281,7 +1295,7 @@ function CabinetImmobilisations() {
                                   valeurBrute: asset.valeurBrute,
                                   dotation: sortiePlan.dotation,
                                   dejaDote:
-                                    assetDotations.find((d) => d.exercice === sortiePlan.exercice)
+                                    assetDotations.find((d) => d.cloture === sortiePlan.cloture)
                                       ?.dotation ?? "0",
                                   cumul: sortiePlan.cumul,
                                   cumulDepreciation,

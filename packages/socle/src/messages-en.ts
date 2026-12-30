@@ -3913,10 +3913,6 @@ export const en: Dict = {
   "refus.immo.exercice_a_venir":
     "Year {exercice} is not open yet: its depreciation is recorded from {debut}.",
   "refus.immo.date_hors_exercice": "The depreciation date must fall within year {exercice}.",
-  "refus.immo.cloture_en_cours_de_mois":
-    "The fiscal year ends on {cloture}, partway through a month. Depreciation counts full months: enter this charge as a journal entry, or correct the year-end on the tax record.",
-  "refus.immo.cloture_changee":
-    "This asset is depreciated over fiscal years ending on {cloture}, and the tax record now says {nouvelle}. The transition year has no charge in the schedule: enter it as a journal entry.",
   "refus.exercice.cloture_inconnue":
     "The year-end date is not entered on the client’s tax record: enter it first.",
   "refus.journal.role_absent":

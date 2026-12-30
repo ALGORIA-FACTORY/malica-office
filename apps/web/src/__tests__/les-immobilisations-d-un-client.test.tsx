@@ -92,7 +92,8 @@ const VEHICULE: Asset = {
   status: "en_service",
   pieceId: null,
   amortiEnUneFois: false,
-  moisDeCloture: 12,
+  cloture: "12-31",
+  cloturesDotees: [],
   dernierConstatId: null,
   createdAt: "2025-01-01T08:00:00Z",
 };
@@ -100,6 +101,7 @@ const DOTATION_2025: Dotation = {
   id: "dotation",
   assetId: "bien",
   exercice: 2025,
+  cloture: "2025-12-31",
   months: 12,
   dotation: "3000.000",
   cumul: "3000.000",

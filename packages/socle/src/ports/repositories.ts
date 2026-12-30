@@ -3884,8 +3884,10 @@ export interface Asset {
   pieceId: string | null;
   /** Bien de faible valeur : doté en entier l'année de sa mise en service. */
   amortiEnUneFois: boolean;
-  /** Le mois où se clôt l'exercice que son plan suit. */
-  moisDeCloture: number;
+  /** La clôture qu'il suit après son dernier exercice doté, « MM-JJ » : celle de la fiche fiscale. */
+  cloture: string;
+  /** Les clôtures de ses exercices dotés : son plan garde leur découpage. */
+  cloturesDotees: string[];
   /** Le seul constat qui s'annule maintenant : le dernier. */
   dernierConstatId: string | null;
   createdAt: string;
@@ -3896,8 +3898,9 @@ export interface AnnulationDeConstat {
   id: string;
   assetId: string;
   nature: "dotation" | "depreciation" | "sortie";
-  /** L'exercice d'une dotation, la date des autres constats. */
+  /** L'exercice d'une dotation et sa clôture, la date des autres constats. */
   exercice: number | null;
+  cloture: string | null;
   at: string | null;
   motif: string;
   ecritures: string[];
@@ -3925,6 +3928,8 @@ export interface Dotation {
   id: string;
   assetId: string;
   exercice: number;
+  /** Le dernier jour de l'exercice doté : deux exercices peuvent se clore la même année. */
+  cloture: string;
   months: number;
   dotation: string;
   cumul: string;

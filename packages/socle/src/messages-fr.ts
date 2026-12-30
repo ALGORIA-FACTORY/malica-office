@@ -4038,10 +4038,6 @@ export const fr = {
   "refus.immo.exercice_a_venir":
     "L’exercice {exercice} n’est pas encore ouvert : sa dotation se constate à partir du {debut}.",
   "refus.immo.date_hors_exercice": "La date de la dotation doit tomber dans l’exercice {exercice}.",
-  "refus.immo.cloture_en_cours_de_mois":
-    "L’exercice se clôt le {cloture}, en cours de mois. L’amortissement compte des mois entiers : passez cette dotation dans les écritures, ou corrigez la clôture sur la fiche fiscale.",
-  "refus.immo.cloture_changee":
-    "Ce bien est amorti sur des exercices clos le {cloture}, et la fiche fiscale dit maintenant {nouvelle}. L’exercice de transition n’a pas de dotation au plan : passez-la dans les écritures.",
   "refus.exercice.cloture_inconnue":
     "La date de clôture de l’exercice n’est pas saisie sur la fiche fiscale du dossier : saisissez-la d’abord.",
   "refus.journal.role_absent":
