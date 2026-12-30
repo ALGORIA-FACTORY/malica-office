@@ -1,19 +1,19 @@
 /**
  * Converser avec Malica — l'écran où le dirigeant pose ses questions.
  *
- * Écran de la PME : Malica accueille avec trois questions toutes prêtes, puis se range dans
- * l'en-tête et laisse le fil parler. Sa réponse arrive en flux, après la garde des chiffres,
+ * Écran de la PME : Malica accueille avec ce qui mérite l'attention dans le dossier, puis se range
+ * dans l'en-tête et laisse le fil parler. Sa réponse arrive en flux, après la garde des chiffres,
  * avec ses sources, ses propositions d'action à confirmer et ses suggestions de suite. Le
  * micro ouvre la voix là où l'appareil le permet. Une pièce jointe est déposée puis confiée
  * à la lecture Malica : le modèle n'en voit jamais l'image.
  *
  * R3 : aucun chiffre n'est écrit ni déduit ici ; ceux de l'écran viennent du texte rendu par
  * le Socle et des comptes renvoyés par les lectures. Les appels sont ceux du contrat RPC (R2).
- * Sur ordinateur, trois colonnes : conversations, fil, et ce que Malica a utilisé.
+ * Sur ordinateur, deux colonnes, conversations et fil ; la source qu'on ouvre se pose à côté.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useFichesDesSocietes } from "@/hooks/use-fiches-des-societes";
 import { useMonAcces } from "@/hooks/use-mon-acces";
@@ -23,14 +23,13 @@ import { useVoix, type PanneDeDictee } from "@/hooks/use-voix";
 import portraitMalica from "@/assets/malica.webp";
 import { CIBLE_COQUE } from "@/capabilities/coque";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { AccueilDeMalica } from "@/components/malica/accueil-de-malica";
 import { ReponseDeMalica } from "@/components/malica/conversation-malica";
-import {
-  useConversationMalica,
-  useJointe,
-  type TourDeMalica,
-} from "@/hooks/use-conversation-malica";
+import { DemanderLAvis, GestesDeLaReponse } from "@/components/malica/gestes-de-la-reponse";
+import { useConversationMalica, useJointe } from "@/hooks/use-conversation-malica";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n, type MessageKey } from "@/i18n";
+import { sansCoupure, texteSansMiseEnForme } from "@/lib/ecriture-de-la-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cabinetsDesSocietes } from "@/lib/votre-comptabilite";
 import { office } from "@/verticals/malica-office/composition";
@@ -69,20 +68,12 @@ const PANNE_DE_LA_VOIX: Record<PanneDeDictee, MessageKey> = {
 };
 
 /**
- * Converser avec Malica — planche 8, approuvée le 7 novembre 2026.
+ * Converser avec Malica — maquette « à la claude.ai », acceptée le 30 décembre 2026.
  *
- * « Malica accueille, puis se range et laisse parler. » À l'ouverture, Malica
- * en grand : son portrait dans un halo vert, un salut, trois questions toutes
- * prêtes. À la première question, elle se replie dans l'en-tête et le fil
- * prend la place. Sa réponse arrive EN FLUX, mot à mot, au fil de ce que
- * Claude écrit et après la garde des chiffres (`malica/assistant/garde.ts`),
- * avec ses sources cliquables, ses propositions d'action à confirmer et ses
- * suggestions de suite (`conversation-malica.tsx`). Le micro ouvre la voix : on parle,
- * la question part par le même appel que le clavier, et la réponse se lit à
- * voix haute (`hooks/use-voix.ts`) — là où l'appareil sait le faire.
- *
- * Sur ordinateur, trois colonnes : les conversations et la comptabilité à
- * gauche, le fil au centre, Malica et « Ce que j'ai utilisé » à droite.
+ * La réponse se lit pleine largeur, sans bulle, comme un texte ; la question garde la sienne. Les
+ * sources sont en bas, et celle qu'on touche s'ouvre à côté du texte (`sources-de-malica.tsx`). Le
+ * micro ouvre la voix : on parle, la question part par le même appel que le clavier, et la réponse
+ * se lit à voix haute (`hooks/use-voix.ts`) — là où l'appareil sait le faire.
  *
  * ============================================================== LE CÂBLAGE
  *
@@ -129,6 +120,8 @@ function PmeMalica() {
   const [enVoix, setEnVoix] = useState(false);
   /** La question en cours a été posée à la voix : sa réponse se lit à haute voix. */
   const parVoix = useRef(false);
+  /** La réponse que la voix lit : sa place dans le fil. */
+  const [lue, setLue] = useState<number | null>(null);
   const champ = useRef<HTMLInputElement>(null);
 
   const filerEnBas = () => {
@@ -204,11 +197,16 @@ function PmeMalica() {
     void conversation.envoyer(texte, pieces).then(({ reponse }) => {
       // Une question qui n'a pas abouti garde ses pièces jointes ; celles d'une réponse sont parties.
       if (reponse !== null) pieces.forEach(jointe.retirer);
-      if (parVoix.current && reponse) voix.lire(reponse);
+      if (parVoix.current && reponse) lireLaReponse(tours.length + 1, reponse);
       parVoix.current = false;
       void qc.invalidateQueries({ queryKey: ["malica-fils", pme.tenantId] });
       filerEnBas();
     });
+  }
+
+  function lireLaReponse(place: number, contenu: string) {
+    setLue(place);
+    voix.lire(texteSansMiseEnForme(contenu));
   }
 
   function nouveauFil() {
@@ -246,30 +244,7 @@ function PmeMalica() {
   const filCourant = filId ? listeDesFils.find((f) => f.id === filId) : undefined;
 
   const parle = tours.length > 0;
-  // Le geste n'existe que s'il y a quelqu'un à qui demander, et un fil rangé.
-  const avisOuvert = aUnCabinet && !siege && Boolean(filId);
-  const avis = useMutation({
-    mutationFn: () =>
-      office().malica.demanderLAvis({
-        tenantId: pme.tenantId,
-        conversationId: filId!,
-        locale,
-      }),
-  });
-  // Une question nouvelle, un autre fil : le bouton redevient un geste à faire.
-  const reinitialiserLAvis = avis.reset;
-  useEffect(() => {
-    reinitialiserLAvis();
-  }, [filId, tours.length, reinitialiserLAvis]);
   const derniere = [...tours].reverse().find((x) => x.role === "assistant");
-  /*
-   * La réponse est déjà chez la comptabilité : Malica l'y a déposée (le serveur le dit à la fin du
-   * flux), ou le serveur vient de répondre « déjà » au geste. Le bouton se ferme pour de bon, et le
-   * dit : il ne promet plus « elle recevra » (AST-03, décision du dirigeant).
-   */
-  const dejaTransmise =
-    derniere?.auCabinet === true || (avis.data?.etat === "envoye" && avis.data.deja);
-  const avisFerme = dejaTransmise || avis.isPending || avis.data?.etat === "envoye" || enCours;
   const statut =
     enCours || voix.parle
       ? t("pme.malica.statut.repond")
@@ -278,11 +253,9 @@ function PmeMalica() {
         : t("pme.malica.statut.enLigne");
   const prenom = profil.data?.prenom?.trim() ?? "";
   const salut = `${new Date().getHours() >= 18 ? t("pme.malica.salut.soir") : t("pme.malica.salut.jour")}${prenom ? ` ${prenom}` : ""}.`;
-  const questionsPretes = [
-    t("pme.malica.pret.tva"),
-    t("pme.malica.pret.retenue"),
-    t("pme.malica.pret.garder"),
-  ];
+  /* L'avis se demande sur la dernière réponse, s'il y a quelqu'un à qui le demander. */
+  const avisPossible =
+    conseil.data !== undefined && acces.data !== undefined && aUnCabinet && !siege;
 
   /* --------------------------------------------------------- les canaux */
   const canaux = (
@@ -391,7 +364,7 @@ function PmeMalica() {
     <div
       data-ecran="chat"
       data-parle={parle ? "" : undefined}
-      className="-mx-4 -my-5 flex min-h-0 flex-1 flex-col"
+      className="-mx-4 -mb-5 flex min-h-0 flex-1 flex-col"
     >
       <div className="cols">
         {/* ------------------------------------ à gauche (ordinateur) */}
@@ -474,113 +447,62 @@ function PmeMalica() {
               </div>
             ) : (
               <>
-                {/* Malica en grand, avant la première question. */}
-                <div className="hero" aria-hidden={parle || undefined}>
-                  <div className="pres">
-                    <i className="halo" aria-hidden />
-                    <img src={portraitMalica} alt="" width={620} height={620} />
-                  </div>
-                  <p className="salut">
-                    <span>{salut}</span>
-                  </p>
-                  <p className="sous">{t("pme.malica.sous")}</p>
-                  <div className="sugg">
-                    {questionsPretes.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        tabIndex={parle ? -1 : undefined}
-                        disabled={enCours}
-                        onClick={() => poser(q)}
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {parle ? null : (
+                  <AccueilDeMalica
+                    key={conversation.ouverture}
+                    salut={salut}
+                    aUnCabinet={aUnCabinet}
+                    poser={poser}
+                  />
+                )}
 
-                <div className="msgs" aria-live="polite">
+                <div key={`fil-${conversation.ouverture}`} className="msgs" aria-live="polite">
                   {filCourant ? <p className="jour">{dateCourte(filCourant.updatedAt)}</p> : null}
                   {tours.map((tour, i) =>
                     tour.role === "user" ? (
                       <div key={i} className="moi">
-                        {tour.contenu}
+                        {sansCoupure(tour.contenu)}
                       </div>
                     ) : (
-                      <Reponse
-                        key={i}
-                        tour={tour}
-                        signe={i === premiereDeMalica(tours)}
-                        nom={t("malica.chat.her")}
-                      >
+                      <div key={i} aria-busy={tour.enCours || undefined}>
                         <ReponseDeMalica
                           tour={tour}
                           tenantId={pme.tenantId}
                           espace="pme"
+                          panneau={conversation.panneau}
                           surSuggestion={poser}
+                          gestes={
+                            <GestesDeLaReponse
+                              tour={tour}
+                              tenantId={pme.tenantId}
+                              lecture={
+                                voix.peutLire
+                                  ? {
+                                      active: voix.parle && lue === i,
+                                      basculer: () =>
+                                        voix.parle && lue === i
+                                          ? voix.taire()
+                                          : lireLaReponse(i, tour.contenu),
+                                    }
+                                  : null
+                              }
+                              avis={
+                                avisPossible && filId && tour === derniere && tour.partageable ? (
+                                  <DemanderLAvis
+                                    tour={tour}
+                                    tenantId={pme.tenantId}
+                                    conversationId={filId}
+                                    cabinet={cabinetNom}
+                                  />
+                                ) : null
+                              }
+                            />
+                          }
                         />
-                      </Reponse>
+                      </div>
                     ),
                   )}
                 </div>
-
-                {parle && !(conseil.isPending || conseil.isError || acces.isPending) ? (
-                  avisOuvert ? (
-                    /*
-                     * « Demander l'avis de ma comptabilité » : la dernière réponse
-                     * part dans sa file. Le serveur relit le fil et ne pose la
-                     * demande qu'une fois ; le bouton dit ensuite où elle est.
-                     */
-                    <button
-                      type="button"
-                      className={dejaTransmise || avis.data?.etat === "envoye" ? "esc off" : "esc"}
-                      disabled={avisFerme}
-                      aria-disabled={avisFerme || undefined}
-                      aria-live="polite"
-                      onClick={() => avis.mutate()}
-                    >
-                      <span className="av">{initiales(cabinetNom)}</span>
-                      <span className="bd">
-                        <b>
-                          {dejaTransmise
-                            ? t("pme.malica.avis.transmise")
-                            : cabinetNom
-                              ? t("pme.malica.suiteAvis", { cabinet: cabinetNom })
-                              : t("pme.malica.suiteAvisSansNom")}
-                        </b>
-                        <span>
-                          {dejaTransmise
-                            ? t("pme.malica.avis.deja")
-                            : avis.isPending
-                              ? t("pme.malica.avis.envoi")
-                              : avis.isError
-                                ? t("pme.malica.avis.echec")
-                                : avis.data?.etat === "envoye"
-                                  ? t("pme.malica.avis.envoye")
-                                  : avis.data?.etat === "sans_reponse"
-                                    ? t("pme.malica.avis.sansReponse")
-                                    : t("pme.malica.avis.detail")}
-                        </span>
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="esc off">
-                      <span className="av">{siege ? "·" : initiales(cabinetNom)}</span>
-                      <span className="bd">
-                        <b>
-                          {siege
-                            ? t("pme.malica.suiteTransmission")
-                            : t("pme.malica.suiteSansCabinet")}
-                        </b>
-                        <span>
-                          {siege
-                            ? t("pme.malica.suitePasEncore")
-                            : t("pme.malica.suiteSansCabinetDetail")}
-                        </span>
-                      </span>
-                    </div>
-                  )
-                ) : null}
 
                 {/*
                  * Les pièces jointes : déposées dans le dossier et confiées à
@@ -647,7 +569,7 @@ function PmeMalica() {
                     onClick={() => fichier.current?.click()}
                   >
                     <svg viewBox="0 0 24 24" className="g" aria-hidden>
-                      <path d="M20 11.5 12.5 19a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 16.7a1.7 1.7 0 0 1-2.4-2.4L14.5 7.6" />
+                      <path d="M12 5v14M5 12h14" />
                     </svg>
                   </button>
                   <input
@@ -657,17 +579,6 @@ function PmeMalica() {
                     placeholder={t("pme.malica.composer")}
                     aria-label={t("pme.malica.composer")}
                   />
-                  <button
-                    type="submit"
-                    className="go"
-                    disabled={enCours || !brouillon.trim()}
-                    aria-label={t("malica.chat.send")}
-                  >
-                    <svg viewBox="0 0 24 24" className="g" aria-hidden>
-                      <path d="M12 19V5" />
-                      <path d="M6 11l6-6 6 6" />
-                    </svg>
-                  </button>
                   {voix.disponible ? (
                     <button
                       type="button"
@@ -683,31 +594,22 @@ function PmeMalica() {
                       </svg>
                     </button>
                   ) : null}
+                  <button
+                    type="submit"
+                    className="go"
+                    disabled={enCours || !brouillon.trim()}
+                    aria-label={t("malica.chat.send")}
+                  >
+                    <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                      <path d="M12 19V5" />
+                      <path d="M6 11l6-6 6 6" />
+                    </svg>
+                  </button>
                 </form>
-                <p className="foot">{t("pme.malica.pied")}</p>
               </>
             )}
           </div>
         </section>
-
-        {/* -------------------------------- à droite (ordinateur) */}
-        <aside className="side" aria-label={t("malica.chat.her")}>
-          {orbe}
-          {voix.parle ? <Ondes /> : null}
-          <p className="st">{statut}</p>
-          <div className="src">
-            <b>{t("pme.malica.utilise")}</b>
-            {derniere?.sources && derniere.sources.length > 0 ? (
-              <ul>
-                {derniere.sources.map((s) => (
-                  <li key={s.cle}>{s.titre}</li>
-                ))}
-              </ul>
-            ) : (
-              <span>{t("pme.malica.rienEncore")}</span>
-            )}
-          </div>
-        </aside>
       </div>
 
       {/* ------------------------------------------------------ la voix */}
@@ -763,68 +665,4 @@ function Ondes() {
       ))}
     </span>
   );
-}
-
-/**
- * Une réponse de Malica dans le fil : sa signature au premier tour, puis la
- * bulle. Le contenu (texte en flux, sources, propositions, suggestions) est
- * celui de `ReponseDeMalica`, partagé avec le panneau du cabinet.
- */
-function Reponse({
-  signe,
-  nom,
-  tour,
-  children,
-}: {
-  signe: boolean;
-  nom: string;
-  tour: TourDeMalica;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      {signe ? (
-        <div className="sig">
-          <span className="ph">
-            <img src={portraitMalica} alt="" width={620} height={620} />
-          </span>
-          <b>{nom}</b>
-        </div>
-      ) : null}
-      <div className="mal" aria-busy={tour.enCours || undefined}>
-        {children}
-      </div>
-    </>
-  );
-}
-
-/**
- * L'indice du premier tour de Malica — celui qui porte sa signature.
- *
- * Calculé, et non mémorisé dans le tour : un tour est ce que le serveur a
- * rendu, pas une place dans une liste. Si le premier tour de Malica est
- * effacé par une reprise de fil, la signature suit sans qu'on y pense.
- */
-function premiereDeMalica(tours: TourDeMalica[]): number {
-  return tours.findIndex((x) => x.role === "assistant");
-}
-
-/**
- * Les initiales d'un cabinet, pour la pastille de `.esc .av`.
- *
- * Deux lettres au plus — c'est ce que la pastille de 30 px tient en 10 px de
- * corps. Sans nom, un point médian : il occupe la place sans rien affirmer, là
- * où un « ? » demanderait une réponse que personne n'a.
- */
-function initiales(nom: string | null): string {
-  if (!nom) return "·";
-  const mots = nom
-    .split(/[\s-]+/)
-    .map((m) => m.trim())
-    .filter((m) => m.length > 0);
-  if (mots.length === 0) return "·";
-  return mots
-    .slice(0, 2)
-    .map((m) => m.charAt(0).toLocaleUpperCase("fr"))
-    .join("");
 }

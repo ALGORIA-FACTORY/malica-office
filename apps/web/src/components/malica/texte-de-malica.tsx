@@ -6,6 +6,7 @@ import { createContext, Fragment, useContext, type ReactNode } from "react";
 
 import { useI18n } from "@/i18n";
 import { auxAppels } from "@/lib/citations-de-reponse";
+import { estUneRegleDeTableau, sansCoupure } from "@/lib/ecriture-de-la-reponse";
 
 /**
  * Ce qui se met en forme dans une ligne, et ce qui se recopie tel quel.
@@ -55,7 +56,9 @@ function Appel({ numero }: { numero: number }) {
 
 /** Un texte sans mise en forme, avec les appels de source qu'il porte. */
 const avecSesAppels = (texte: string): ReactNode[] =>
-  auxAppels(texte).map((m, i) => (typeof m === "number" ? <Appel key={i} numero={m} /> : m));
+  auxAppels(texte).map((m, i) =>
+    typeof m === "number" ? <Appel key={i} numero={m} /> : sansCoupure(m),
+  );
 
 /** Le gras, l'italique et le code d'une ligne, en éléments React. */
 function enLigne(texte: string): ReactNode[] {
@@ -83,13 +86,15 @@ function enLigne(texte: string): ReactNode[] {
   return morceaux;
 }
 
+/** Une seule ligne mise en forme, hors d'une réponse. */
+export const MiseEnForme = ({ texte }: { texte: string }) => <>{enLigne(texte)}</>;
+
 /**
  * Un markdown léger — titres, paragraphes, listes à puces et numérotées, tableaux,
  * gras, italique, code — rendu en éléments React. Ce que la consigne demande au
  * modèle, et rien de plus : ni lien, ni HTML.
  */
 const LIGNE_DE_TABLEAU = /^\s*\|.*\|\s*$/;
-const SEPARATEUR_DE_TABLEAU = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
 /** Les cellules d'une ligne de tableau, sans les barres de bord. */
 function cellulesDe(ligne: string): string[] {
@@ -118,7 +123,7 @@ function decoupeMarkdown(texte: string): BlocMarkdown[] {
   };
   for (let i = 0; i < lignes.length; i++) {
     const ligne = lignes[i] ?? "";
-    if (LIGNE_DE_TABLEAU.test(ligne) && SEPARATEUR_DE_TABLEAU.test(lignes[i + 1] ?? "")) {
+    if (LIGNE_DE_TABLEAU.test(ligne) && estUneRegleDeTableau(lignes[i + 1] ?? "")) {
       vider();
       const tableau = [ligne];
       let j = i + 2;

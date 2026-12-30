@@ -22,6 +22,7 @@ import { ReponseDeMalica } from "@/components/malica/conversation-malica";
 import { useConversationMalica } from "@/hooks/use-conversation-malica";
 import { useJugement } from "@/hooks/use-jugement";
 import { useI18n } from "@/i18n";
+import { sansCoupure } from "@/lib/ecriture-de-la-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -358,7 +359,7 @@ export function MalicaChat({
               {turn.role === "user" ? t("malica.chat.you") : t("malica.chat.her")}
             </p>
             {turn.role === "user" ? (
-              <p className="whitespace-pre-wrap">{turn.contenu}</p>
+              <p className="whitespace-pre-wrap">{sansCoupure(turn.contenu)}</p>
             ) : (
               <ReponseDeMalica
                 tour={turn}

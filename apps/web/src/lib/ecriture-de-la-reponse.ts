@@ -32,12 +32,30 @@ export function arretLisible(texte: string, place: number): number {
   return fermeture < 0 || fermeture > fin ? fin : fermeture + 2;
 }
 
+/** La règle d'un tableau (`|---|--:|`), sous son en-tête : elle ne porte aucun mot. */
+export const estUneRegleDeTableau = (ligne: string): boolean =>
+  ligne.includes("|") && ligne.includes("-") && /^[|:\s-]+$/.test(ligne);
+
 /** La réponse sans sa mise en forme : ce qui se copie dans un courriel, ce qui se lit à voix haute. */
 export const texteSansMiseEnForme = (texte: string): string =>
   texte
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*\n/gm, "")
-    .replace(/^\s*\|\s*(.*?)\s*\|\s*$/gm, (_l, cellules: string) =>
-      cellules.split(/\s*\|\s*/).join("\t"),
-    );
+    .split("\n")
+    .filter((ligne) => !estUneRegleDeTableau(ligne))
+    .map((ligne) =>
+      LIGNE_DE_TABLEAU.test(ligne)
+        ? ligne
+            .split("|")
+            .slice(1, -1)
+            .map((cellule) => cellule.trim())
+            .join("\t")
+        : ligne.replace(/^#{1,6}\s+/, ""),
+    )
+    .join("\n")
+    .replace(/\*\*([^*]+)\*\*/g, "$1");
+
+/**
+ * « 8 215 dinars » et « 15 % » restent d'un seul tenant : leurs blancs deviennent insécables. En
+ * arabe, un blanc ordinaire laisserait l'écran retourner le nombre (« 215 8 »).
+ */
+export const sansCoupure = (texte: string): string =>
+  texte.replace(/(?<=\d) (?=\d{3}(?!\d)|%)/g, "\u00a0");

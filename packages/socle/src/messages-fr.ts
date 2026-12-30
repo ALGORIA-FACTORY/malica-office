@@ -2008,7 +2008,8 @@ export const fr = {
   "pme.assistant.origine.connaissances": "Connaissances générales",
   "pme.assistant.geste.copier": "Copier",
   "pme.assistant.geste.copie": "Copié",
-  "pme.assistant.geste.copieRefusee": "La copie n’a pas marché. Sélectionnez le texte, puis copiez-le.",
+  "pme.assistant.geste.copieRefusee":
+    "La copie n’a pas marché. Sélectionnez le texte, puis copiez-le.",
   "pme.assistant.geste.lire": "Lire à voix haute",
   "pme.assistant.geste.taire": "Arrêter la lecture",
   "pme.assistant.geste.prive": "Entre vous et Malica",
@@ -8615,14 +8616,17 @@ export const fr = {
   "pme.malica.salut.jour": "Bonjour",
   "pme.malica.salut.soir": "Bonsoir",
   "pme.malica.point.retard.detail": "Je vous dis lesquelles, et ce que le retard peut coûter.",
-  "pme.malica.point.retard.question": "Quelles échéances ai-je dépassées, et que peut coûter le retard ?",
+  "pme.malica.point.retard.question":
+    "Quelles échéances ai-je dépassées, et que peut coûter le retard ?",
   "pme.malica.point.retournees.detail": "Une correction de votre part, et elles repartent.",
-  "pme.malica.point.retournees.question": "Quelles pièces ma comptabilité m’a-t-elle renvoyées, et que faut-il corriger ?",
-  "pme.malica.point.aEnvoyer.detail": "Tant qu’elles restent ici, votre comptabilité ne les voit pas.",
+  "pme.malica.point.retournees.question":
+    "Quelles pièces ma comptabilité m’a-t-elle renvoyées, et que faut-il corriger ?",
+  "pme.malica.point.aEnvoyer.detail":
+    "Tant qu’elles restent ici, votre comptabilité ne les voit pas.",
   "pme.malica.point.tva.due": "**{montant}** de TVA à reverser pour {mois}",
   "pme.malica.point.tva.credit": "**{montant}** de crédit de TVA pour {mois}",
   "pme.malica.point.tva.detail": "D’après vos pièces à ce jour.",
-  "pme.malica.point.tva.question": "Comment se compose ma TVA de {mois} ?",
+  "pme.malica.point.tva.question": "Comment se compose ma TVA {mois} ?",
   "pme.malica.point.prochaine": "**{date}** : votre prochaine échéance",
   "pme.malica.point.prochaine.question": "Que dois-je préparer pour l’échéance du {date} ?",
   "pme.malica.accueil": "J’ai relu votre dossier, {count} points valent votre temps.",

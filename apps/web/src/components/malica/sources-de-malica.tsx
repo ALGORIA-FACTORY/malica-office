@@ -142,7 +142,9 @@ export function PanneauDeLaSource({
   const { t } = useI18n();
   const bouton = useRef<HTMLButtonElement>(null);
   useSuperposition(true, fermer);
-  useEffect(() => bouton.current?.focus(), [source.cle]);
+  useEffect(() => {
+    bouton.current?.focus();
+  }, [source.cle]);
   return createPortal(
     <aside className="panneau-de-source" aria-label={source.titre}>
       <header>
@@ -220,7 +222,10 @@ function TexteDeLoi({
   const entier = texte.data?.pages.map((p) => p?.passage.texte ?? "").join("");
   const morceaux = entier ? passagesCites(entier, extrait) : null;
   const lu = entier !== undefined;
-  useEffect(() => cite.current?.scrollIntoView?.({ block: "center" }), [lu]);
+  // Entre accolades : ce geste rend une promesse, qui n'est pas un nettoyage.
+  useEffect(() => {
+    void cite.current?.scrollIntoView?.({ block: "center" });
+  }, [lu]);
 
   const depuis = passage?.validFrom ?? article.validFrom;
   const nomDuTexte = (c: { corpus: string; numero: string }) =>

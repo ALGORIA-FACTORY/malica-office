@@ -2109,7 +2109,7 @@ export const ar: DictArabe = {
   "pme.assistant.geste.copieRefusee": "لم ينجح النسخ. حدّدوا النص ثم انسخوه.",
   "pme.assistant.geste.lire": "قراءة بصوت عالٍ",
   "pme.assistant.geste.taire": "إيقاف القراءة",
-  "pme.assistant.geste.prive": "بينكم وبين مليكة",
+  "pme.assistant.geste.prive": "بينكم وبين ماليكا",
   "pme.assistant.joindre": "إرفاق صورة أو ملف PDF",
   "pme.assistant.jointe.echec": "لم يتم إرفاق «{nom}».",
   "pme.assistant.jointe.envoi": "إيداع الوثيقة…",

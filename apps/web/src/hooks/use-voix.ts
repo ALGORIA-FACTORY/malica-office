@@ -73,7 +73,11 @@ export function useVoix(locale: string) {
   const [disponible, setDisponible] = useState(false);
 
   // Lu après le montage : le rendu serveur ne connaît pas le navigateur.
-  useEffect(() => setDisponible(constructeur() !== null), []);
+  const [peutLire, setPeutLire] = useState(false);
+  useEffect(() => {
+    setDisponible(constructeur() !== null);
+    setPeutLire("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined");
+  }, []);
 
   useEffect(
     () => () => {
@@ -154,5 +158,17 @@ export function useVoix(locale: string) {
     setParle(false);
   }, []);
 
-  return { disponible, ecoute, entendu, panne, parle, ecouter, arreter, annuler, lire, taire };
+  return {
+    disponible,
+    peutLire,
+    ecoute,
+    entendu,
+    panne,
+    parle,
+    ecouter,
+    arreter,
+    annuler,
+    lire,
+    taire,
+  };
 }

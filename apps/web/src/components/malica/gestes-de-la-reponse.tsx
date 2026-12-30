@@ -33,12 +33,17 @@ export function GestesDeLaReponse({
   });
   return (
     <div className="gestes">
-      <button type="button" onClick={() => copie.mutate()}>
-        <Icone d="M9 9h11v11H9zM5 15H4V4h11v1" />
-        <span aria-live="polite">
-          {t(copie.isSuccess ? "pme.assistant.geste.copie" : "pme.assistant.geste.copier")}
-        </span>
+      <button
+        type="button"
+        className="icone"
+        aria-label={t("pme.assistant.geste.copier")}
+        onClick={() => copie.mutate()}
+      >
+        <Icone d={copie.isSuccess ? "M5 12.5l4.5 4.5L19 7.5" : "M9 9h11v11H9zM5 15H4V4h11v1"} />
       </button>
+      <span role="status" className="sr-only">
+        {copie.isSuccess ? t("pme.assistant.geste.copie") : null}
+      </span>
       {tour.messageId ? <Pouces tenantId={tenantId} messageId={tour.messageId} /> : null}
       {lecture ? (
         <button

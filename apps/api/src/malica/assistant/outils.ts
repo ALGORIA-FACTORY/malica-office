@@ -2277,6 +2277,10 @@ const EXECUTANTS: Record<
 /** Les constantes d'une opération qui n'affirment rien : zéro, l'unité et le « pour cent ». */
 const NEUTRES: ReadonlySet<string> = new Set(["0", "1", "100"]);
 
+/** « 1200000,5 » se lit « 1 200 000,5 » ; les décimales restent serrées. */
+const parMilliers = (texte: string) =>
+  texte.replace(/(?<![\d,])\d{4,}/g, (n) => n.replace(/\B(?=(\d{3})+$)/g, "\u202f"));
+
 /**
  * Le calcul (R3) : le moteur du Socle évalue l'opération, le modèle n'en écrit
  * que les termes. Et ces termes ne sont pas à lui : chaque nombre vient de la
@@ -2312,6 +2316,9 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
     return `${enClair(evaluerLeCalcul(`${n} * 100`).valeur)} % (${enClair(n)})`;
   };
   const etapes = rendu.etapes.filter((n) => n !== rendu.valeur);
+  // La personne lit l'opération comme elle l'écrirait, jamais les fonctions du calculateur.
+  const resultat = dit(rendu.valeur);
+  const lu = rendu.lecture === resultat ? resultat : `${rendu.lecture} = ${resultat}`;
   return {
     ok: true,
     sources: [
@@ -2323,7 +2330,7 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         texte:
           `Opération : ${expression}\nRésultat exact : ${dit(rendu.valeur)}` +
           (etapes.length > 0 ? `\nRésultats intermédiaires : ${etapes.map(dit).join(" ; ")}` : ""),
-        extrait: `${expression} = ${dit(rendu.valeur)}`,
+        extrait: parMilliers([rendu.conditions.join(" ; "), lu].filter(Boolean).join(" : ")),
       },
     ],
   };

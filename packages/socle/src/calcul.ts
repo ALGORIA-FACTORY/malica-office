@@ -27,7 +27,30 @@ export interface CalculRendu {
    * être recalculée de tête.
    */
   etapes: string[];
+  /**
+   * L'opération telle qu'une personne l'écrirait : la branche retenue d'un seuil, d'un plancher ou
+   * d'un plafond, sans le nom des fonctions. « si(1200 > 1000 ; 1200 * 1 % ; 0) » se lit « 1200 × 1 % ».
+   */
+  lecture: string;
+  /** Les comparaisons qui ont décidé, écrites comme elles sont vraies : « 1200 > 1000 ». */
+  conditions: string[];
 }
+
+/** Une valeur et sa lecture ; `somme` : elle prend des parenthèses dans un produit. */
+interface Terme {
+  v: Decimal;
+  lu: string;
+  somme?: boolean;
+}
+
+/** Chaque comparaison, et celle qui est vraie quand elle ne l'est pas. */
+const COMPARAISONS: Record<string, readonly [vraie: string, sinon: string]> = {
+  ">=": ["≥", "<"],
+  "<=": ["≤", ">"],
+  ">": [">", "≤"],
+  "<": ["<", "≥"],
+  "=": ["=", "≠"],
+};
 
 const LONGUEUR_MAX = 300;
 
@@ -45,45 +68,54 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
   const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
   const operandes: string[] = [];
   const etapes: string[] = [];
+  const conditions: string[] = [];
   let i = 0;
   const blancs = () => {
     while (i < texte.length && /\s/.test(texte[i]!)) i += 1;
   };
-  const pourcent = (v: Decimal): Decimal => {
+  const groupe = (t: Terme) => (t.somme ? `(${t.lu})` : t.lu);
+  const pourcent = (t: Terme): Terme => {
     blancs();
-    if (texte[i] !== "%") return v;
+    if (texte[i] !== "%") return t;
     i += 1;
-    return pourcent(v.div(100));
+    return pourcent({ v: t.v.div(100), lu: `${groupe(t)} %` });
   };
   const attendre = (signe: string) => {
     blancs();
     if (!texte.startsWith(signe, i)) throw new Error("calcul.invalide");
     i += signe.length;
   };
+  /** Une branche, avec ce qu'elle a ajouté aux étapes et aux conditions, retiré d'elles. */
+  const branche = () => {
+    const [e, c] = [etapes.length, conditions.length];
+    const terme = somme();
+    return { terme, etapes: etapes.splice(e), conditions: conditions.splice(c) };
+  };
   /** `min`, `max` et `si`, après leur parenthèse ouvrante. */
-  const fonction = (nom: string): Decimal => {
+  const fonction = (nom: string): Terme => {
     if (nom === "si") {
       const a = somme();
       blancs();
       const signe = /^(?:>=|<=|>|<|=)/.exec(texte.slice(i))?.[0];
       if (!signe) throw new Error("calcul.invalide");
       i += signe.length;
-      const ordre = a.cmp(somme());
+      const b = somme();
+      const ordre = a.v.cmp(b.v);
       attendre(";");
-      const avantAlors = etapes.length;
-      const alors = somme();
+      const alors = branche();
       attendre(";");
-      const avantSinon = etapes.length;
-      const sinon = somme();
+      const sinon = branche();
       attendre(")");
       const vrai =
         (ordre === 0 && signe.includes("=")) ||
         (ordre > 0 && signe.startsWith(">")) ||
         (ordre < 0 && signe.startsWith("<"));
-      // La branche écartée ne laisse aucune étape : ce qu'elle a calculé ne s'applique pas.
-      if (vrai) etapes.splice(avantSinon);
-      else etapes.splice(avantAlors, avantSinon - avantAlors);
-      return vrai ? alors : sinon;
+      // La branche écartée ne laisse aucune trace : ce qu'elle a calculé ne s'applique pas.
+      const retenue = vrai ? alors : sinon;
+      conditions.push(`${a.lu} ${COMPARAISONS[signe]![vrai ? 0 : 1]} ${b.lu}`);
+      conditions.push(...retenue.conditions);
+      etapes.push(...retenue.etapes);
+      return retenue.terme;
     }
     const valeurs = [somme()];
     for (blancs(); texte[i] === ";"; blancs()) {
@@ -92,9 +124,14 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
     }
     attendre(")");
     if (valeurs.length < 2) throw new Error("calcul.invalide");
-    return nom === "min" ? D.min(...valeurs) : D.max(...valeurs);
+    const borne =
+      nom === "min" ? D.min(...valeurs.map((t) => t.v)) : D.max(...valeurs.map((t) => t.v));
+    const retenue = valeurs.find((t) => t.v.eq(borne))!;
+    for (const t of valeurs)
+      if (t !== retenue) conditions.push(`${retenue.lu} ${nom === "min" ? "≤" : "≥"} ${t.lu}`);
+    return retenue;
   };
-  const facteur = (): Decimal => {
+  const facteur = (): Terme => {
     blancs();
     const appel = /^(min|max|si)\s*\(/i.exec(texte.slice(i));
     if (appel) {
@@ -104,55 +141,64 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
     const c = texte[i];
     if (c === "-" || c === "+") {
       i += 1;
-      const v = facteur();
-      return c === "-" ? v.neg() : v;
+      const t = facteur();
+      return c === "-" ? { v: t.v.neg(), lu: `−${groupe(t)}` } : t;
     }
     if (c === "(") {
       i += 1;
-      const v = somme();
+      const t = somme();
       blancs();
       if (texte[i] !== ")") throw new Error("calcul.invalide");
       i += 1;
-      return pourcent(v);
+      return pourcent(t);
     }
     const m = /^\d+(?:[.,]\d+)?/.exec(texte.slice(i));
     if (!m) throw new Error("calcul.invalide");
     i += m[0].length;
     const v = new D(m[0].replace(",", "."));
     operandes.push(v.toString());
-    return pourcent(v);
+    return pourcent({ v, lu: m[0].replace(".", ",") });
   };
-  const produit = (): Decimal => {
-    let v = facteur();
+  const produit = (): Terme => {
+    let t = facteur();
     for (;;) {
       blancs();
       const c = texte[i];
-      if (c !== "*" && c !== "/") return v;
+      if (c !== "*" && c !== "/") return t;
       i += 1;
       const d = facteur();
-      if (c === "/" && d.isZero()) throw new Error("calcul.division_par_zero");
-      v = c === "*" ? v.mul(d) : v.div(d);
-      etapes.push(v.toDecimalPlaces(decimales).toString());
+      if (c === "/" && d.v.isZero()) throw new Error("calcul.division_par_zero");
+      t = {
+        v: c === "*" ? t.v.mul(d.v) : t.v.div(d.v),
+        lu: `${groupe(t)} ${c === "*" ? "×" : "÷"} ${/[×÷]/.test(d.lu) ? `(${d.lu})` : groupe(d)}`,
+      };
+      etapes.push(t.v.toDecimalPlaces(decimales).toString());
     }
   };
-  const somme = (): Decimal => {
-    let v = produit();
+  const somme = (): Terme => {
+    let t = produit();
     for (;;) {
       blancs();
       const c = texte[i];
-      if (c !== "+" && c !== "-") return v;
+      if (c !== "+" && c !== "-") return t;
       i += 1;
       const d = produit();
-      v = c === "+" ? v.add(d) : v.sub(d);
-      etapes.push(v.toDecimalPlaces(decimales).toString());
+      t = {
+        v: c === "+" ? t.v.add(d.v) : t.v.sub(d.v),
+        lu: `${t.lu} ${c === "+" ? "+" : "−"} ${groupe(d)}`,
+        somme: true,
+      };
+      etapes.push(t.v.toDecimalPlaces(decimales).toString());
     }
   };
   const resultat = somme();
   blancs();
   if (i !== texte.length || operandes.length === 0) throw new Error("calcul.invalide");
   return {
-    valeur: resultat.toDecimalPlaces(decimales).toString(),
+    valeur: resultat.v.toDecimalPlaces(decimales).toString(),
     operandes: [...new Set(operandes)],
     etapes: [...new Set(etapes)],
+    lecture: resultat.lu,
+    conditions: [...new Set(conditions)],
   };
 }

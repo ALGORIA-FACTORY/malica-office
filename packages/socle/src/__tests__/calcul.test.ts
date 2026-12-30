@@ -15,6 +15,8 @@ describe("le calcul de Malica", () => {
       valeur: "416.5",
       operandes: ["2450", "17", "100"],
       etapes: ["41650", "416.5"],
+      lecture: "2450 × 17 ÷ 100",
+      conditions: [],
     });
     expect(evaluerLeCalcul("17 % × 2450").valeur).toBe("416.5");
   });
@@ -37,6 +39,8 @@ describe("le calcul de Malica", () => {
       valeur: "3",
       operandes: ["5", "4", "1", "2", "3"],
       etapes: [],
+      lecture: "3",
+      conditions: ["5 ≥ 4", "3 ≥ 2"],
     });
   });
 
@@ -47,6 +51,20 @@ describe("le calcul de Malica", () => {
     });
     expect(evaluerLeCalcul("si(70 > 60 ; 2 * 5 ; 7 * 9)").etapes).toEqual(["10"]);
     expect(evaluerLeCalcul("si(50 > 60 ; 2 * 5 ; 7 * 9)").etapes).toEqual(["63"]);
+  });
+
+  it("se relit comme une personne l'écrirait, sans le nom d'une fonction", () => {
+    const lu = (expression: string) => {
+      const { lecture, conditions } = evaluerLeCalcul(expression);
+      return [...conditions, lecture];
+    };
+    expect(lu("si(31 > 31 ; 2 * 5 ; 0)")).toEqual(["31 ≤ 31", "0"]);
+    expect(lu("si(1200 > 1000 ; 1200 * 1 % ; 0)")).toEqual(["1200 > 1000", "1200 × 1 %"]);
+    expect(lu("max(100 ; 0.5 * 80)")).toEqual(["100 ≥ 0,5 × 80", "100"]);
+    expect(lu("min(5 ; 9 ; 2 + 1) * 4")).toEqual(["2 + 1 ≤ 5", "2 + 1 ≤ 9", "(2 + 1) × 4"]);
+    expect(lu("si(1 > 2 ; max(3 ; 4) ; 7)")).toEqual(["1 ≤ 2", "7"]);
+    expect(lu("100 / (2 * 5) - (3 - 1)")).toEqual(["100 ÷ (2 × 5) − (3 − 1)"]);
+    expect(lu("(1 + 19) % * -(2 - 5)")).toEqual(["(1 + 19) % × −(2 − 5)"]);
   });
 
   it("refuse ce qui n'est pas une opération", () => {

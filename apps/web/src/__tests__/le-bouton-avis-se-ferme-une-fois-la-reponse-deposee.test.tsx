@@ -30,8 +30,10 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
-  usePme: () => ({ tenantId: "pme-1" }),
+  usePme: () => ({ tenantId: "pme-1", societeAffichee: null, dossiers: [{ tenantId: "pme-1" }] }),
 }));
+// L'ouverture a ses propres épreuves (`le-chat-pme-section-11`).
+vi.mock("@/components/malica/accueil-de-malica", () => ({ AccueilDeMalica: () => null }));
 vi.mock("@/hooks/use-fiches-des-societes", () => ({
   useFichesDesSocietes: () => ({ ids: [], fiches: { data: [] } }),
 }));
@@ -43,6 +45,8 @@ vi.mock("@/hooks/use-revenir", () => ({ useRevenir: () => vi.fn() }));
 
 /** Ce que la fin du flux dit de la réponse : déposée chez la comptabilité, ou non. */
 let auCabinet: boolean | undefined = true;
+/** Le domaine de la réponse peut-il aller à la comptabilité ? Le serveur le dit. */
+let partageable = true;
 const demanderLAvis = vi.fn<(q: Record<string, unknown>) => Promise<unknown>>();
 
 vi.mock("@/verticals/malica-office/composition", () => ({
@@ -79,6 +83,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
             blocs: [],
             chiffresRetires: 0,
             sansCitations: false,
+            partageable,
             ...(auCabinet === undefined ? {} : { auCabinet }),
           },
         });
@@ -109,20 +114,19 @@ async function afficherEtPoser(langue: Langue, question = "Quel taux de retenue 
       </I18nProvider>
     </QueryClientProvider>,
   );
-  await screen.findByText(`${d["pme.malica.salut.jour"]} Amel.`);
   await poser(d, question);
   return d;
 }
 
 async function poser(d: (typeof DICTIONNAIRES)[Langue], question: string) {
-  const champ = screen.getByLabelText(d["pme.malica.composer"]);
+  const champ = await screen.findByLabelText(d["pme.malica.composer"]);
   fireEvent.change(champ, { target: { value: question } });
   fireEvent.submit(champ.closest("form")!);
-  await waitFor(() => expect(document.querySelector(".esc")).not.toBeNull());
+  await waitFor(() => expect(document.querySelector(".gestes :is(.avis, .prive)")).not.toBeNull());
 }
 
 /** Le bouton de l'avis : le geste de la comptabilité, sous la réponse. */
-const bouton = () => document.querySelector("button.esc") as HTMLButtonElement | null;
+const bouton = () => document.querySelector("button.avis") as HTMLButtonElement | null;
 
 beforeEach(() => {
   // Le salut dépend de l'heure : 10 h, le matin.
@@ -131,6 +135,7 @@ beforeEach(() => {
   demanderLAvis.mockReset();
   demanderLAvis.mockResolvedValue({ etat: "envoye", deja: false });
   auCabinet = true;
+  partageable = true;
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 });
 
@@ -148,8 +153,7 @@ describe("« Demander l'avis » une fois la réponse déposée chez la comptabil
       const b = bouton()!;
       expect(b.getAttribute("aria-disabled")).toBe("true");
       expect(b.textContent).toContain(d["pme.malica.avis.transmise"]);
-      expect(b.textContent).toContain(d["pme.malica.avis.deja"]);
-      expect(b.textContent).not.toContain(d["pme.malica.avis.detail"]);
+      expect(b.title).toBe(d["pme.malica.avis.deja"]);
       // Aucune clé brute ne passe à l'écran.
       expect(b.textContent).not.toMatch(/pme\.malica\./);
 
@@ -164,10 +168,18 @@ describe("« Demander l'avis » une fois la réponse déposée chez la comptabil
     const b = bouton()!;
     expect(b.disabled).toBe(false);
     expect(b.hasAttribute("aria-disabled")).toBe(false);
-    expect(b.textContent).toContain(d["pme.malica.avis.detail"]);
+    expect(b.title).toBe(d["pme.malica.avis.detail"]);
     expect(b.textContent).not.toContain(d["pme.malica.avis.transmise"]);
     fireEvent.click(b);
     await waitFor(() => expect(demanderLAvis).toHaveBeenCalledTimes(1));
+  });
+
+  it("une réponse qui ne regarde pas la comptabilité n'offre pas le geste, et se dit privée", async () => {
+    auCabinet = false;
+    partageable = false;
+    const d = await afficherEtPoser("fr", "Quelle est la capitale du Japon ?");
+    expect(bouton()).toBeNull();
+    expect(document.querySelector(".prive")!.textContent).toBe(d["pme.assistant.geste.prive"]);
   });
 
   it("un serveur qui ne dit rien ne ferme rien : le geste reste possible", async () => {
