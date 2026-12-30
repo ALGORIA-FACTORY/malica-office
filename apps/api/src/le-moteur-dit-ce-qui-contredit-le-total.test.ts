@@ -149,7 +149,6 @@ describe("le moteur dit ce qui contredit le total", { skip: !BASE_CONFIGUREE }, 
   };
   const lecteurs = {
     secondLecteurDisponible: () => false,
-    visionDisponible: () => false,
     lire: (p: Parameters<typeof runVisionRead>[0]) =>
       runVisionRead({
         ...p,

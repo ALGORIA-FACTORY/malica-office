@@ -3,8 +3,8 @@
  *
  * Audit de la lecture du 24 octobre 2026 : la chaîne cassait dans ses
  * replis. Cette épreuve tient les règles pures qui les décident — quelle
- * lecture vaut mieux, quel lecteur relit, ce qu'un plan trop long garde, ce
- * que vaut une variable de modèle vide, et le coupe-circuit de PaddleOCR.
+ * lecture vaut mieux, quel lecteur relit, ce qu'un plan trop long garde, et le
+ * coupe-circuit de PaddleOCR.
  */
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -13,7 +13,6 @@ import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 
 import { porteDEnvoi } from "./envoi-externe.ts";
 import { qualifierEchec } from "../../fabrique/travaux-execution.ts";
-import { modeleOcr } from "../modeles.ts";
 
 import {
   SecondLecteurOccupe,
@@ -21,6 +20,7 @@ import {
   refermerLeCoupeCircuit,
   secondLecteurDisponible,
 } from "./paddle.ts";
+import { googleDEssai } from "./lectures-d-essai.ts";
 import { autreLecteur, qualiteDeLecture } from "./read-flow.ts";
 import { planBorne, relever } from "./vision.ts";
 
@@ -57,13 +57,13 @@ describe("le rattrapage relit avec un AUTRE lecteur", () => {
     });
   });
 
-  it("PaddleOCR → le modèle de vision", () => {
+  it("PaddleOCR → Google", () => {
     assert.deepEqual(autreLecteur({ lecteur: "paddle", paddleTente: true }, true), {
       sansPaddle: true,
     });
   });
 
-  it("le modèle de vision → PaddleOCR, s'il est là et pas encore essayé", () => {
+  it("une page lue par Google seul → PaddleOCR, s'il est là et pas encore essayé", () => {
     assert.deepEqual(autreLecteur({ lecteur: "vision", paddleTente: false }, true), {});
   });
 
@@ -71,7 +71,7 @@ describe("le rattrapage relit avec un AUTRE lecteur", () => {
     assert.equal(autreLecteur({ lecteur: "vision", paddleTente: true }, true), null);
     assert.equal(autreLecteur({ lecteur: "vision", paddleTente: false }, false), null);
     assert.equal(autreLecteur({ lecteur: "fourni", paddleTente: false }, true), null);
-    // le modèle de vision absent ou suspendu : PaddleOCR n'a pas d'autre lecteur (audit OCR, E-04)
+    // Google arrêté ou suspendu : PaddleOCR n'a pas d'autre lecteur (audit OCR, E-04)
     assert.equal(autreLecteur({ lecteur: "paddle", paddleTente: true }, true, false), null);
   });
 });
@@ -95,26 +95,6 @@ describe("un plan trop long garde ses deux bouts", () => {
     for (const l of borne.split("\n")) {
       assert.ok(l.startsWith("1.") || l.startsWith("("), "aucune ligne coupée en deux");
     }
-  });
-});
-
-describe("le modèle de vision : une variable vide vaut une variable absente", () => {
-  const avant = process.env["QWEN_OCR_MODEL"];
-  afterEach(() => {
-    if (avant === undefined) delete process.env["QWEN_OCR_MODEL"];
-    else process.env["QWEN_OCR_MODEL"] = avant;
-  });
-
-  it("vide ou blanche : le modèle par défaut", () => {
-    process.env["QWEN_OCR_MODEL"] = "";
-    assert.notEqual(modeleOcr(), "");
-    process.env["QWEN_OCR_MODEL"] = "   ";
-    assert.notEqual(modeleOcr().trim(), "");
-  });
-
-  it("posée : elle l'emporte", () => {
-    process.env["QWEN_OCR_MODEL"] = "qwen-essai";
-    assert.equal(modeleOcr(), "qwen-essai");
   });
 });
 
@@ -142,38 +122,25 @@ describe("PaddleOCR tombé est écarté un moment, puis réessayé", () => {
 
 describe("PaddleOCR OCCUPÉ n'est pas PaddleOCR tombé", () => {
   const vraiFetch = globalThis.fetch;
-  const avant = {
-    ocr: process.env["OCR_URL"],
-    qwen: process.env["QWEN_API_KEY"],
-    base: process.env["QWEN_BASE_URL"],
-  };
+  const avant = process.env["OCR_URL"];
   afterEach(() => {
     globalThis.fetch = vraiFetch;
     refermerLeCoupeCircuit();
-    for (const [cle, val] of [
-      ["OCR_URL", avant.ocr],
-      ["QWEN_API_KEY", avant.qwen],
-      ["QWEN_BASE_URL", avant.base],
-    ] as const) {
-      if (val === undefined) delete process.env[cle];
-      else process.env[cle] = val;
-    }
+    if (avant === undefined) delete process.env["OCR_URL"];
+    else process.env["OCR_URL"] = avant;
   });
 
-  /** PaddleOCR répond `reponse` ; le modèle de vision s'arrête net (hors sujet ici). */
+  /** PaddleOCR répond `reponse` ; Google s'arrête net (hors sujet ici). */
   async function lireAvecUnPaddleQuiRepond(
     reponse: () => Response,
     attendue?: (e: unknown) => boolean,
   ): Promise<string[]> {
     process.env["OCR_URL"] = "http://ocr.invalid";
-    process.env["QWEN_API_KEY"] = "cle-d-essai";
-    process.env["QWEN_BASE_URL"] = "http://vision.invalid";
     const appels: string[] = [];
     globalThis.fetch = (async (url: string | URL | Request) => {
-      const adresse = String(url instanceof Request ? url.url : url);
-      appels.push(adresse.includes("ocr.invalid") ? "paddle" : "vision");
-      if (adresse.includes("ocr.invalid")) return reponse();
-      throw new Error("arret du test");
+      assert.ok(String(url instanceof Request ? url.url : url).includes("ocr.invalid"));
+      appels.push("paddle");
+      return reponse();
     }) as typeof fetch;
     await assert.rejects(
       () =>
@@ -182,13 +149,17 @@ describe("PaddleOCR OCCUPÉ n'est pas PaddleOCR tombé", () => {
           dataUrl: "data:image/png;base64,AA==",
           mime: "image/png",
           cote: 1600,
+          google: googleDEssai(async () => {
+            appels.push("google");
+            throw new Error("arret du test");
+          }),
         }),
       attendue ?? (() => true),
     );
     return appels;
   }
 
-  it("occupé : rien ne part à la vision, la lecture est une panne que la file rejoue", async () => {
+  it("occupé : rien ne part chez Google, la lecture est une panne que la file rejoue", async () => {
     const appels = await lireAvecUnPaddleQuiRepond(
       () => new Response(`${JSON.stringify({ occupe: true })}\n`),
       (e) =>
@@ -196,13 +167,13 @@ describe("PaddleOCR OCCUPÉ n'est pas PaddleOCR tombé", () => {
         qualifierEchec(e) === "panne_fournisseur" &&
         codeDeLecture(e.message) === "lecture.lecteur_indisponible",
     );
-    assert.ok(!appels.includes("vision"), "la page ne sort pas");
+    assert.ok(!appels.includes("google"), "la page ne sort pas");
     assert.equal(secondLecteurDisponible(), true, "un service occupé n'ouvre pas le coupe-circuit");
   });
 
-  it("500 : la pièce passe à la vision, et PaddleOCR est écarté un moment", async () => {
+  it("500 : la pièce passe à Google, et PaddleOCR est écarté un moment", async () => {
     const appels = await lireAvecUnPaddleQuiRepond(() => new Response("", { status: 500 }));
-    assert.deepEqual(appels.slice(0, 2), ["paddle", "vision"]);
+    assert.deepEqual(appels.slice(0, 2), ["paddle", "google"]);
     assert.equal(secondLecteurDisponible(), false);
   });
 });

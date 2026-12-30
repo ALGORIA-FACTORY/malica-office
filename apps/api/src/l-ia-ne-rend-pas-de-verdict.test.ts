@@ -97,7 +97,7 @@ function fermeture(depart: string): Set<string> {
  * un client.
  */
 const MARQUES_DE_CLIENT =
-  /api\.anthropic\.com|api\.deepseek\.com|dashscope|\/v1\/messages|\/chat\/completions|\/v1\/completions|\bfetch\s*\(/;
+  /api\.anthropic\.com|api\.deepseek\.com|\/v1\/messages|\/chat\/completions|\/v1\/completions|\bfetch\s*\(/;
 
 const api = (...p: string[]) => join(ICI, ...p);
 
@@ -125,7 +125,7 @@ describe("l'IA ne rend pas de verdict", () => {
 
   it("l'épreuve voit bien les clients de modèle (elle ne cherche pas dans le vide)", () => {
     const noms = clients.map((f) => relative(api(), f));
-    for (const attendu of ["malica/lecture/claude.ts", "malica/lecture/qwen.ts"]) {
+    for (const attendu of ["malica/lecture/claude.ts", "malica/lecture/google-docai.ts"]) {
       assert.ok(
         noms.includes(attendu),
         `${attendu} devrait être reconnu comme client : ${noms.join(", ")}`,

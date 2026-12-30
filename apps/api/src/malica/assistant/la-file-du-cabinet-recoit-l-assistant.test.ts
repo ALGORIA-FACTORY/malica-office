@@ -40,7 +40,6 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
     process.env["STOCKAGE_RACINE"] = await mkdtemp(path.join(tmpdir(), "file-assistant-"));
     process.env["ANTHROPIC_API_KEY"] = "simulated-not-a-key";
     process.env["DEEPSEEK_API_KEY"] = "simulated-not-a-key";
-    delete process.env["QWEN_API_KEY"];
     s = await monterUneSociete(`file-assistant-${Date.now()}`);
     jeton = emettreJeton(s.gens.amel, new Date());
 
