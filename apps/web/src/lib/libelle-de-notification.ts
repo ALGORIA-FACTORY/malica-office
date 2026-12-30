@@ -238,8 +238,25 @@ const ATTENDENT_UN_GESTE: ReadonlySet<string> = new Set([
   "abonnement.ferme",
 ]);
 
-export function attendUnGeste(n: { kind: string; readAt: string | null }): boolean {
-  return n.readAt === null && ATTENDENT_UN_GESTE.has(n.kind);
+/**
+ * Une demande faite À LA COMPTABILITÉ (rappeler ou supprimer une pièce envoyée) : la
+ * société l'a posée, la comptabilité y répond. Personne n'a de geste à faire ici. Celle
+ * d'un siège à son propriétaire (`chez`), elle, attend bien sa réponse.
+ */
+export function attendLaComptabilite(kind: string, payload: unknown): boolean {
+  return (
+    kind === "piece.demande" && (payload as { chez?: unknown } | null)?.chez !== "proprietaire"
+  );
+}
+
+export function attendUnGeste(n: {
+  kind: string;
+  readAt: string | null;
+  payload: unknown;
+}): boolean {
+  return (
+    n.readAt === null && ATTENDENT_UN_GESTE.has(n.kind) && !attendLaComptabilite(n.kind, n.payload)
+  );
 }
 
 /**
