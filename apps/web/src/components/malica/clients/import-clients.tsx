@@ -19,6 +19,7 @@ import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP } from "@/components/malica/clients/fiche-client";
+import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -70,6 +71,7 @@ export function ImportClients({
   const [collaborateur, setCollaborateur] = useState("");
   const [forfait, setForfait] = useState("");
   const [offre, setOffre] = useState("");
+  const [langue, setLangue] = useState(LANGUE_PROPOSEE);
   const [progres, setProgres] = useState(0);
   const [bilan, setBilan] = useState<Bilan | null>(null);
   const enCours = etape === 3 && progres > 0 && !bilan;
@@ -156,7 +158,7 @@ export function ImportClients({
               adresse: l.adresse || null,
             });
             b.ouverts++;
-            const invitation = await office().identity.inviterContact(d.id, l.email);
+            const invitation = await office().identity.inviterContact(d.id, l.email, langue);
             if (invitation.courriel === "envoye") b.invites++;
             else
               b.echecs.push({
@@ -473,6 +475,15 @@ export function ImportClients({
                     </span>
                   )}
                 </label>
+                <LangueDeLInvitation
+                  langue={langue}
+                  onChange={setLangue}
+                  classes={{
+                    champ: "block",
+                    titre: "text-[11px] font-semibold text-text-2",
+                    liste: CHAMP,
+                  }}
+                />
                 {commerce ? (
                   <label className="block">
                     <span className="text-[11px] font-semibold text-text-2">

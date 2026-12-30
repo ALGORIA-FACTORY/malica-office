@@ -194,7 +194,7 @@ describe("ce que le forfait couvre", () => {
   it("une prestation tapée mais pas encore ajoutée part avec le mandat, ou reste à l'écran", async () => {
     monde.mandats = [MANDAT];
     rendre(<MandatDuClient clientTenantId="pme-1" clientName="Atelier Samia" />);
-    const champ = await screen.findByLabelText<HTMLInputElement>("cab.hono.couverture.ajouter");
+    const champ = await screen.findByLabelText<HTMLInputElement>("cab.hono.couverture");
     fireEvent.change(champ, { target: { value: "Déclarations mensuelles" } });
     fireEvent.change(screen.getByLabelText("cab.hono.delai"), { target: { value: "45" } });
     fireEvent.click(screen.getByText("cab.hono.mandat.enregistrer").closest("button")!);

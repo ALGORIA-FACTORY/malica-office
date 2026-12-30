@@ -125,9 +125,8 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
   });
 
   /*
-   * Arabe : le CHOIX du mot revient à un relecteur arabe (décision déclarée, jamais prise ici). Ces deux épreuves
-   * tiennent ce qui se tient sans lui : l'inventaire de ce qui reste dit autrement ne grossit pas. Ajouter une
-   * clé qui dit « مكتب محاسبة » ou un quatrième mot pour « mandat » fait rougir : on le décide alors, on ne le subit pas.
+   * Arabe : « مكتب محاسبة » ne se dit que dans la tour, là où il désigne un client d'ALGORIA. Ajouter une clé qui
+   * le porte fait rougir : on le décide alors, on ne le subit pas.
    */
   it("structure comptable — ar hors PME : « مكتب محاسبة » reste confiné aux quatre clés de la tour déjà recensées", () => {
     const recensees = [
@@ -145,36 +144,15 @@ describe("le vocabulaire est le même partout (UX-07)", () => {
     expect(portent.filter((k) => k.startsWith("pme."))).toEqual([]);
   });
 
-  it("mandat — ar : trois mots recensés (تكليف, وكالة, تفويض), et rien de plus dispersé qu'aujourd'hui", () => {
-    // « وكال » : le singulier وكالة et le pluriel وكالات sont le même mot ; selon le nombre, la phrase dit l'un ou l'autre.
-    const MOTS = ["تكليف", "وكال", "تفويض"] as const;
-    const portent = Object.keys(dict("fr")).filter((k) =>
-      MANDAT_FR.test(SANS_VARIABLES(dict("fr")[k]!)),
-    );
-    const parMot = Object.fromEntries(
-      MOTS.map((m) => [
-        m,
-        portent.filter((k) => SANS_VARIABLES(dict("ar")[k]!).includes(m)).length,
-      ]),
-    );
-    const sansAucun = portent.filter(
-      (k) => !MOTS.some((m) => SANS_VARIABLES(dict("ar")[k]!).includes(m)),
-    ).length;
-    // plafonds = l'état relevé le 02/12/2026 ; en dessous, c'est une unification en marche (bienvenue), au-dessus une dérive
-    // 44 depuis le 03/12/2026 : un refus nouveau (refus.abonnement.sans_mandat_accepte)
-    // porte ce mot, sans en ajouter un quatrième.
-    // 46 depuis le 03/12/2026 (D-01) : l'origine exacte du client se dit
-    // (cab.cli.abo.mandatNonAccepte, cab.cli.abo.ligne.apresMandat), avec ce même mot.
-    // 47 depuis le 03/12/2026 : la règle du comptable interne sous mandat externe se dit
-    // avant l'invitation (pme.inviterCompta.interneSousMandat), avec ce même mot.
-    expect(parMot["تكليف"]).toBeLessThanOrEqual(47);
-    expect(parMot["وكال"]).toBeLessThanOrEqual(58);
-    expect(parMot["تفويض"]).toBeLessThanOrEqual(7);
-    expect(sansAucun).toBeLessThanOrEqual(20);
-    expect(portent.length).toBeGreaterThanOrEqual(1);
+  /*
+   * « تكليف » : la mission confiée à la comptabilité, comme « محاسبة مكلّفة » et comme les courriels le disent déjà.
+   * « وكالة » et « توكيل » restent à la procuration (Code des obligations et des contrats, livre du mandat), qui est
+   * une autre pièce ; « تفويض » dit une délégation de pouvoirs.
+   */
+  it("mandat — ar : là où le français dit « mandat », l'arabe dit « تكليف », jamais « وكالة », « توكيل » ni « تفويض »", () => {
+    const fautes = Object.keys(dict("fr"))
+      .filter((k) => MANDAT_FR.test(SANS_VARIABLES(dict("fr")[k]!)))
+      .filter((k) => /وكال|توكيل|تفويض|فوّض/.test(SANS_VARIABLES(dict("ar")[k]!)));
+    expect(fautes).toEqual([]);
   });
-
-  it.todo(
-    "mandat et structure comptable — ar : UN seul mot par notion — le choix (et les accords) à faire valider par un relecteur arabe avant de rien changer",
-  );
 });

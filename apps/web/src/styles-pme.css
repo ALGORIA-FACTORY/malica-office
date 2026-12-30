@@ -2318,8 +2318,8 @@
 [data-surface="pme"] [data-ecran="parametres"] .invite .role li{position:relative;font-size:.78125rem;line-height:1.4;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .role li::before{content:"";position:absolute;inset-inline-start:-1.125rem;top:.3125rem;width:9px;height:5px;border-left:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(-45deg)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .champ{display:grid;gap:.5rem}
-[data-surface="pme"] [data-ecran="parametres"] .invite .champ input{min-height:50px;padding:0 1rem;border-radius:14px;border:1px solid color-mix(in srgb,var(--tx) 14%,transparent);background:var(--d2);color:var(--tx);font-family:inherit;font-size:1rem}
-[data-surface="pme"] [data-ecran="parametres"] .invite .champ input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+[data-surface="pme"] [data-ecran="parametres"] .invite .champ :is(input,select){min-height:50px;padding:0 1rem;border-radius:14px;border:1px solid color-mix(in srgb,var(--tx) 14%,transparent);background:var(--d2);color:var(--tx);font-family:inherit;font-size:1rem}
+[data-surface="pme"] [data-ecran="parametres"] .invite .champ :is(input,select):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 [data-surface="pme"] [data-ecran="parametres"] .invite .cout{margin:0;font-size:.75rem;line-height:1.45;color:var(--t2);text-align:center}
 [data-surface="pme"] [data-ecran="parametres"] .invite .ok{margin:0;font-size:.8125rem;color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .attente{display:grid;gap:.5rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--tx) 8%,transparent)}

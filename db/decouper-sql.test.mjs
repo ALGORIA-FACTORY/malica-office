@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { decouperSql } from "./decouper-sql.mjs";
+import { decouperSql, sansBornesDeTransaction } from "./decouper-sql.mjs";
 
 test("deux instructions simples", () => {
   assert.deepEqual(decouperSql("select 1;\nselect 2;"), ["select 1", "select 2"]);
@@ -42,4 +42,21 @@ test("une instruction faite seulement de commentaires n'existe pas", () => {
 
 test("la dernière instruction n'a pas besoin de point-virgule", () => {
   assert.deepEqual(decouperSql("select 1;\nselect 2"), ["select 1", "select 2"]);
+});
+
+test("les bornes de transaction d'un fichier s'effacent, sans déplacer une ligne ni toucher un corps", () => {
+  const fichier = [
+    "begin;",
+    "create function f() returns void as $$",
+    "begin",
+    "  perform 1;",
+    "end; $$ language plpgsql;",
+    "-- commit; dans une phrase",
+    "COMMIT ;",
+    "analyze t;",
+  ];
+  const attendu = [...fichier];
+  attendu[0] = "";
+  attendu[6] = "";
+  assert.equal(sansBornesDeTransaction(fichier.join("\n")), attendu.join("\n"));
 });

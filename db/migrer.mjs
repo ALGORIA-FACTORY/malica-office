@@ -46,7 +46,7 @@ import { fileURLToPath } from "node:url";
 
 import pg from "pg";
 
-import { decouperSql } from "./decouper-sql.mjs";
+import { decouperSql, sansBornesDeTransaction } from "./decouper-sql.mjs";
 import { verifierLEncodageDeLaBase } from "./encodage-de-la-base.mjs";
 import { migrationsEnRetard } from "./ordre-des-migrations.mjs";
 
@@ -101,8 +101,7 @@ function sansMetaCommandes(nom, sql) {
 
 const client = new pg.Client({ connectionString: urlDeLaBase() });
 // Un avertissement de migration (« cette table reste en place ») se lit dans le journal du
-// déploiement ; sans écoute, `pg` le jette. Seul `raise warning` (01000) passe : ni les `notice`,
-// ni les « there is already a transaction in progress » des fichiers qui portent leur `begin`.
+// déploiement ; sans écoute, `pg` le jette. Seul `raise warning` (01000) passe, jamais un `notice`.
 client.on("notice", (n) => {
   if (n.severity === "WARNING" && n.code === "01000")
     console.warn(`  avertissement : ${n.message}`);
@@ -184,7 +183,7 @@ try {
         await enregistrer();
       } else {
         await client.query("begin");
-        await client.query(sql);
+        await client.query(sansBornesDeTransaction(sql));
         await enregistrer();
         await client.query("commit");
       }

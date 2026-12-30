@@ -260,7 +260,7 @@ export function RetenueDuReglement({
             />
           </label>
           {lu.illisible ? (
-            <p role="alert" className="text-[11.5px] text-signal-warn">
+            <p role="alert" className="text-[11.5px] text-signal-stop">
               {t("cab.retenue.montantIllisible")}
             </p>
           ) : null}

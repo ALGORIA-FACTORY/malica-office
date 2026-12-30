@@ -72,7 +72,7 @@ const MOYENS: Record<string, MessageKey> = {
   autre: "cab.hono.moyen.autre",
 };
 const BOUTON_ENCRE =
-  "border border-foreground bg-foreground px-4 py-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-marigold hover:border-marigold hover:text-foreground disabled:opacity-40";
+  "border border-foreground bg-foreground px-4 py-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-background hover:bg-foreground/85 disabled:opacity-40";
 const BOUTON_PIERRE =
   "border border-border bg-card px-4 py-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] hover:bg-accent disabled:opacity-40";
 
@@ -163,7 +163,7 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
       label: t("cab.hono.kpi.reste"),
       value: s ? montant(s.resteDu, locale) : "—",
       context: s ? t("cab.hono.kpi.reste.ctx", { count: s.nbOuvertes, devise }) : "",
-      tone: "text-marigold",
+      tone: "text-etat-warn",
     },
     {
       key: "retard",
@@ -334,7 +334,7 @@ function Facturation({ mois, today, dateLongue, compteADate, somme, moisLong }: 
         {["", "brouillon", "emise", "payee", "annulee"].map((k) => (
           <Chip key={k} active={filtre === k} onClick={() => setFiltre(k)}>
             {k ? t(STATUTS[k]!) : t("cab.hono.filtre.toutes")}
-            <span className="num ms-1.5 opacity-60">{comptes[k] ?? 0}</span>
+            <span className="num ms-1.5 opacity-70">{comptes[k] ?? 0}</span>
           </Chip>
         ))}
       </div>
@@ -655,7 +655,7 @@ function NouvelleFacture({ mois, onCree }: { mois: string; onCree: () => void })
           })}
         </p>
       ) : client ? (
-        <p className="text-[11.5px] text-marigold">{t("cab.hono.nouvelle.sansMandat")}</p>
+        <p className="text-[11.5px] text-etat-warn">{t("cab.hono.nouvelle.sansMandat")}</p>
       ) : null}
 
       {erreur ? <p className="text-[12px] text-signal-stop">{erreur}</p> : null}
@@ -1086,7 +1086,7 @@ function FormulaireMandat({
                       aria-hidden
                       className={cn(
                         "h-[11px] w-[11px] border",
-                        on ? "border-background bg-marigold" : "border-border bg-card",
+                        on ? "border-background bg-background" : "border-border bg-card",
                       )}
                     />
                     <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">
@@ -1236,10 +1236,15 @@ function FormulaireMandat({
                         }
                       }}
                       placeholder={t("cab.hono.couverture.ajouter")}
-                      aria-label={t("cab.hono.couverture.ajouter")}
+                      aria-label={t("cab.hono.couverture")}
                       className={cn(CHAMP, "w-[200px]")}
                     />
-                    <button type="button" onClick={ajouterCouverture} className={BOUTON_PIERRE}>
+                    <button
+                      type="button"
+                      onClick={ajouterCouverture}
+                      aria-label={t("cab.hono.couverture.ajouter")}
+                      className={BOUTON_PIERRE}
+                    >
                       +
                     </button>
                   </li>
@@ -1254,7 +1259,7 @@ function FormulaireMandat({
       ) : null}
 
       <div className="border border-foreground bg-foreground p-4 text-background">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-marigold-on-ink">
+        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-background">
           {t("cab.hono.mandat.resume.titre", { client: clientName })}
         </p>
         <p className="mt-2 max-w-[60ch] text-[13px] leading-[1.65] text-background/80">
@@ -1270,7 +1275,6 @@ function FormulaireMandat({
             : ""}{" "}
           {delai ? t("cab.hono.mandat.resume.delai", { count: Number(delai) }) : ""}
         </p>
-        {erreur ? <p className="mt-3 text-[12px] text-marigold-on-ink">{erreur}</p> : null}
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-background/20 pt-4">
           <BoutonDEnregistrement
             libelle={t("cab.hono.mandat.enregistrer")}
@@ -1278,13 +1282,18 @@ function FormulaireMandat({
             enCours={definir.isPending}
             faitLe={faitLe}
             inchange={inchange}
-            classe="border border-background bg-background px-4 py-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-foreground hover:bg-marigold hover:border-marigold disabled:opacity-40"
+            classe="border border-background bg-background px-4 py-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-foreground hover:bg-background/85 disabled:opacity-40"
           />
           {/* La note reste : ce qu'elle dit (le précédent se clôt, un nouveau s'ouvre,
               daté) est vrai avant comme après, et l'en-tête montre la date du nouveau. */}
           <span className="text-[11px] text-background/80">{t("cab.hono.mandat.note")}</span>
         </div>
       </div>
+      {erreur ? (
+        <p role="alert" className="text-[12px] text-etat-stop">
+          {erreur}
+        </p>
+      ) : null}
     </form>
   );
 }

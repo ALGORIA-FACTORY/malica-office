@@ -31,12 +31,22 @@ const proposer = vi.fn(async () => ({
   status: "propose",
   deja: false,
 }));
+const inviter = vi.fn(async () => ({
+  id: "i",
+  email: "dirigeant@essai.local",
+  jeton: "a".repeat(64),
+  expiresAt: "2027-01-05T00:00:00Z",
+  courriel: "envoye" as const,
+  lien: null,
+}));
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     identity: {
       examinerMatricule: async (_c: string, v: string) => examen(v),
       verificationsRestantes: async () => restantes,
       proposerMandat: proposer,
+      ouvrirDossier: async () => ({ id: "dossier" }),
+      inviterContact: (...args: []) => inviter(...args),
     },
   }),
 }));
@@ -79,6 +89,23 @@ describe("ajouter un client déjà dans Malica", () => {
     expect(screen.queryByText("cab.cli.nouveau.creer.sans")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "cab.cli.nouveau.demander" }));
     await waitFor(() => expect(proposer).toHaveBeenCalledWith("cabinet", "1234567A/A/M/000"));
+  });
+
+  it("l'adresse saisie ouvre le choix de la langue, et l'invitation part avec elle", async () => {
+    examen = () => ({ complet: true, lettre: "conforme", societe: "nouvelle" });
+    ouvrir();
+    const champs = screen.getAllByRole("textbox");
+    fireEvent.change(champs[0]!, { target: { value: "1234567A/A/M/000" } });
+    fireEvent.change(champs[1]!, { target: { value: "Société" } });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.change(champs[2]!, { target: { value: "dirigeant@essai.local" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "invitation.langue" }), {
+      target: { value: "en" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "cab.cli.nouveau.creer" }));
+    await waitFor(() =>
+      expect(inviter).toHaveBeenCalledWith("dossier", "dirigeant@essai.local", "en"),
+    );
   });
 
   it("une lettre de contrôle fausse se signale, sans fermer la saisie", async () => {

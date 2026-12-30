@@ -9,14 +9,14 @@ import { describe, it } from "node:test";
 
 import { configurationCourriel, envoyerParBrevo, type Expedition } from "./brevo.ts";
 import { courrielInvitation, envoyerInvitation } from "./invitation.ts";
-import { libellesDEssai } from "./libelles-d-essai.ts";
+import { textesDEssai } from "./libelles-d-essai.ts";
 
 const INVITATION = {
   cabinet: "Cabinet d'Expertises CADG",
   pme: "ALGORIA FACTORY SARL",
   lien: "https://app.malica.tn/invitation/" + "a".repeat(64),
   expireLe: new Date("2026-10-18T10:00:00Z"),
-  libelles: libellesDEssai("fr"),
+  textes: textesDEssai("fr", "ar"),
 };
 
 describe("le courriel d'invitation", () => {
@@ -59,6 +59,79 @@ describe("le courriel d'invitation", () => {
   });
 });
 
+describe("l'invitation bilingue", () => {
+  /** Le bloc d'une langue dans la carte, sans celui de l'autre. */
+  const bloc = (html: string, langue: string, dir: string) => {
+    const debut = html.indexOf(`<td lang="${langue}" dir="${dir}">`);
+    assert.ok(debut > 0, `le bloc ${langue}`);
+    const suivant = html.indexOf('<td lang="', debut + 1);
+    return html.slice(debut, suivant > 0 ? suivant : html.indexOf('class="m-pad" lang='));
+  };
+
+  it("un seul courriel : le français puis l'arabe, chacun avec son bouton vers le même lien", () => {
+    const { html, texte } = courrielInvitation(INVITATION);
+    assert.ok(html.indexOf('<td lang="fr" dir="ltr">') < html.indexOf('<td lang="ar" dir="rtl">'));
+    for (const [langue, dir, bouton] of [
+      ["fr", "ltr", "Rejoindre mon espace"],
+      ["ar", "rtl", "الانضمام إلى فضائي"],
+    ] as const) {
+      const b = bloc(html, langue, dir);
+      assert.ok(b.includes(`href="${INVITATION.lien}"`), langue);
+      assert.ok(b.includes(bouton), bouton);
+    }
+    assert.ok(texte.indexOf("Rejoindre mon espace") < texte.indexOf("الانضمام إلى فضائي"));
+    assert.equal(texte.split(INVITATION.lien).length - 1, 2, "le lien, dans chaque langue");
+  });
+
+  it("la date se dit dans chaque langue ; en arabe, avec les mois de Tunisie", () => {
+    const expireLe = new Date("2027-01-05T10:00:00Z");
+    const { texte } = courrielInvitation({ ...INVITATION, expireLe });
+    assert.match(texte, /5 janvier 2027/);
+    assert.match(texte, /5 جانفي 2027/);
+    const anglais = courrielInvitation({ ...INVITATION, expireLe, textes: textesDEssai("en") });
+    assert.match(anglais.texte, /5 January 2027/);
+  });
+
+  it("le matricule et l'adresse gardent leur sens dans le bloc arabe", () => {
+    const carte = {
+      matricule: "1234567A/A/M/000",
+      offre: null,
+      payeur: null,
+      invitant: null,
+      comptabiliteInvitee: null,
+    };
+    const b = bloc(courrielInvitation({ ...INVITATION, carte }).html, "ar", "rtl");
+    assert.match(b, /dir="ltr">1234567A\/A\/M\/000</);
+    assert.match(b, new RegExp(`dir="ltr"><a [^>]*href="${INVITATION.lien}"`));
+  });
+
+  it("l'objet dit les deux langues, ou le français seul au-delà de 120 caractères", () => {
+    const court = courrielInvitation({ ...INVITATION, cabinet: "Compta Nord" }).sujet;
+    assert.equal(
+      court,
+      "Compta Nord vous ouvre votre espace Malica · Compta Nord يفتح لكم فضاءكم على Malica",
+    );
+    const nom = "Société d'Expertise Comptable et de Conseil du Grand Tunis";
+    assert.equal(
+      courrielInvitation({ ...INVITATION, cabinet: nom }).sujet,
+      `${nom} vous ouvre votre espace Malica`,
+    );
+  });
+
+  it("en anglais au choix : une seule langue, sans bloc arabe", () => {
+    const c = courrielInvitation({ ...INVITATION, textes: textesDEssai("en") });
+    assert.match(c.html, /<html lang="en" dir="ltr">/);
+    assert.match(c.html, /Join my space/);
+    assert.doesNotMatch(c.html, /dir="rtl"|Rejoindre mon espace/);
+  });
+
+  it("sans nom de comptabilité, chaque langue dit le sien", () => {
+    const { texte } = courrielInvitation({ ...INVITATION, cabinet: null });
+    assert.match(texte, /Votre comptabilité a ouvert le dossier/);
+    assert.match(texte, /فتح محاسبكم ملف/);
+  });
+});
+
 describe("la carte de l'invitation (maquettes E06, E07)", () => {
   const CARTE = {
     matricule: "1234567A/A/M/000",
@@ -79,7 +152,7 @@ describe("la carte de l'invitation (maquettes E06, E07)", () => {
   it("à la comptabilité : qui invite, l'offre à la charge de la société, le mandat", () => {
     const c = courrielInvitation({
       ...INVITATION,
-      cabinet: "",
+      cabinet: null,
       pour: "comptabilite",
       carte: {
         ...CARTE,
@@ -174,7 +247,7 @@ describe("l'envoi d'une invitation", () => {
     jeton: "b".repeat(64),
     preuve: "p".repeat(43),
     expireLe: new Date("2026-10-18T10:00:00Z"),
-    libelles: libellesDEssai("fr"),
+    textes: textesDEssai("fr", "ar"),
   };
   const config = {
     cle: "cle",
