@@ -4591,6 +4591,7 @@ export const en: Dict = {
   "cab.ecriture.dateFacture": "invoice date {date}",
   "cab.ecriture.proposeParMalica": "Proposed by Malica",
   "cab.ecriture.proposee": "Proposed entry · {journal}",
+  "cab.ecriture.aSaisir": "Entry to fill in",
   "cab.ecriture.total": "Total",
   "cab.ecriture.lignes.cotes": "{debit} debit · {credit} credit",
   "cab.ecriture.lignes#one": "{count} line",

@@ -1080,11 +1080,13 @@ export function EcritureDuCabinet({
         <div className="cb-ecr-carte">
           <div className="cb-ecr-tete">
             <span className="cb-surtitre-maj">
-              {t("cab.ecriture.proposee", {
-                journal:
-                  (journaux.data ?? []).find((j) => j.code === saisie.journal)?.libelle ??
-                  saisie.journal,
-              })}
+              {saisie.journal
+                ? t("cab.ecriture.proposee", {
+                    journal:
+                      (journaux.data ?? []).find((j) => j.code === saisie.journal)?.libelle ??
+                      saisie.journal,
+                  })
+                : t("cab.ecriture.aSaisir")}
             </span>
             {depart.depart === "rien" ? null : (
               <span className="num">{saisie.date ? dateEnChiffres(saisie.date, locale) : ""}</span>

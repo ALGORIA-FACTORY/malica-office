@@ -4724,6 +4724,7 @@ export const fr = {
   "cab.ecriture.dateFacture": "date de la facture {date}",
   "cab.ecriture.proposeParMalica": "Proposé par Malica",
   "cab.ecriture.proposee": "Écriture proposée · {journal}",
+  "cab.ecriture.aSaisir": "Écriture à saisir",
   "cab.ecriture.total": "Total",
   "cab.ecriture.lignes.cotes": "{debit} au débit · {credit} au crédit",
   "cab.ecriture.lignes#one": "{count} ligne",

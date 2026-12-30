@@ -30,7 +30,6 @@ export function GrilleDEcriture({
   codesDeTaxe,
   motifsDeTva = [],
   sousLaLigne,
-  indices = false,
   compteAChoisir = false,
   totalDebit,
   totalCredit,
@@ -49,8 +48,6 @@ export function GrilleDEcriture({
   motifsDeTva?: readonly MotifDeTvaNonDeductible[];
   /** Ce que l'écran dit sous une ligne (sa valeur dans la devise de la pièce). */
   sousLaLigne?: (i: number) => ReactNode;
-  /** Le nom du champ dans un champ vide : au téléphone, les entêtes ne se voient pas. */
-  indices?: boolean;
   /** Un compte vide est attendu (la nature de l'achat n'est pas connue) : son champ se voit. */
   compteAChoisir?: boolean;
   /** Vide quand un montant ne se lit pas. */
@@ -104,13 +101,15 @@ export function GrilleDEcriture({
                     cabinet: t("plan.origin.cabinet"),
                   }}
                   readOnly={l.lectureSeule}
-                  placeholder={indices || compteAChoisir ? compte : undefined}
+                  /* Le nom du champ dans un champ vide : au téléphone, les entêtes ne se voient pas. */
+                  placeholder={compte}
                 />
                 <input
                   type="text"
                   aria-label={nom(t("cab.ecriture.ligne.libelle"), i)}
                   value={l.libelle}
                   readOnly={l.lectureSeule}
+                  placeholder={l.lectureSeule ? undefined : t("cab.ecriture.ligne.libelle")}
                   onChange={(e) => onChange(i, { libelle: e.target.value })}
                 />
                 {(["debit", "credit"] as const).map((cote) => {
@@ -121,7 +120,7 @@ export function GrilleDEcriture({
                       label={nom(champ, i)}
                       valeur={l[cote]}
                       readOnly={l.lectureSeule}
-                      placeholder={indices && !l.lectureSeule ? champ : undefined}
+                      placeholder={l.lectureSeule ? undefined : champ}
                       onChange={(v) => onChange(i, { [cote]: v })}
                     />
                   );

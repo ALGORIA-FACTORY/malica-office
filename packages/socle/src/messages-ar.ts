@@ -4695,6 +4695,7 @@ export const ar: DictArabe = {
   "cab.ecriture.dateFacture": "تاريخ الفاتورة {date}",
   "cab.ecriture.proposeParMalica": "اقترحته ماليكا",
   "cab.ecriture.proposee": "القيد المقترح · {journal}",
+  "cab.ecriture.aSaisir": "قيد للإدخال",
   "cab.ecriture.total": "المجموع",
   "cab.ecriture.lignes.cotes": "{debit} في المدين · {credit} في الدائن",
   "cab.ecriture.compte.inconnu": "غير موجود في الدليل — ستَرفضه القاعدة",
