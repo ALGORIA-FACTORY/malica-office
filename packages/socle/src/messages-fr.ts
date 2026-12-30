@@ -1912,7 +1912,7 @@ export const fr = {
   "pme.conseil.douteAvisDemande":
     "La personne a lu cette réponse de Malica et demande l’avis de sa comptabilité.",
   "pme.conseil.aConfirmerSansEnvoi":
-    "À faire confirmer par votre comptabilité : je n’ai pas pu lui transmettre cette réponse.",
+    "Je n’ai pas pu transmettre cette réponse à votre comptabilité : elle ne l’a pas relue.",
   "pme.conseil.sansCabinet":
     "Aucune comptabilité ne suit encore ce dossier : cette réponse n’a pas été relue par une comptabilité.",
   "pme.conseil.relu": "Relu et validé par votre comptable.",
@@ -1935,9 +1935,9 @@ export const fr = {
   "pme.assistant.indisponible": "Je n'ai pas pu répondre pour l'instant. Réessayez dans un moment.",
   "pme.assistant.nonVerifie": "_(non vérifié)_",
   "pme.assistant.nonVerifieNoteAvecTextes":
-    "Je n’ai pas trouvé dans les textes cités ce qui est marqué « non vérifié » : cela vient de mes connaissances générales. Le reste de la réponse repose sur ces textes. Ne l’appliquez pas avant que votre comptabilité l’ait confirmé.",
+    "Je n’ai pas trouvé dans les textes cités ce qui est marqué « non vérifié » : cela vient de mes connaissances générales. Le reste de la réponse repose sur ces textes. Ne l’appliquez pas avant de l’avoir retrouvé dans un texte officiel.",
   "pme.assistant.nonVerifieNote":
-    "Je n’ai pas trouvé ce point dans les textes : ce qui est marqué « non vérifié » vient de mes connaissances générales. Ne l’appliquez pas avant que votre comptabilité l’ait confirmé.",
+    "Je n’ai pas trouvé ce point dans les textes : ce qui est marqué « non vérifié » vient de mes connaissances générales. Ne l’appliquez pas avant de l’avoir retrouvé dans un texte officiel.",
   "pme.assistant.vide":
     "Je n'ai rien trouvé de sûr à vous répondre. Pouvez-vous préciser votre question ?",
   "pme.assistant.source.pieces": "Recherche de pièces",
@@ -1951,6 +1951,7 @@ export const fr = {
   "pme.assistant.source.ecritures": "Écritures du dossier",
   "pme.assistant.source.tiers": "Tiers du dossier",
   "pme.assistant.source.conseilSansTexte": "Conseil cité — les textes ne répondent pas",
+  "pme.assistant.source.textesDuSujet": "Textes de Malica sur ce sujet",
   "pme.assistant.source.conseil": "Conseil cité — droit en vigueur au {date}",
   "pme.assistant.source.calcul": "Calcul",
   "pme.assistant.source.ecriture": "Écriture {journal} du {date} — {libelle}",
@@ -2136,6 +2137,8 @@ export const fr = {
     "Ce modèle n'a pas de tarif en vigueur : son coût ne pourrait pas être journalisé.",
   "refus.assistant.saisie": "Réglage refusé : une valeur sort de ses bornes.",
   "pme.conseil.cite.enVigueurAu": "En vigueur au {date} : {liste}.",
+  "pme.conseil.cite.etatNonEtabli":
+    "Cités aussi, sans que leur état au {date} soit établi : {liste}.",
   "pme.conseil.cite.version": "{texte}, art. {numero} (version du {date})",
   "pme.conseil.duCabinet": "La réponse de votre comptable :",
   "pme.conseil.correction": "Votre comptable a relu ma réponse et la corrige :",
