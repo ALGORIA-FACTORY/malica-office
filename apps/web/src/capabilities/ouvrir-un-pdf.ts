@@ -47,7 +47,14 @@ export async function ouvrirUnPdf(contenu: ArrayBuffer): Promise<PDFDocumentLoad
    * worker reçu n'est pas à lui : fermer un document ne touche que ce document.
    */
   const { default: PdfWorker } = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker");
-  lecteur ??= pdfjs.PDFWorker.create({ port: new PdfWorker() });
+  if (!lecteur) {
+    const port = new PdfWorker();
+    // Un worker mort ne se réutilise pas : la prochaine ouverture (« Réessayer ») en crée un neuf.
+    port.addEventListener("error", () => {
+      lecteur = undefined;
+    });
+    lecteur = pdfjs.PDFWorker.create({ port });
+  }
   // `getDocument` transfère le tampon au worker, ce qui le détache : on lui en donne une copie.
   return pdfjs.getDocument({ data: new Uint8Array(contenu.slice(0)), worker: lecteur });
 }
