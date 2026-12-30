@@ -30,6 +30,24 @@ export function montantASaisir(valeur: string, locale: string): string {
 }
 
 /**
+ * La place d'un curseur posé dans un montant affiché (« 1 234,5 »), rapportée au même montant tel
+ * qu'il est saisi (« 1234.5 ») : après le même chiffre, les séparateurs de milliers ne comptent pas.
+ */
+export function placeDansLaSaisie(
+  affiche: string,
+  saisie: string,
+  place: number,
+  locale: string,
+): number {
+  const virgule = montant("0.0", locale).replaceAll("0", "");
+  const avant = [...affiche.slice(0, place)].filter((c) => /\d/.test(c) || c === virgule).length;
+  let vus = 0;
+  let i = 0;
+  while (vus < avant && i < saisie.length) if (/\S/.test(saisie[i++]!)) vus++;
+  return i;
+}
+
+/**
  * Un montant suivi de sa devise, séparés par une espace insécable : « 3 000,000 TND » ne se
  * coupe jamais entre le chiffre et le code, et se lit pareil sur tous les écrans.
  */

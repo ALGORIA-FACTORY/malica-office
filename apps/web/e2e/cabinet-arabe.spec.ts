@@ -6,6 +6,7 @@
 import { expect, test } from "@playwright/test";
 
 import { preparerLAppareil } from "./comptes";
+import { unMontantSeCorrige } from "./saisie-des-montants";
 
 test.beforeEach(async ({ page }) => {
   await preparerLAppareil(page, "ar");
@@ -46,3 +47,7 @@ for (const [chemin, titre] of [
     expect(plantages).toEqual([]);
   });
 }
+
+test("un montant de l'écriture se corrige au clavier et à la souris", async ({ page }) => {
+  await unMontantSeCorrige(page, "ar");
+});

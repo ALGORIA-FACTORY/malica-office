@@ -229,6 +229,7 @@ export async function lireLesReglesDeLecture(
           valeur: m.valeur === null ? null : Number(m.valeur),
         })),
       },
+      glyphes: glyphes.rows.map((g) => g.glyphe),
     },
     matricule: {
       noyau: Number(format.noyau),

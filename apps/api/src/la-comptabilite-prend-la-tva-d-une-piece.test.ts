@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import type { Utilisateur } from "./auth.ts";
+import { compteDEssai } from "./compte-d-essai.ts";
 import { sousIdentite } from "./db.ts";
 import { suivreLesDeclarations } from "./declarations-d-essai.ts";
 import { AVANT, BASE_CONFIGUREE, FACTURE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
@@ -307,5 +308,56 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     assert.equal(await s.caseDe(achat), null);
     const c = await s.aDeclarer(M1);
     assert.deepEqual([c.pieces, c.aCocher], [[achat], []]);
+  });
+
+  it("chacun lit dans la TVA du mois les pièces qu'il lit, et le total suit son droit", async () => {
+    const s = await monter();
+    const { admin, rpc } = essais;
+    const declaree = await s.inscrite("facture_achat", AVANT.le);
+    await s.prendre(declaree, M1);
+    await s.sceller(await s.declarer(M1));
+    const attend = await s.inscrite("facture_achat");
+    const sami = await compteDEssai(`tva-${randomUUID()}@essai.local`, "MotDePasseTresLong2026!");
+    assert.ok(sami);
+    // Le nombre de places de l'offre n'est pas l'objet : la ligne se pose sans ses déclencheurs.
+    const c = await admin.connect();
+    try {
+      await c.query("begin");
+      await c.query("set local session_replication_role = replica");
+      await c.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')",
+        [s.pme, sami.id],
+      );
+      await c.query("commit");
+    } finally {
+      c.release();
+    }
+    const vu = async (qui: Utilisateur) => {
+      const calcul = (await rpc(qui, "office.tvaADeclarer", s.pme, M2)) as TvaADeclarer;
+      const { rows } = await sousIdentite(qui.id, (db) =>
+        db.query<{ id: string }>(
+          "select piece_id as id from app.tva_hors_du_calcul($1, $2, '{}', $3::uuid[])",
+          [s.pme, M2, [attend]],
+        ),
+      );
+      return [calcul.aCocher.map((x) => x.pieceId), rows.map((x) => x.id), calcul.credit];
+    };
+    const entier = await vu(s.dirigeant);
+    assert.deepEqual(entier.slice(0, 2), [[attend], [attend]]);
+    assert.ok(Number(entier[2]) > 0, "le crédit du mois déposé se reporte");
+    assert.deepEqual(await vu(s.expert), entier);
+    assert.deepEqual(await vu(sami), [[], [], null]);
+
+    // Sa pièce à lui : il la lit, ici comme ailleurs.
+    await admin.query("alter table capture.pieces disable trigger user");
+    try {
+      await admin.query("update capture.pieces set created_by = $2 where id = $1", [
+        attend,
+        sami.id,
+      ]);
+    } finally {
+      await admin.query("alter table capture.pieces enable trigger user");
+    }
+    assert.deepEqual(await vu(sami), [[attend], [attend], null]);
   });
 });
