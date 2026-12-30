@@ -12,7 +12,6 @@
  * si bien que la somme des annuités égale exactement la base. Le comptable retrouve
  * ainsi à l'écriture de cession le même cumul que dans ses livres.
  */
-import { nomDeLExercice } from "../exercice";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -23,6 +22,7 @@ import {
   sortieDuPlan,
   vncNette,
 } from "../engines/immo/amortissement.ts";
+import { nomDeLExercice } from "../exercice.ts";
 
 const base = {
   currency: "TND",
