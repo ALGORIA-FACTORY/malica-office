@@ -55,6 +55,7 @@ import {
   useRemplacement,
   type SaisieDeCorrection,
 } from "./remplacement";
+import { CLE_DU_TIMBRE } from "./timbre-a-declarer";
 
 /** La saisie en cours : le nombre de chiffres du numéro manque tant que personne ne l'a donné. */
 type SaisieEnCours = Omit<SaisieDesFactures, "chiffres"> & { chiffres: number | null };
@@ -402,6 +403,7 @@ export function LesFacturesEmises() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["tour-factures-emises"] }),
         qc.invalidateQueries({ queryKey: ["tour-soldes-crediteurs"] }),
+        qc.invalidateQueries({ queryKey: CLE_DU_TIMBRE }),
       ]);
     },
     onError: echec,

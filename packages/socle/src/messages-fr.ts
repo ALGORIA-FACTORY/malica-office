@@ -6776,6 +6776,19 @@ export const fr = {
     "Cet effet d’un paiement reçu n’est pas connu de la tour : il n’a ni nom ni porte de reprise.",
   "refus.reprise.rien_a_reprendre":
     "Ce paiement n’a rien à reprendre : tout ce qui lui était reproché est déjà régularisé.",
+  "tour.timbre.titre": "Timbre à déclarer",
+  "tour.timbre.aide":
+    "Le droit de timbre des factures et des avoirs émis dans le mois. Celui d’un avoir est à notre charge.",
+  "tour.timbre.aucun": "Aucune facture émise.",
+  "tour.timbre.factures": "{count} factures : {montant}",
+  "tour.timbre.factures#one": "{count} facture : {montant}",
+  "tour.timbre.factures#other": "{count} factures : {montant}",
+  "tour.timbre.avoirs": "{count} avoirs : {montant}",
+  "tour.timbre.avoirs#one": "{count} avoir : {montant}",
+  "tour.timbre.avoirs#other": "{count} avoirs : {montant}",
+  "tour.timbre.a_regulariser": "{count} avoirs émis sans timbre, à régulariser : {montant}",
+  "tour.timbre.a_regulariser#one": "{count} avoir émis sans timbre, à régulariser : {montant}",
+  "tour.timbre.a_regulariser#other": "{count} avoirs émis sans timbre, à régulariser : {montant}",
   "tour.soldes.titre": "Soldes créditeurs",
   "tour.soldes.aide":
     "L'argent reçu et pas encore imputé à une facture : un paiement plus grand que sa facture, un lien payé deux fois, un acompte d'avant. Celui d'une société se déduit de lui-même de sa facture suivante. Un solde que rien n'attend se rembourse à la banque ou chez le prestataire, puis s'inscrit ici.",

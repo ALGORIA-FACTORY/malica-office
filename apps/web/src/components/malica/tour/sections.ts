@@ -95,6 +95,7 @@ import {
   LaQualiteDesReponses,
   LesControlesAutomatiques,
 } from "./juger-les-reponses";
+import { LeTimbreADeclarer } from "./timbre-a-declarer";
 
 /** Une section de réglage : son libellé de menu, son icône, ses cartes. */
 interface Section {
@@ -121,7 +122,13 @@ export const SECTIONS = {
   factures: {
     libelle: "tour.menu.factures",
     icone: FileText,
-    cartes: [ReglerLesFactures, LesRelevesAEncaisser, LesFacturesEmises, LesSoldesCrediteurs],
+    cartes: [
+      ReglerLesFactures,
+      LesRelevesAEncaisser,
+      LesFacturesEmises,
+      LesSoldesCrediteurs,
+      LeTimbreADeclarer,
+    ],
   },
   fiscalite: {
     libelle: "tour.menu.fiscalite",

@@ -6600,6 +6600,22 @@ export const en: Dict = {
     "This effect of a received payment is unknown to the tower: it has no name and no recovery action.",
   "refus.reprise.rien_a_reprendre":
     "This payment has nothing to recover: everything raised against it is already settled.",
+  "tour.timbre.titre": "Stamp duty to declare",
+  "tour.timbre.aide":
+    "Stamp duty on the invoices and credit notes issued in the month. We bear the one on a credit note.",
+  "tour.timbre.aucun": "No invoice issued.",
+  "tour.timbre.factures": "{count} invoices: {montant}",
+  "tour.timbre.factures#one": "{count} invoice: {montant}",
+  "tour.timbre.factures#other": "{count} invoices: {montant}",
+  "tour.timbre.avoirs": "{count} credit notes: {montant}",
+  "tour.timbre.avoirs#one": "{count} credit note: {montant}",
+  "tour.timbre.avoirs#other": "{count} credit notes: {montant}",
+  "tour.timbre.a_regulariser":
+    "{count} credit notes issued without stamp duty, to regularise: {montant}",
+  "tour.timbre.a_regulariser#one":
+    "{count} credit note issued without stamp duty, to regularise: {montant}",
+  "tour.timbre.a_regulariser#other":
+    "{count} credit notes issued without stamp duty, to regularise: {montant}",
   "tour.soldes.titre": "Credit balances",
   "tour.soldes.aide":
     "Money received and not yet applied to an invoice: a payment larger than its invoice, a link paid twice, an earlier deposit. A company's balance is deducted automatically from its next invoice. A balance nothing is waiting for is refunded at the bank or the provider, then recorded here.",
