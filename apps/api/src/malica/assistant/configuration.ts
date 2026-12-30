@@ -28,6 +28,8 @@ export interface ReglageDeLAssistant {
   reflexion_courant: Reflexion;
   reflexion_difficile: Reflexion;
   iterations_max: number;
+  /** Consultations du droit au plus dans une réponse. */
+  conseils_max: number;
   sortie_max_jetons: number;
   tours_transmis: number;
 }
@@ -109,6 +111,7 @@ export function lireConfigurationAssistant(brut: unknown): ConfigurationDeLAssis
       reflexion_courant: reflexion(r.reflexion_courant),
       reflexion_difficile: reflexion(r.reflexion_difficile),
       iterations_max: Number(r.iterations_max),
+      conseils_max: Number(r.conseils_max),
       sortie_max_jetons: Number(r.sortie_max_jetons),
       tours_transmis: Number(r.tours_transmis),
     },

@@ -130,6 +130,8 @@ export function useConversationMalica(
       arret.current = controleur;
       let nouveauFil: string | null = null;
       let reponse: string | null = null;
+      // Le serveur a dit lui-même qu'il a échoué : aucune réponse n'arrivera au fil.
+      let echecDit = false;
       const surEvenement = (ev: EvenementDeLAssistant) => {
         switch (ev.type) {
           case "debut":
@@ -170,6 +172,9 @@ export function useConversationMalica(
               outil: null,
             }));
             return;
+          case "erreur":
+            echecDit = true;
+            return;
           default:
             return;
         }
@@ -199,11 +204,12 @@ export function useConversationMalica(
            * avant de montrer une panne — le cas d'un téléphone qui passe du
            * Wi-Fi au réseau mobile au milieu d'une réponse.
            */
-          const retrouvee = nouveauFil
-            ? await retrouverLaReponse(nouveauFil, q, controleur.signal, () =>
-                majDernier((t) => ({ ...t, outil: dire("pme.assistant.reprise") })),
-              )
-            : null;
+          const retrouvee =
+            nouveauFil && !echecDit
+              ? await retrouverLaReponse(nouveauFil, q, controleur.signal, () =>
+                  majDernier((t) => ({ ...t, outil: dire("pme.assistant.reprise") })),
+                )
+              : null;
           // Revérifié ici : la réponse retrouvée ne s'écrit jamais dans un autre fil.
           if (retrouvee && !controleur.signal.aborted) {
             reponse = retrouvee.contenu;
@@ -238,6 +244,7 @@ export function useConversationMalica(
     (
       id: string,
       messages: Array<{
+        id?: string | undefined;
         role: "user" | "assistant";
         contenu: string;
         sources?: SourceDeLAssistant[] | null | undefined;
@@ -254,6 +261,8 @@ export function useConversationMalica(
           sources: m.sources ?? undefined,
           propositions: m.propositions ?? undefined,
           blocs: m.blocs ?? undefined,
+          // Sans lui, une réponse relue ne pouvait plus être jugée.
+          messageId: m.role === "assistant" ? m.id : undefined,
         })),
       );
     },

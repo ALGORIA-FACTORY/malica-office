@@ -2,15 +2,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { TexteOuvert } from "../../depots/corpus.ts";
+import type { Sommaire, TexteOuvert } from "../../depots/corpus.ts";
 import { enPassage, unFragment } from "../conseil/fournisseurs-simules.ts";
 import { executerOutil, type ContexteDesOutils } from "./outils.ts";
 
-const contexte = (ouvert: TexteOuvert | null, demandes: unknown[] = []): ContexteDesOutils =>
+const VIDE: Sommaire = { total: 0, articles: [], partie: 1, parties: 1 };
+
+const contexte = (
+  ouvert: TexteOuvert | null,
+  demandes: unknown[] = [],
+  sommaire: Sommaire = VIDE,
+): ContexteDesOutils =>
   ({
     api: {
       rpc: async (depot: string, methode: string, args: unknown[]) => {
         if (`${depot}.${methode}` === "conseil.nomsDesCorpus") return {};
+        if (methode === "sommaireDuTexte") return sommaire;
         demandes.push(args[0]);
         return ouvert;
       },
@@ -71,6 +78,36 @@ describe("ouvrir un texte du corpus", () => {
       numero: "404",
     });
     assert.equal(r.ok, false);
-    assert.match(JSON.stringify(r), /n'a pas de texte CTVA art\. 404/);
+    assert.match(JSON.stringify(r), /n'a aucun texte sous le code CTVA/);
+  });
+
+  it("un article absent d'un texte qui est au corpus ne fait pas dire que le texte manque", async () => {
+    const r = await executerOutil(
+      contexte(null, [], { ...VIDE, total: 12, articles: [] }),
+      "texte_ouvrir",
+      { corpus: "CTVA", numero: "404" },
+    );
+    assert.equal(r.ok, false);
+    assert.match(JSON.stringify(r), /12/);
+    assert.match(JSON.stringify(r), /sommaire/);
+  });
+
+  it("sans numéro, le texte s'ouvre sur son sommaire", async () => {
+    const r = await executerOutil(
+      contexte(null, [], {
+        total: 2,
+        articles: [
+          { corpus: "ESSAI", numero: "1", debut: "Le champ de la loi." },
+          { corpus: "ESSAI", numero: "2", debut: "L'autorisation d'exercer." },
+        ],
+        partie: 1,
+        parties: 1,
+      }),
+      "texte_ouvrir",
+      { corpus: "ESSAI" },
+    );
+    assert.ok(r.ok);
+    assert.match(r.sources[0]!.texte, /1.*Le champ de la loi\./);
+    assert.match(r.sources[0]!.texte, /2.*L'autorisation d'exercer\./);
   });
 });
