@@ -204,6 +204,9 @@ begin
   if not app.is_platform() then
     raise exception 'refus.reserve.plateforme' using errcode = '42501';
   end if;
+  -- Deux avoirs de la même facture se décident l'un après l'autre : le second compte ce que le premier a
+  -- crédité, et deux petits avoirs simultanés ne passent pas sous le montant.
+  perform pg_advisory_xact_lock(hashtextextended('avoir-decide:' || p_facture::text, 0));
   if p_suite = 'remplacee' then
     if p_montant_ht is not null then
       raise exception 'refus.avoir.montant_invalide' using errcode = 'check_violation';
@@ -219,10 +222,7 @@ begin
     return facturation.avoir_creer(p_facture, p_raison, p_montant_ht, auth.uid(), null, null,
                                    p_erreur, p_suite, p_arret_le);
   end if;
-  -- La demande attend une seconde personne de la tour. Deux demandes de la même facture se suivent : la
-  -- seconde lit ce que la première a écrit.
-  perform pg_advisory_xact_lock(hashtextextended('avoir:' || p_facture::text, 0));
-  c := facturation.avoir_chiffrer(p_facture, p_raison, p_montant_ht, null, p_erreur, p_suite, p_arret_le);
+  -- La demande attend une seconde personne de la tour.
   insert into facturation.avoirs_demandes (origine_id, raison, motif_cle, montant_ht, demandee_par,
                                           erreur_de_la_plateforme, suite, arret_le, correction)
   values (p_facture, c ->> 'raison', c ->> 'motif_cle', (c ->> 'montant_ht')::numeric, auth.uid(),
@@ -271,6 +271,7 @@ begin
   if d.demandee_par = auth.uid() then
     raise exception 'refus.avoir.validation_par_un_autre' using errcode = 'check_violation';
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('avoir-decide:' || d.origine_id::text, 0));
   -- Rechiffrée à la validation : si la facture a changé d'état depuis (un autre avoir), la
   -- demande échoue, nommément. Son propre motif ne la bloque pas.
   if d.suite = 'remplacee' then

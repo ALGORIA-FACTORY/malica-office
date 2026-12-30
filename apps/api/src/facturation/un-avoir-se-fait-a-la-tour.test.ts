@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type pg from "pg";
+import pg from "pg";
 
 import { facturation } from "../depots/facturation.ts";
 import { tour } from "../depots/tour.ts";
@@ -799,6 +799,27 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
           [avoir.avoir_id],
         );
         assert.deepEqual(rows, [{ emis_par: s.operateur, valide_par: second }]);
+      });
+    });
+
+    it("deux avoirs simultanés de la même facture se décident l'un après l'autre", async () => {
+      await aBlanc(async (db) => {
+        const { s, facture } = await uneFactureEmise(db);
+        const autre = new pg.Client({ connectionString: ADMIN });
+        await autre.connect();
+        try {
+          await autre.query("begin");
+          await autre.query(
+            "select pg_advisory_xact_lock(hashtextextended('avoir-decide:' || $1::text, 0))",
+            [facture.id],
+          );
+          await db.query("set local lock_timeout = '200ms'");
+          assert.match(await refuseEnTour(db, s.operateur, facture.id, RAISON, 1), /lock timeout/);
+          await db.query("set local lock_timeout = 0");
+        } finally {
+          await autre.end();
+        }
+        assert.equal((await emettre(db, s.operateur, facture.id, RAISON, 1)).en_attente, false);
       });
     });
 
