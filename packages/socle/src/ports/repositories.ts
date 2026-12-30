@@ -720,6 +720,8 @@ export interface MessageDuFil {
   propositions?: PropositionDAction[] | null | undefined;
   /** Les blocs que la réponse montrait (chiffre clé, tableau) ; nul sinon. */
   blocs?: BlocDeReponse[] | null | undefined;
+  /** La réponse est d'un domaine que la comptabilité peut recevoir (`FinDeLaReponse`). */
+  partageable?: boolean | undefined;
 }
 
 export interface JurisdictionPack {
@@ -5680,6 +5682,8 @@ export interface ContexteConseil {
   cabinetNom: string | null;
   seuil: number | null;
   appelantMembre: boolean;
+  /** Les domaines que la comptabilité peut recevoir ; tout autre reste à la personne. */
+  domainesPartages: string[];
 }
 
 export interface ConseilRepository {

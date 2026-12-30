@@ -272,13 +272,15 @@ const SOUS_MANDAT = {
   cabinetNom: "Cabinet d'essai",
   seuil: null,
   appelantMembre: true,
+  domainesPartages: ["fiscal", "comptable"],
 };
 
 function dossierFictif(
   options: {
     anthropicEpuise?: boolean;
     deepseekEpuise?: boolean;
-    contexte?: { cabinetId: string | null; appelantMembre: boolean } | undefined;
+    contexte?:
+      { cabinetId: string | null; appelantMembre: boolean; domainesPartages: string[] } | undefined;
     /** Le mode de relecture lu en base ; absent, le serveur retient. */
     relecture?: "annoncer" | "retenir";
     /** La file du cabinet refuse l'écriture. */
@@ -746,6 +748,7 @@ function resultatsDeLaRequete(req: RequeteVue): Array<{ source: string; texte: s
 const CONCLUSION_GENERALE = {
   conseil: false,
   portee: "generale",
+  domaine: "fiscal",
   certitude: 1,
   doute: null,
   theme: null,
@@ -1333,6 +1336,7 @@ const REPONSE_DOSSIER = "Oui, votre société doit retenir à la source sur ce l
 const CONCLUSION_DOSSIER = {
   conseil: true,
   portee: "dossier",
+  domaine: "fiscal",
   certitude: 0.6,
   doute: "Le régime du bailleur n'est pas connu.",
   theme: "Retenue à la source sur loyer",
@@ -1426,6 +1430,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
     assert.equal(r.fin.reponse, RELECTURE);
     assert.equal(r.range?.contenu, RELECTURE, "le fil garde le message de relecture");
     assert.equal(r.file.length, 1, "la file du cabinet reçoit la réponse");
+    assert.equal(r.fin.partageable, true);
     const remise = r.file[0]!;
     assert.equal(remise["reponse"], REPONSE_DOSSIER);
     assert.equal(remise["statut"], "en_attente");
@@ -1445,6 +1450,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
     const r = await poserAuCabinet(SOUS_MANDAT, generale, {
       ...CONCLUSION_DOSSIER,
       portee: "generale",
+      domaine: "fiscal",
     });
     assert.equal(r.textes, generale);
     assert.equal(r.file.length, 0);
@@ -1456,7 +1462,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
 
   it("sans cabinet engagé : la réponse part en direct, rien n'attend", async () => {
     const r = await poserAuCabinet(
-      { cabinetId: null, appelantMembre: true },
+      { cabinetId: null, appelantMembre: true, domainesPartages: ["fiscal", "comptable"] },
       REPONSE_DOSSIER,
       CONCLUSION_DOSSIER,
     );
@@ -1473,6 +1479,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
     assert.deepEqual(r.fin.mesure.conclusion, {
       conseil: true,
       portee: "dossier",
+      domaine: "fiscal",
       certitude: 0.6,
       doute: "Le régime du bailleur n'est pas connu.",
       theme: "Retenue à la source sur loyer",
@@ -1481,7 +1488,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
 
   it("le cabinet qui interroge le dossier de son client : en direct, il ne se relit pas", async () => {
     const r = await poserAuCabinet(
-      { cabinetId: "cab", appelantMembre: false },
+      { cabinetId: "cab", appelantMembre: false, domainesPartages: ["fiscal", "comptable"] },
       REPONSE_DOSSIER,
       CONCLUSION_DOSSIER,
     );
@@ -1490,24 +1497,34 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
     assert.ok(r.journal.indexOf("ecran:texte") < r.journal.indexOf("claude:conclusion"));
   });
 
-  it("sans conclusion : la portée est incertaine, la réponse est retenue", async () => {
+  it("sans conclusion : la question n'est pas classée, elle reste à la personne", async () => {
     const r = await poserAuCabinet(SOUS_MANDAT, REPONSE_DOSSIER, null);
-    assert.equal(r.textes, RELECTURE);
-    assert.ok(!JSON.stringify(r.evenements).includes("doit retenir"));
-    assert.equal(r.file.length, 1);
-    assert.equal(r.file[0]!["reponse"], REPONSE_DOSSIER);
-    assert.equal(r.file[0]!["certitude"], 0);
-    assert.equal(r.file[0]!["theme"], null);
+    assert.equal(r.textes, REPONSE_DOSSIER);
+    assert.equal(r.file.length, 0);
+    assert.equal(r.fin.auCabinet, false);
   });
 
-  it("une conclusion mal formée ne vaut pas conclusion : retenue", async () => {
+  it("un avis qui engage, dans un domaine privé ou inconnu, ne part pas au cabinet", async () => {
+    for (const domaine of ["general", "social", "juridique", "analyse", "inconnu", undefined]) {
+      const r = await poserAuCabinet(SOUS_MANDAT, REPONSE_DOSSIER, {
+        ...CONCLUSION_DOSSIER,
+        domaine,
+      });
+      assert.ok(r.textes.startsWith(REPONSE_DOSSIER), String(domaine));
+      assert.equal(r.file.length, 0, String(domaine));
+      assert.equal(r.fin.partageable, false, "l'écran n'offre pas « Demander l'avis »");
+    }
+  });
+
+  it("une conclusion mal formée ne vaut pas conclusion : rien ne part", async () => {
     const r = await poserAuCabinet(SOUS_MANDAT, REPONSE_DOSSIER, {
       ...CONCLUSION_DOSSIER,
       portee: "generale",
+      domaine: "fiscal",
       conseil: "non",
     });
-    assert.equal(r.textes, RELECTURE);
-    assert.equal(r.file.length, 1);
+    assert.ok(r.textes.startsWith(REPONSE_DOSSIER));
+    assert.equal(r.file.length, 0);
   });
 
   it("le repli DeepSeek retient seul (askMalica) : l'agent n'en dépose pas une seconde", async () => {
@@ -1570,11 +1587,10 @@ describe("en mode « annoncer », la réponse à relire s'affiche et part au cab
     );
   });
 
-  it("sans conclusion : la réponse s'affiche quand même, annoncée et envoyée", async () => {
+  it("sans conclusion : la réponse s'affiche, et rien n'est annoncé ni envoyé", async () => {
     const r = await poserAuCabinet(SOUS_MANDAT, REPONSE_DOSSIER, null, { relecture: "annoncer" });
-    assert.ok(r.textes.startsWith(REPONSE_DOSSIER));
-    assert.ok(r.textes.endsWith(A_CONFIRMER));
-    assert.equal(r.file.length, 1);
+    assert.equal(r.textes, REPONSE_DOSSIER);
+    assert.equal(r.file.length, 0);
   });
 
   it("question générale : rien n'est annoncé, rien ne part au cabinet", async () => {
@@ -1592,7 +1608,7 @@ describe("en mode « annoncer », la réponse à relire s'affiche et part au cab
 
   it("sans cabinet : la réponse dit de la faire confirmer, sans annonce d'un envoi impossible", async () => {
     const r = await poserAuCabinet(
-      { cabinetId: null, appelantMembre: true },
+      { cabinetId: null, appelantMembre: true, domainesPartages: ["fiscal", "comptable"] },
       REPONSE_DOSSIER,
       CONCLUSION_DOSSIER,
       { relecture: "annoncer" },
@@ -1604,9 +1620,16 @@ describe("en mode « annoncer », la réponse à relire s'affiche et part au cab
 
   it("sans cabinet, une règle générale ne s'annonce pas", async () => {
     const r = await poserAuCabinet(
-      { cabinetId: null, appelantMembre: true },
+      { cabinetId: null, appelantMembre: true, domainesPartages: ["fiscal", "comptable"] },
       "Le taux se lit dans le code.",
-      { conseil: true, portee: "generale", certitude: 1, doute: null, theme: "Taux" },
+      {
+        conseil: true,
+        portee: "generale",
+        domaine: "fiscal",
+        certitude: 1,
+        doute: null,
+        theme: "Taux",
+      },
       { relecture: "annoncer" },
     );
     assert.equal(r.textes, "Le taux se lit dans le code.");
@@ -1675,13 +1698,12 @@ describe("une réponse arrêtée par sa longueur le dit", () => {
   const poser = (claude: ClientEnFlux, contexte = SOUS_MANDAT) =>
     poserAuCabinet(contexte, "", null, { relecture: "annoncer", claude: () => claude });
 
-  it("la réponse coupée le dit à l'écran, au fil et à la comptabilité", async () => {
+  it("la réponse coupée le dit à l'écran et au fil ; non classée, elle ne part pas", async () => {
     for (const arret of ["max_tokens", "model_context_window_exceeded"]) {
       const r = await poser(claudeCoupe(ENTAME, undefined, arret));
-      assert.equal(r.textes, `${ENTAME}\n\n${COUPEE}\n\n${A_CONFIRMER}`);
+      assert.equal(r.textes, `${ENTAME}\n\n${COUPEE}`);
       assert.equal(r.range?.contenu, r.fin.reponse);
-      assert.equal(r.file.length, 1);
-      assert.equal(r.file[0]!["reponse"], `${ENTAME}\n\n${COUPEE}`);
+      assert.equal(r.file.length, 0);
     }
   });
 
@@ -1700,15 +1722,15 @@ describe("une réponse arrêtée par sa longueur le dit", () => {
     }
   });
 
-  it("coupée pendant sa conclusion : la réponse est entière, et relue faute de conclusion", async () => {
+  it("coupée pendant sa conclusion : la réponse est entière, et reste privée faute de conclusion", async () => {
     const r = await poser(claudeCoupe(REPONSE_DOSSIER, CONCLURE));
-    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${A_CONFIRMER}`);
-    assert.equal(r.file[0]!["reponse"], REPONSE_DOSSIER);
+    assert.equal(r.textes, REPONSE_DOSSIER);
+    assert.equal(r.file.length, 0);
   });
 
   it("une réponse finie ne change pas", async () => {
     const r = await poser(claudeCoupe(REPONSE_DOSSIER, undefined, "end_turn"));
-    assert.equal(r.textes, `${REPONSE_DOSSIER}\n\n${A_CONFIRMER}`);
+    assert.equal(r.textes, REPONSE_DOSSIER);
   });
 });
 
@@ -1845,7 +1867,13 @@ describe("une phrase perdue se dit au modèle, qui récrit sa réponse", () => {
 
 describe("ce qui part au navigateur", () => {
   it("ni modèle, ni mesure, ni nom d'outil, ni phrase retirée : des étiquettes et un compte", async () => {
-    const { api } = dossierFictif({ contexte: { cabinetId: null, appelantMembre: true } });
+    const { api } = dossierFictif({
+      contexte: {
+        cabinetId: null,
+        appelantMembre: true,
+        domainesPartages: ["fiscal", "comptable"],
+      },
+    });
     const { fin, evenements } = await rejouer(
       {
         tenantId: TENANT,
@@ -1986,7 +2014,14 @@ const SANS_TEXTE: EtapeSimulee[] = [
   {
     texte:
       "Je n'ai pas trouvé ce point dans les textes. Cette taxe est en général de 7 % du prix. Elle se déclare avec les autres taxes.",
-    conclusion: { conseil: true, portee: "generale", certitude: 0.3, doute: null, theme: null },
+    conclusion: {
+      conseil: true,
+      portee: "generale",
+      domaine: "fiscal",
+      certitude: 0.3,
+      doute: null,
+      theme: null,
+    },
   },
 ];
 
@@ -2037,7 +2072,11 @@ describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre
   it("sans cabinet : la réponse marquée part, avec la note, sans annonce d'un envoi", async () => {
     const r = await poserSansTexte(SANS_TEXTE, {
       ...MARQUER,
-      contexte: { cabinetId: null, appelantMembre: true },
+      contexte: {
+        cabinetId: null,
+        appelantMembre: true,
+        domainesPartages: ["fiscal", "comptable"],
+      },
     });
     assert.ok(r.textes.includes(NON_VERIFIE));
     assert.ok(r.textes.endsWith(NOTE_NON_VERIFIE));
@@ -2083,7 +2122,11 @@ describe("sans texte dans le corpus, Malica répond et marque ce qu'elle chiffre
     assert.equal(avec.file[0]!["doute"], message("fr", "pme.conseil.douteNonVerifieAvecTextes"));
     const seule = await poserSansTexte(etapes, {
       ...MARQUER,
-      contexte: { cabinetId: null, appelantMembre: true },
+      contexte: {
+        cabinetId: null,
+        appelantMembre: true,
+        domainesPartages: ["fiscal", "comptable"],
+      },
     });
     assert.ok(seule.textes.endsWith(message("fr", "pme.assistant.nonVerifieNoteAvecTextes")));
   });
@@ -2162,7 +2205,14 @@ function claudeQuiConclutSurDemande(
 
 describe("le modèle qui répond sans conclure se voit demander sa conclusion", () => {
   const INFLATION = "L'inflation est une hausse générale et durable des prix.";
-  const GENERALE = { conseil: false, portee: "generale", certitude: 1, doute: null, theme: null };
+  const GENERALE = {
+    conseil: false,
+    portee: "generale",
+    domaine: "fiscal",
+    certitude: 1,
+    doute: null,
+    theme: null,
+  };
 
   it("réponse générale sous mandat : la conclusion demandée la laisse partir seule", async () => {
     const r = await poserAuCabinet(SOUS_MANDAT, INFLATION, null, {
@@ -2198,20 +2248,25 @@ describe("le modèle qui répond sans conclure se voit demander sa conclusion", 
     assert.equal(r.file[0]!["theme"], "Retenue à la source sur loyer");
   });
 
-  it("le modèle ne conclut toujours pas : la portée reste incertaine, la réponse est relue", async () => {
+  it("le modèle ne conclut toujours pas : la réponse reste privée", async () => {
     const r = await poserAuCabinet(SOUS_MANDAT, REPONSE_DOSSIER, null, {
       relecture: "annoncer",
       claude: claudeQuiConclutSurDemande(REPONSE_DOSSIER, null),
     });
-    assert.ok(r.textes.endsWith(A_CONFIRMER));
-    assert.equal(r.file.length, 1);
+    assert.equal(r.textes, REPONSE_DOSSIER);
+    assert.equal(r.file.length, 0);
   });
 
   it("sans cabinet : aucune conclusion n'est demandée, aucun appel de plus", async () => {
-    const r = await poserAuCabinet({ cabinetId: null, appelantMembre: true }, INFLATION, null, {
-      relecture: "annoncer",
-      claude: claudeQuiConclutSurDemande(INFLATION, GENERALE),
-    });
+    const r = await poserAuCabinet(
+      { cabinetId: null, appelantMembre: true, domainesPartages: ["fiscal", "comptable"] },
+      INFLATION,
+      null,
+      {
+        relecture: "annoncer",
+        claude: claudeQuiConclutSurDemande(INFLATION, GENERALE),
+      },
+    );
     assert.equal(r.textes, INFLATION);
     assert.deepEqual(
       r.journal.filter((j) => j.startsWith("claude:")),
@@ -2230,7 +2285,13 @@ describe("l'annonce d'un outil ne part pas à l'écran", () => {
   };
   const REPONSE = "Vous avez des pièces à traiter. Je vous les détaille si vous le souhaitez.";
   const jouer = async (etapes: EtapeSimulee[]) => {
-    const { api, fils } = dossierFictif({ contexte: { cabinetId: null, appelantMembre: true } });
+    const { api, fils } = dossierFictif({
+      contexte: {
+        cabinetId: null,
+        appelantMembre: true,
+        domainesPartages: ["fiscal", "comptable"],
+      },
+    });
     const { fin, evenements } = await rejouer(
       QUESTION,
       { claude: claudeSimule(etapes, []), conseil: conseilFictif, repli: sansRepli },
@@ -2241,7 +2302,13 @@ describe("l'annonce d'un outil ne part pas à l'écran", () => {
   };
 
   it("la phrase écrite avant une lecture tombe ; l'étape, elle, s'affiche", async () => {
-    const { api } = dossierFictif({ contexte: { cabinetId: null, appelantMembre: true } });
+    const { api } = dossierFictif({
+      contexte: {
+        cabinetId: null,
+        appelantMembre: true,
+        domainesPartages: ["fiscal", "comptable"],
+      },
+    });
     const { fin, evenements } = await rejouer(
       QUESTION,
       {
@@ -2392,7 +2459,11 @@ describe("Malica cherche sur internet", () => {
 
   const jouer = async (web: { active: boolean } | null) => {
     const { api } = dossierFictif({
-      contexte: { cabinetId: null, appelantMembre: true },
+      contexte: {
+        cabinetId: null,
+        appelantMembre: true,
+        domainesPartages: ["fiscal", "comptable"],
+      },
       ...(web ? { web: { ...web, outil: "outil-de-recherche-d-essai", recherches_max: 2 } } : {}),
     });
     const requetes: Array<Record<string, unknown>> = [];
@@ -2454,7 +2525,13 @@ describe("la langue du message se dit au modèle quand c'est l'arabe", () => {
 
   it("le contexte du jour le dit en toutes lettres, et seulement alors", async () => {
     const vu = async (question: string) => {
-      const { api } = dossierFictif({ contexte: { cabinetId: null, appelantMembre: true } });
+      const { api } = dossierFictif({
+        contexte: {
+          cabinetId: null,
+          appelantMembre: true,
+          domainesPartages: ["fiscal", "comptable"],
+        },
+      });
       const requetes: RequeteVue[] = [];
       await rejouer(
         { tenantId: TENANT, question, locale: "fr", conversationId: null, pieceIds: [] },
@@ -2504,7 +2581,13 @@ describe("ce qui n'était pas vérifié ne devient pas une source au tour suivan
   });
 
   it("au tour suivant, le cours lu sur internet ne passe ni la garde ni le calcul", async () => {
-    const { api, fils } = dossierFictif({ contexte: { cabinetId: null, appelantMembre: true } });
+    const { api, fils } = dossierFictif({
+      contexte: {
+        cabinetId: null,
+        appelantMembre: true,
+        domainesPartages: ["fiscal", "comptable"],
+      },
+    });
     const fil = "fil-web";
     fils.set(fil, [
       { role: "user", contenu: "Le cours du dollar ?" },

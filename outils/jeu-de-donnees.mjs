@@ -1947,6 +1947,7 @@ for (const a of ARBITRAGES) {
           doute: a.doute,
           canal: "conversation",
           theme: a.theme,
+          domaine: "fiscal",
           langue: "fr",
           statut: "en_attente",
         },

@@ -233,6 +233,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       certitude: 0.874,
       sources: [{ corpus: "CTVA", numero: "7" }],
       doute: "Le véhicule est-il utilitaire ?",
+      domaine: "fiscal",
     };
     const r = await askMalica(apiAvecUnTexte(dirigeant), {
       tenantId: pme,
@@ -546,6 +547,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       "id",
       "latencyMs",
       "model",
+      "partageable",
       "propositions",
       "raisonnement",
       "role",

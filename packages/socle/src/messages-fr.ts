@@ -3355,6 +3355,8 @@ export const fr = {
     "Le conseil de Malica a atteint son plafond du mois pour ce dossier ; il reprend le mois prochain.",
   "refus.conseil.indisponible":
     "Malica ne peut pas répondre pour l’instant. Réessayez dans un moment.",
+  "refus.conseil.domaine_prive":
+    "Cette question reste entre Malica et vous : votre comptabilité ne reçoit que les questions fiscales et comptables.",
   "refus.conseil.sans_cabinet":
     "Ce dossier n’a pas de comptabilité mandatée : personne pour arbitrer.",
   "refus.arbitrage.etat_initial": "Un arbitrage naît en attente, ou déjà répondu.",

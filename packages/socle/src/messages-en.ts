@@ -3262,6 +3262,8 @@ export const en: Dict = {
   "refus.conseil.plafond":
     "Malica’s advice has reached its monthly cap for this file; it resumes next month.",
   "refus.conseil.indisponible": "Malica cannot answer right now. Try again in a moment.",
+  "refus.conseil.domaine_prive":
+    "This question stays between you and Malica: your accountants only receive tax and accounting questions.",
   "refus.conseil.sans_cabinet": "This file has no mandated accountant: no one to arbitrate.",
   "refus.arbitrage.etat_initial": "An arbitration starts pending, or already answered.",
   "refus.arbitrage.decision_inconnue": "This decision does not exist: approve, correct or dismiss.",

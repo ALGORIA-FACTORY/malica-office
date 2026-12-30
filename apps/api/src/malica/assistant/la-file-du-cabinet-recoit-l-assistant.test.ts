@@ -24,8 +24,20 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { emettreJeton } from "../../auth.ts";
+import { sousIdentiteDuServeur } from "../../db.ts";
+import { conversations } from "../../depots/conversations.ts";
+import { DOMAINES } from "../conseil/conseil.ts";
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "../../circuit-d-essai.ts";
 
+/** What the simulated model says of its answer, for the question that must reach the firm. */
+const CONCLUSION = {
+  conseil: true,
+  portee: "dossier",
+  domaine: "fiscal",
+  certitude: 0.4,
+  doute: null,
+  theme: "Retenue sur loyer",
+};
 const QUESTION =
   "Ma société doit-elle appliquer la retenue à la source sur le loyer de notre local ?";
 
@@ -71,9 +83,32 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
             },
           },
           { type: "content_block_stop", index: 0 },
+          // Only the tax question is classified: any other answer stays without a domain.
+          ...(String(init?.body).includes(QUESTION)
+            ? [
+                {
+                  type: "content_block_start",
+                  index: 1,
+                  content_block: {
+                    type: "tool_use",
+                    id: "toolu_c",
+                    name: "conclure_reponse",
+                    input: {},
+                  },
+                },
+                {
+                  type: "content_block_delta",
+                  index: 1,
+                  delta: { type: "input_json_delta", partial_json: JSON.stringify(CONCLUSION) },
+                },
+                { type: "content_block_stop", index: 1 },
+              ]
+            : []),
           {
             type: "message_delta",
-            delta: { stop_reason: "end_turn" },
+            delta: {
+              stop_reason: String(init?.body).includes(QUESTION) ? "tool_use" : "end_turn",
+            },
             usage: { output_tokens: 20 },
           },
           { type: "message_stop" },
@@ -89,6 +124,7 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
                     reponse: "Oui, votre société doit retenir à la source sur ce loyer.",
                     conseil: true,
                     portee: "dossier",
+                    domaine: "fiscal",
                     theme: "retenue_a_la_source",
                     certitude: 0.4,
                     sources: [],
@@ -127,6 +163,10 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
       headers: { authorization: `Bearer ${jeton}`, "content-type": "application/json" },
       body: JSON.stringify({ tenantId: s.pme, question: QUESTION, locale: "fr", ...corps }),
     });
+
+  /** The server alone stores an answer: the repository is called under its identity. */
+  const ranger = (echange: Parameters<typeof conversations.ajouter>[1]) =>
+    sousIdentiteDuServeur(s.gens.amel.id, (db) => conversations.ajouter(db, echange));
 
   /** The `fin` event of a stream, as the browser receives it. */
   const finDuFlux = (flux: string) => {
@@ -195,12 +235,18 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
       id: string;
     };
     const question = "Comment classer mes factures d'achat ?";
-    await s.fait("amel", "conversations.poser", { conversationId: fil, question });
+    const reponse = "Par mois, puis par fournisseur.";
+    await ranger({
+      conversationId: fil,
+      question,
+      reponse,
+      domaine: "comptable",
+    });
     const demande = {
       tenantId: s.pme,
       conversationId: fil,
       question,
-      reponse: "Par mois, puis par fournisseur.",
+      reponse,
       sources: [],
       certitude: 0,
       doute: "La personne demande l'avis de sa comptabilité.",
@@ -217,6 +263,45 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
     assert.equal(await fileDuCabinet(), avant + 1);
   });
 
+  it("a private answer is refused by the database, whatever domain the caller claims", async () => {
+    const avant = await fileDuCabinet();
+    for (const domaine of ["general", "social", "juridique", "analyse", null]) {
+      const { id: fil } = (await s.fait("amel", "conversations.ouvrirNouvelle", s.pme)) as {
+        id: string;
+      };
+      const echange = { question: "Une question privée ?", reponse: "Une réponse privée." };
+      await ranger({ conversationId: fil, ...echange, domaine });
+      const demande = {
+        tenantId: s.pme,
+        conversationId: fil,
+        ...echange,
+        sources: [],
+        certitude: 0,
+        doute: null,
+        theme: null,
+        langue: "fr",
+        statut: "repondue",
+      };
+      // The opinion channel reads the domain stored with the answer, not the caller's.
+      await assert.rejects(
+        s.fait("amel", "conseil.creer", { ...demande, canal: "avis", domaine: "fiscal" }),
+        /refus\.conseil\.domaine_prive/,
+      );
+      await assert.rejects(
+        s.fait("amel", "conseil.creer", { ...demande, canal: "conversation", domaine }),
+        /refus\.conseil\.domaine_prive/,
+      );
+    }
+    assert.equal(await fileDuCabinet(), avant);
+  });
+
+  it("the code and the database name the same domains", async () => {
+    const { rows } = await s.admin.query<{ code: string }>(
+      "select code from plateforme.domaines_du_conseil",
+    );
+    assert.deepEqual(rows.map((r) => r.code).sort(), [...DOMAINES].sort());
+  });
+
   it("a figure the guard removed never reaches the browser", async () => {
     const r = await poser("/malica/assistant", { question: "Dois-je payer quelque chose ?" });
     const corps = await r.text();
@@ -228,11 +313,12 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
   });
 
   it("an answer that is not for the firm to review is not marked as sent", async () => {
-    // The answer is general, not engaging: nothing entered the queue, so the stream must not say so.
+    // The model did not classify this answer: it stays private, even with an unsourced figure in it.
     const avant = await fileDuCabinet();
     const r = await poser("/malica/assistant", { question: "Dois-je payer quelque chose ?" });
     const fin = finDuFlux(await r.text());
     const apres = await fileDuCabinet();
-    assert.equal(fin["auCabinet"], apres > avant, "auCabinet must tell what the queue received");
+    assert.equal(apres, avant, "an unclassified question reached the firm");
+    assert.equal(fin["auCabinet"], false, "auCabinet must tell what the queue received");
   });
 });
