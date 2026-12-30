@@ -28,12 +28,14 @@
 import { Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 
-import type { BlocDeReponse, ChiffreDeBloc } from "@malica/socle/ports/assistant";
+import type { BlocDeReponse, BlocDeSimulation, ChiffreDeBloc } from "@malica/socle/ports/assistant";
 
 import { useI18n } from "@/i18n";
 import { blocImprimable } from "@/lib/bloc-imprimable";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+
+import { Simulation } from "./simulation-de-malica";
 
 /** Où s'ouvre une pièce : l'espace de la PME ou celui de la comptabilité. */
 type Espace = "pme" | "cabinet";
@@ -619,6 +621,55 @@ function Exporter({ bloc }: { bloc: BlocDeReponse }) {
   );
 }
 
+/** Un bloc, son cadre et de quoi le sortir de l'écran. Une simulation vit dans le texte : sans cadre. */
+function Bloc({ bloc: recu, espace }: { bloc: BlocDeReponse; espace: Espace }) {
+  const [refaite, setRefaite] = useState<BlocDeSimulation | null>(null);
+  const bloc = refaite ?? recu;
+  const nu = bloc.type === "simulation";
+  return (
+    <figure
+      data-bloc={bloc.type}
+      className={cn(
+        "mx-0 my-3.5 min-w-0 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1",
+        !nu && "max-w-[40rem] rounded-[var(--bloc-r,0px)] border border-border bg-background p-3.5",
+      )}
+    >
+      <figcaption
+        className={
+          nu ? "sr-only" : "mb-2.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5"
+        }
+      >
+        <b className="text-[0.8125rem] font-semibold tracking-tight">{bloc.titre}</b>
+        {bloc.periode ? (
+          <span className="text-[0.6875rem] text-muted-foreground">{bloc.periode}</span>
+        ) : null}
+      </figcaption>
+      {bloc.type === "reponse_cle" ? (
+        <ReponseCle bloc={bloc} />
+      ) : bloc.type === "tableau" ? (
+        <Tableau bloc={bloc} espace={espace} />
+      ) : bloc.type === "graphique" ? (
+        <Graphique bloc={bloc} />
+      ) : bloc.type === "carte" ? (
+        <Carte bloc={bloc} />
+      ) : bloc.type === "simulation" ? (
+        <Simulation bloc={bloc} onRefaite={setRefaite} />
+      ) : (
+        <Cascade bloc={bloc} />
+      )}
+      <div
+        className={cn(
+          "mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[0.6875rem] text-muted-foreground",
+          !nu && "border-t border-border pt-2.5",
+        )}
+      >
+        <p className="m-0 min-w-0">{[bloc.source, bloc.perimetre].filter(Boolean).join(" · ")}</p>
+        <Exporter bloc={bloc} />
+      </div>
+    </figure>
+  );
+}
+
 /** Les blocs d'une réponse, dans l'ordre où Malica les a montrés. */
 export function BlocsDeReponse({
   blocs,
@@ -630,35 +681,7 @@ export function BlocsDeReponse({
   return (
     <>
       {blocs.map((bloc, i) => (
-        <figure
-          key={i}
-          data-bloc={bloc.type}
-          className="mx-0 mt-3.5 min-w-0 max-w-[40rem] rounded-[var(--bloc-r,0px)] border border-border bg-background p-3.5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1"
-        >
-          <figcaption className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <b className="text-[0.8125rem] font-semibold tracking-tight">{bloc.titre}</b>
-            {bloc.periode ? (
-              <span className="text-[0.6875rem] text-muted-foreground">{bloc.periode}</span>
-            ) : null}
-          </figcaption>
-          {bloc.type === "reponse_cle" ? (
-            <ReponseCle bloc={bloc} />
-          ) : bloc.type === "tableau" ? (
-            <Tableau bloc={bloc} espace={espace} />
-          ) : bloc.type === "graphique" ? (
-            <Graphique bloc={bloc} />
-          ) : bloc.type === "carte" ? (
-            <Carte bloc={bloc} />
-          ) : (
-            <Cascade bloc={bloc} />
-          )}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border pt-2.5 text-[0.6875rem] text-muted-foreground">
-            <p className="m-0 min-w-0">
-              {[bloc.source, bloc.perimetre].filter(Boolean).join(" · ")}
-            </p>
-            <Exporter bloc={bloc} />
-          </div>
-        </figure>
+        <Bloc key={i} bloc={bloc} espace={espace} />
       ))}
     </>
   );

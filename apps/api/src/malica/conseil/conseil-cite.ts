@@ -80,6 +80,8 @@ interface TexteRemis {
   numero: string | null;
   code: string | null;
   validFrom: string | null;
+  /** Le nom du recueil, tel qu'une personne le lit ; `titre` parle au modèle. */
+  nom: string;
   titre: string;
   texte: string;
 }
@@ -90,8 +92,7 @@ export interface SourceAffichee extends SourceCiteeVersionnee {
 
 export interface ResultatDuConseilCite {
   reponse: string;
-  /** La ligne « En vigueur au … » composée par le code, jamais par le modèle. */
-  mention: string | null;
+  /** Le jour où les textes ont été lus : l'état de chacun s'entend à cette date. */
   enVigueurAu: string;
   refus: boolean;
   /** Le corpus n'a rien rendu : Claude n'a pas été appelé. */
@@ -151,52 +152,18 @@ function dateLisible(iso: string | null, locale: string): string {
   );
 }
 
-/**
- * « En vigueur au 8 novembre 2026 : CIRPPIS art. 52 (version du 1 janvier 2026). »
- *
- * Un article dont le corpus n'établit pas l'état se nomme à part : le ranger sous « en vigueur »
- * affirmerait ce que personne n'a vérifié.
- */
-export function mentionDeVigueur(
-  jour: string,
-  sources: readonly SourceAffichee[],
-  locale: string,
-): string | null {
-  // Un texte à venir éclaire la réponse ; il n'est pas « en vigueur au » jour dit.
-  const articles = sources.filter(
-    (s) => s.type === "article" && !(s.validFrom && s.validFrom > jour),
+/** L'état d'un article au jour de la réponse, tel que la personne le lit sous la source ; `null` pour un paramètre. */
+export function etatAuJour(jour: string, s: SourceAffichee, locale: string): string | null {
+  if (s.type !== "article") return null;
+  if (s.validFrom && s.validFrom > jour)
+    return texte(locale, "pme.conseil.cite.etat.aVenir", {
+      date: dateLisible(s.validFrom, locale),
+    });
+  return texte(
+    locale,
+    s.vigueurEtablie ? "pme.conseil.cite.etat.enVigueur" : "pme.conseil.cite.etat.nonEtabli",
+    { date: dateLisible(jour, locale) },
   );
-  const phrase = (
-    cle: "pme.conseil.cite.enVigueurAu" | "pme.conseil.cite.etatNonEtabli",
-    cites: readonly SourceAffichee[],
-  ) =>
-    cites.length === 0
-      ? []
-      : [
-          texte(locale, cle, {
-            date: dateLisible(jour, locale),
-            liste: cites
-              .map((s) =>
-                texte(locale, "pme.conseil.cite.version", {
-                  texte: s.nom ?? s.corpus,
-                  numero: s.numero ?? "",
-                  date: dateLisible(s.validFrom, locale),
-                }),
-              )
-              .join(" ; "),
-          }),
-        ];
-  const phrases = [
-    ...phrase(
-      "pme.conseil.cite.enVigueurAu",
-      articles.filter((s) => s.vigueurEtablie),
-    ),
-    ...phrase(
-      "pme.conseil.cite.etatNonEtabli",
-      articles.filter((s) => !s.vigueurEtablie),
-    ),
-  ];
-  return phrases.length > 0 ? phrases.join(" ") : null;
 }
 
 /** Le message de l'erreur « le dossier n'a pas de juridiction » : la panne se reconnaît à lui. */
@@ -218,6 +185,7 @@ export function dansLOrdreDeLecture<P extends { ordreDeLecture?: number | null }
 const textesRemis = (
   blocs: readonly BlocDeRecherche[],
   index: readonly ResultatCitable[],
+  noms: Readonly<Record<string, string>>,
 ): TexteRemis[] =>
   blocs.map((b, i) => {
     const r = index[i]!;
@@ -226,6 +194,7 @@ const textesRemis = (
       numero: r.type === "article" ? r.numero : r.article,
       code: r.type === "parametre" ? r.code : null,
       validFrom: r.validFrom,
+      nom: noms[r.corpus] ?? r.corpus,
       titre: b.title,
       texte: b.content.map((c) => c.text).join("\n"),
     };
@@ -326,7 +295,6 @@ export async function conseilCite(
   const sansModele = {
     ...base,
     reponse: "",
-    mention: null,
     refus: false,
     horsCorpus: false,
     sources: [],
@@ -360,7 +328,7 @@ export async function conseilCite(
         : texte(input.locale, "pme.conseil.cite.horsCorpus"),
       refus: true,
       horsCorpus: true,
-      ...(lacuneEnTete && blocs.length > 0 ? { textesRemis: textesRemis(blocs, index) } : {}),
+      ...(lacuneEnTete && blocs.length > 0 ? { textesRemis: textesRemis(blocs, index, noms) } : {}),
     };
   }
 
@@ -409,7 +377,7 @@ export async function conseilCite(
     appel = await appeler(modele);
   } catch (e) {
     if (!deps.rendreLesPassages) throw e;
-    return { ...sansModele, textesRemis: textesRemis(blocs, index) };
+    return { ...sansModele, textesRemis: textesRemis(blocs, index, noms) };
   }
   /*
    * UNE RÉPONSE VIDE N'EST PAS UN REFUS. Le 8 novembre 2026, Haiku a épuisé
@@ -444,7 +412,7 @@ export async function conseilCite(
       // La relecture est tombée : le dossier part quand même, et le premier appel reste payé.
       return {
         ...sansModele,
-        textesRemis: textesRemis(blocs, index),
+        textesRemis: textesRemis(blocs, index, noms),
         usage,
         coutUsd: coutArrondi(coutTotal),
         latencyMs: latence,
@@ -467,10 +435,9 @@ export async function conseilCite(
   return {
     ...base,
     reponse: lu.texte,
-    mention: lu.refus ? null : mentionDeVigueur(jour, sources, input.locale),
     refus: lu.refus,
     horsCorpus: false,
-    ...(lu.refus && deps.rendreLesPassages ? { textesRemis: textesRemis(blocs, index) } : {}),
+    ...(lu.refus && deps.rendreLesPassages ? { textesRemis: textesRemis(blocs, index, noms) } : {}),
     sources,
     affirmations: lu.affirmations.map((a) => ({
       texte: a.texte,

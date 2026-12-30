@@ -25,6 +25,8 @@ const INTERDITS: Record<Locale, RegExp> = {
 
 /** Où le mot dit autre chose, et quoi. */
 const EXCEPTIONS: Record<string, string> = {
+  "fr/pme.assistant.origine.corpus":
+    "« Corpus » : l'origine d'une citation, face à « Internet » (décision du dirigeant)",
   "ar/cab.confrere.lettre.aide": "« مدونة » : le code des devoirs professionnels de l'OECT",
   "ar/cab.confrere.lettre.modele": "« مدونة » : le code des devoirs professionnels de l'OECT",
 };

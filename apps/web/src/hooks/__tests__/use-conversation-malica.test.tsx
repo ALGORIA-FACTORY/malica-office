@@ -5,6 +5,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { MessageDuFil } from "@malica/socle/ports/repositories";
+
 const converser = vi.fn();
 const ouvrir = vi.fn();
 
@@ -14,6 +16,16 @@ vi.mock("@/verticals/malica-office/composition", () => ({
 }));
 
 const { useConversationMalica } = await import("@/hooks/use-conversation-malica");
+
+const messageDuFil = (m: Pick<MessageDuFil, "id" | "role" | "contenu">): MessageDuFil => ({
+  raisonnement: null,
+  model: null,
+  tokensIn: null,
+  tokensOut: null,
+  latencyMs: null,
+  createdAt: "2026-12-30T10:00:00Z",
+  ...m,
+});
 
 type SurEvenement = (ev: Record<string, unknown>) => void;
 
@@ -61,8 +73,8 @@ describe("le fil de Malica", () => {
     const { result } = renderHook(() => useConversationMalica("societe"));
     act(() =>
       result.current.reprendre("fil", [
-        { id: "q", role: "user", contenu: "Question" },
-        { id: "r", role: "assistant", contenu: "Réponse." },
+        messageDuFil({ id: "q", role: "user", contenu: "Question" }),
+        messageDuFil({ id: "r", role: "assistant", contenu: "Réponse." }),
       ]),
     );
     expect(result.current.tours.map((t) => t.messageId)).toEqual([undefined, "r"]);
