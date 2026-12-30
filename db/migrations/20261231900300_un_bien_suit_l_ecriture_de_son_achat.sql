@@ -131,7 +131,8 @@ as $function$
 $function$;
 revoke all on function app.bien_constate(uuid) from public, anon, authenticated;
 
-create function app.retirer_le_bien(p_asset uuid, p_ecriture uuid)
+-- L'historique nomme qui a annulé l'achat `p_annulee` : la même personne, ici ou à la reprise.
+create function app.retirer_le_bien(p_asset uuid, p_annulee uuid)
  returns void
  language plpgsql
  security definer
@@ -142,10 +143,12 @@ begin
   delete from immo.biens_de_l_achat where asset_id = p_asset;
   update immo.assets set retire_le = now() where id = p_asset;
   insert into audit.event_log (tenant_id, actor, action, object_schema, object_table, object_id, payload)
-  select a.tenant_id, auth.uid(), 'immo.bien_retire', 'immo', 'assets', a.id,
-         jsonb_build_object('piece_id', a.piece_id, 'ecriture_id', p_ecriture,
+  select a.tenant_id, r.booked_by, 'immo.bien_retire', 'immo', 'assets', a.id,
+         jsonb_build_object('piece_id', a.piece_id, 'ecriture_id', p_annulee,
                             'valeur_brute', a.valeur_brute)
-    from immo.assets a where a.id = p_asset;
+    from immo.assets a
+    join socle.ecritures r on r.reverses_id = p_annulee and r.status = 'booked'
+   where a.id = p_asset;
 end
 $function$;
 revoke all on function app.retirer_le_bien(uuid, uuid) from public, anon, authenticated;
@@ -218,10 +221,12 @@ begin
       update immo.assets set valeur_brute = v_part where id = f.id;
       insert into audit.event_log (tenant_id, actor, action, object_schema, object_table, object_id,
                                    payload)
-      select a.tenant_id, auth.uid(), 'immo.bien_recale', 'immo', 'assets', a.id,
+      select a.tenant_id, r.booked_by, 'immo.bien_recale', 'immo', 'assets', a.id,
              jsonb_build_object('piece_id', a.piece_id, 'ecriture_id', v_vivante,
                                 'avant', f.valeur_brute, 'apres', v_part)
-        from immo.assets a where a.id = f.id;
+        from immo.assets a
+        join socle.ecritures r on r.reverses_id = p_annulee and r.status = 'booked'
+       where a.id = f.id;
     end if;
   end loop;
 end

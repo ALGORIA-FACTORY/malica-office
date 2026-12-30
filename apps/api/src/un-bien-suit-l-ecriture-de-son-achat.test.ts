@@ -8,6 +8,7 @@
  *     --test src/un-bien-suit-l-ecriture-de-son-achat.test.ts
  */
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 
 import type { Asset, BienDeLAchat } from "@malica/socle/ports/repositories";
@@ -191,5 +192,44 @@ describe("un bien suit l'écriture de son achat", { skip: !BASE_CONFIGUREE }, ()
     await s.cabinet("immo.updateAsset", { ...bien, valeurBrute: "3100.000" });
     await s.corriger(piece, 3000, "2282", "Autre libellé");
     assert.deepEqual(await s.valeurs(), [3100]);
+  });
+
+  it("une fiche d'un achat annulé avant la règle sort du registre à la mise à jour, au nom de qui a annulé", async () => {
+    const s = await monter();
+    const piece = await s.acheter();
+    await s.acheter();
+    await s.retourner(piece);
+    const migration = await readFile(
+      new URL(
+        "../../../db/migrations/20261231900300_un_bien_suit_l_ecriture_de_son_achat.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const reprise = /^select app\.retirer_le_bien\([\s\S]*?;$/m.exec(migration)![0];
+    const db = await essais.admin.connect();
+    try {
+      await db.query("begin");
+      // La fiche telle qu'une base d'avant la garde : au registre, sans trace de son retrait.
+      await db.query("set local session_replication_role = replica");
+      await db.query(`update immo.assets set retire_le = null where piece_id = $1`, [piece]);
+      await db.query(
+        `delete from audit.event_log where action = 'immo.bien_retire' and payload ->> 'piece_id' = $1`,
+        [piece],
+      );
+      await db.query("set local session_replication_role = origin");
+      await db.query(reprise);
+      const { rows } = await db.query<{ actor: string }>(
+        `select l.actor from audit.event_log l join immo.assets a on a.id = l.object_id
+          where l.action = 'immo.bien_retire' and a.piece_id = $1 and a.retire_le is not null`,
+        [piece],
+      );
+      assert.deepEqual(rows, [{ actor: s.expert.id }]);
+      await db.query("commit");
+    } finally {
+      await db.query("rollback").catch(() => undefined);
+      db.release();
+    }
+    assert.deepEqual(await s.valeurs(), [3000]);
   });
 });
