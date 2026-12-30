@@ -4,7 +4,7 @@
  */
 import "fake-indexeddb/auto";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { creerDepotIdb } from "../depot-idb";
 import { nouvelElement } from "../file";
@@ -26,6 +26,8 @@ const entree = (cle: string, taille: number) =>
   );
 
 describe("le dépôt IndexedDB", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("écrit, relit, garde les octets à travers une mise à jour, supprime", async () => {
     const depot = creerDepotIdb("malica-file");
     const octets = new Blob([new Uint8Array([1, 2, 3])], { type: "application/pdf" });
@@ -48,5 +50,31 @@ describe("le dépôt IndexedDB", () => {
     await depot.supprimer("k1");
     expect(await depot.octets("k1")).toBeNull();
     expect((await depot.lister()).map((e) => e.cle)).toEqual(["k2"]);
+  });
+
+  it("garde le fichier là où le navigateur refuse de ranger un Blob (Safari, navigation privée)", async () => {
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      valeur: { octets: unknown },
+      cle?: IDBValidKey,
+    ) {
+      if (valeur.octets instanceof Blob) {
+        throw new DOMException("Error preparing Blob/File data", "UnknownError");
+      }
+      return put.call(this, valeur, cle);
+    });
+    const depot = creerDepotIdb("malica-prive");
+    await depot.ecrire(
+      entree("k1", 3),
+      new Blob([new Uint8Array([1, 2, 3])], { type: "application/pdf" }),
+    );
+    await depot.ecrire({ ...entree("k1", 3), etat: "enregistree", pieceId: "p1" });
+
+    const relu = await depot.octets("k1");
+    expect(relu).toBeInstanceOf(Blob);
+    expect(relu!.type).toBe("application/pdf");
+    expect(new Uint8Array(await relu!.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect((await depot.lister())[0]).toMatchObject({ etat: "enregistree", pieceId: "p1" });
   });
 });
