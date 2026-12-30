@@ -228,6 +228,16 @@
   vertical-align: middle;
   font-size: 13px;
 }
+/* L'intitulé d'une colonne chiffrée s'aligne du côté de ses chiffres (InkCell `numeric`). */
+.cab-table:has(tbody td.num.text-end:nth-child(1)) th:nth-child(1),
+.cab-table:has(tbody td.num.text-end:nth-child(2)) th:nth-child(2),
+.cab-table:has(tbody td.num.text-end:nth-child(3)) th:nth-child(3),
+.cab-table:has(tbody td.num.text-end:nth-child(4)) th:nth-child(4),
+.cab-table:has(tbody td.num.text-end:nth-child(5)) th:nth-child(5),
+.cab-table:has(tbody td.num.text-end:nth-child(6)) th:nth-child(6),
+.cab-table:has(tbody td.num.text-end:nth-child(7)) th:nth-child(7) {
+  text-align: end;
+}
 /* Sept colonnes de montants dans un volet : la marge cède avant le dernier geste. */
 @media (min-width: 1181px) {
   .cabinet-workspace .cab-table.cab-table-serre :is(th, td) {
