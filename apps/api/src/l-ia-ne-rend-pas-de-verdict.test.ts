@@ -94,10 +94,10 @@ function fermeture(depart: string): Set<string> {
 /**
  * Un client de modèle : un fichier qui parle à un fournisseur. Reconnu à son
  * contenu (hôte ou chemin d'API), jamais à son nom — un fichier renommé reste
- * un client.
+ * un client. Un `fetch` injecté compte aussi : `(deps.fetch ?? fetch)(url)`.
  */
 const MARQUES_DE_CLIENT =
-  /api\.anthropic\.com|api\.deepseek\.com|\/v1\/messages|\/chat\/completions|\/v1\/completions|\bfetch\s*\(/;
+  /api\.anthropic\.com|api\.deepseek\.com|\/v1\/messages|\/chat\/completions|\/v1\/completions|\bfetch\s*[()]/;
 
 const api = (...p: string[]) => join(ICI, ...p);
 
