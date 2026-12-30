@@ -47,13 +47,9 @@ import {
   type SourceCiteeVersionnee,
   type UsageDeLAppel,
 } from "./cite.ts";
+import { jourDeLaPlateforme } from "../../horloge.ts";
 import type { ClientClaude } from "./client-claude.ts";
-import {
-  aujourdhuiATunis,
-  dossierDeDroit,
-  parametresPour,
-  type ParametreFiscal,
-} from "./corpus.ts";
+import { dossierDeDroit, parametresPour, type ParametreFiscal } from "./corpus.ts";
 
 /** Le nom de l'organe au journal des agents. */
 export const AGENT_CONSEIL_CITE = "malica.conseil.cite";
@@ -235,7 +231,7 @@ export async function conseilCite(
     await api.rpc<unknown>("conseil", "configurationCitee", []),
   );
   const reglage = configuration.reglage;
-  const jour = input.jour ?? (deps.aujourdhui ?? aujourdhuiATunis)();
+  const jour = input.jour ?? (deps.aujourdhui ?? jourDeLaPlateforme)();
 
   const trouves = await dossierDeDroit(api, {
     question,

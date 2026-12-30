@@ -19,8 +19,9 @@ import { cadreDeCourriel } from "./cadre.ts";
 import { echapper } from "./charte.ts";
 import { libelle, type Libelles } from "./libelles.ts";
 import { consigner } from "../observabilite/journal.ts";
+import { fuseauDeLaPlateforme } from "../horloge.ts";
 
-/** L'heure de Tunis, lisible dans la langue : « 16 nov. 2026 · 11:42 » ou « 12:42 ». */
+/** L'heure de la plateforme, lisible dans la langue : « 16 nov. 2026 · 11:42 » ou « 12:42 ». */
 function heure(d: Date, avecJour: boolean, locale: Locale): string {
   const f = new Intl.DateTimeFormat(locale, {
     ...(avecJour ? { day: "numeric", month: "short", year: "numeric" } : {}),
@@ -28,7 +29,7 @@ function heure(d: Date, avecJour: boolean, locale: Locale): string {
     minute: "2-digit",
     hourCycle: "h23",
     numberingSystem: "latn",
-    timeZone: "Africa/Tunis",
+    timeZone: fuseauDeLaPlateforme(),
   }).formatToParts(d);
   const v = (t: string) => f.find((p) => p.type === t)?.value ?? "";
   const hm = `${v("hour")}:${v("minute")}`;

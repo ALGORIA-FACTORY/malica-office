@@ -23,6 +23,7 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { office } from "./depots/office.ts";
 import { supervision } from "./depots/supervision.ts";
+import { jourDeLaPlateforme } from "./horloge.ts";
 
 describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUREE }, () => {
   let s: SocieteDEssai;
@@ -79,7 +80,8 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
     await sousIdentiteDuServeur(s.gens.amel.id, (db) =>
       identite.repondreAuMandat(db, propose!.id, true),
     );
-    jour = (await s.admin.query<{ j: string }>(`select current_date::text as j`)).rows[0]!.j;
+    // Le mandat commence au jour de la plateforme, celui de chaque transaction de l'API.
+    jour = jourDeLaPlateforme();
   });
 
   after(async () => {
