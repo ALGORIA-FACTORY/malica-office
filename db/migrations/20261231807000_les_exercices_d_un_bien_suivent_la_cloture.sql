@@ -376,9 +376,12 @@ as $function$
 begin
   perform pg_advisory_xact_lock(hashtextextended('immo.asset:' || new.asset_id::text, 0));
   if tg_table_name = 'dotations' then
+    -- Une dotation se reconnaît à la clôture de son exercice : elle la consigne toujours.
+    if new.cloture is null then
+      raise exception 'refus.saisie.incomplete' using errcode = '22023';
+    end if;
     if exists (select 1 from public.immo_dotations_v d
-                where d.asset_id = new.asset_id
-                  and d.cloture = coalesce(new.cloture, make_date(new.exercice, 12, 31))) then
+                where d.asset_id = new.asset_id and d.cloture = new.cloture) then
       raise exception 'refus.immo.dotation_deja' using errcode = 'unique_violation';
     end if;
   elsif exists (select 1 from public.immo_cessions_v c where c.asset_id = new.asset_id) then
@@ -437,8 +440,10 @@ begin
 
   -- L'exercice N est celui qui se clôt en N. Quand la clôture change, deux peuvent se clore la même
   -- année : la dotation est celle de l'exercice que la date désigne, sinon du premier sans dotation.
+  -- Sans clôture saisie sur la fiche fiscale, la base refuse : plus de 31 décembre supposé.
   select x.debut, x.cloture into v_debut, v_cloture
-    from app.exercices_du_bien(p_asset, make_date(p_exercice, 12, 31)) x
+    from app.exercices_du_bien(p_asset,
+           greatest(app.cloture_de_l_exercice(v_tenant, p_exercice), p_date)) x
    where x.exercice = p_exercice
      and not exists (select 1 from public.immo_dotations_v d
                       where d.asset_id = p_asset and d.cloture = x.cloture)
@@ -447,8 +452,6 @@ begin
                                     where d.asset_id = p_asset and d.exercice = p_exercice) then
     raise exception 'refus.immo.dotation_deja' using errcode = 'unique_violation';
   end if;
-  -- Sans clôture saisie sur la fiche fiscale, la base refuse : plus de 31 décembre supposé.
-  perform app.cloture_de_l_exercice(v_tenant, p_exercice);
   if v_cloture is null then
     raise exception 'refus.immo.rien_a_constater' using errcode = 'check_violation';
   end if;

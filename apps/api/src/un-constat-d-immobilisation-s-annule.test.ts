@@ -211,8 +211,8 @@ describe("annuler un constat d'immobilisation", { skip: !BASE_CONFIGUREE }, () =
          select $1, e.id, v.* from e, (values (1, '68112', 'Dotation', 3000, 0),
                                               (2, '282', 'Amortissements', 0, 3000)) v)
        insert into immo.dotations (tenant_id, asset_id, exercice, months, dotation, cumul, vnc,
-                                   ecriture_id, pack_version_id)
-       select $1, $2, 2025, 12, 3000, 6000, 6000, e.id, $3 from e returning id`,
+                                   ecriture_id, pack_version_id, cloture)
+       select $1, $2, 2025, 12, 3000, 6000, 6000, e.id, $3, '2025-12-31' from e returning id`,
       [s.pme, bien, s.pack, s.gens.expert.id],
     );
     await s.admin.query(
