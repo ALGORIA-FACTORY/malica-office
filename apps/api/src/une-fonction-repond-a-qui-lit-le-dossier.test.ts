@@ -67,6 +67,9 @@ const INTERNES: ReadonlyArray<readonly [string, string]> = [
   ["facturation.places_occupees($1)", "les places occupées"],
   ["facturation.reference_abonne($1, 1, null, '2026-10-05')", "la référence de l'abonné"],
   ["app.ecriture_non_contre_passee($1)", "l'écriture encore en vigueur"],
+  ["app.rang_de_la_reponse($1, '2026-10', 'essai')", "le rang d'une réponse sur une charge"],
+  ["app.ecriture_rapprochee($1)", "l'écriture retrouvée sur le relevé"],
+  ["app.ecriture_du_registre_des_biens($1)", "l'écriture d'un bien"],
   ["app.cours_de_la_ligne_conforme($1, 'EUR', 'TND', 3.4)", "le cours d'une ligne"],
 ];
 

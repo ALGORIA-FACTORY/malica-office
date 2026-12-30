@@ -1,3 +1,4 @@
+import { chiffreDouteuxColle } from "@malica/socle/caractere-douteux";
 import { enChiffresLatins } from "@malica/socle/chiffres";
 import {
   lireLaDateEnLettres,
@@ -122,6 +123,8 @@ export interface ConventionDeDate {
     readonly nombres: LexiqueDesLettres;
     readonly mots: readonly MotDeDate[];
   };
+  /** Les glyphes qu'une OCR rend à la place d'un chiffre (`ref.glyphes_confondus`), en capitale. */
+  readonly glyphes: readonly string[];
 }
 
 const LEXIQUES_DES_DATES = new WeakMap<ConventionDeDate, LexiqueDesDates>();
@@ -176,7 +179,7 @@ function motifsDe(convention: ConventionDeDate): MotifsDeDate {
   const motifs: MotifsDeDate = {
     mois,
     enLettres: ordres.includes("jma")
-      ? new RegExp(`(\\d{1,2})\\s*${suffixe}\\s+${nom}\\s+${annee}(?!\\d)`)
+      ? new RegExp(`(?<!\\d)(\\d{1,2})\\s*${suffixe}\\s+${nom}\\s+${annee}(?!\\d)`)
       : null,
     // Le mois en tête : aucune lettre ni chiffre collé devant lui, aucun nombre avant (« 15
     // mars 12 2026 » n'est pas le 12 mars).
@@ -225,6 +228,34 @@ export function jourMoisSansAnnee(text: string, convention: ConventionDeDate): s
   return `${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
 }
 
+/**
+ * La date lue a-t-elle perdu un caractère ? « Z3/11/2026 » se lit « 3/11/2026 » : une date
+ * bien formée, et une autre date. Son premier ou son dernier nombre est douteux quand il peut
+ * encore recevoir un chiffre et qu'un glyphe qui en imite un le touche ; un jour à deux
+ * chiffres et une année à quatre sont complets (« |12/09/2026 », le filet d'un tableau).
+ * L'année courte l'est aussi devant le reste d'une année coupée (« 15/12/20 26 »). La date
+ * reste alors vide, donc à vérifier.
+ */
+function dateAmputee(
+  lue: RegExpMatchArray,
+  premier: string,
+  dernier: string,
+  convention: ConventionDeDate,
+): boolean {
+  const texte = lue.input!;
+  const debut = lue.index!;
+  const fin = debut + lue[0].length;
+  const { avant, apres } = chiffreDouteuxColle(texte, debut, fin, convention.glyphes);
+  if (avant && premier.length < 2) return true;
+  const anneeEnTete = premier.length === 4;
+  if (apres && dernier.length < (anneeEnTete ? 2 : 4)) return true;
+  return (
+    !anneeEnTete &&
+    dernier === String(convention.siecleDesAnneesCourtes) &&
+    /^\s+\d{2}(?!\d)/u.test(texte.slice(fin))
+  );
+}
+
 export function normalizeDate(text: string, convention: ConventionDeDate): string | null {
   // Une facture tunisienne peut porter « ١٥ سبتمبر ٢٠٢٦ ». Les MONTANTS en
   // chiffres arabes, eux, ne se lisent pas au plan : voir `treillisMontant`.
@@ -254,7 +285,10 @@ export function normalizeDate(text: string, convention: ConventionDeDate): strin
   const iso = s.match(
     /(?<!\d)(?<![\p{L}\d][-/.])(\d{4})\s*([-/.])\s*(\d{1,2})\s*\2\s*(\d{1,2})(?!\d|[-/.]\d)/u,
   );
-  if (iso) return rendre(iso[1]!, iso[3]!, iso[4]!);
+  if (iso)
+    return dateAmputee(iso, iso[1]!, iso[4]!, convention)
+      ? null
+      : rendre(iso[1]!, iso[3]!, iso[4]!);
 
   // L'ordre est celui du pack. On ne bascule PAS sur mois/jour quand le premier
   // nombre dépasse 12 — ce serait deviner la provenance du document, et une
@@ -265,14 +299,15 @@ export function normalizeDate(text: string, convention: ConventionDeDate): strin
       /(?<!\d)(?<![\p{L}\d][-/.])(\d{2})\s*([-/.])\s*(\d{1,2})\s*\2\s*(\d{1,2})(?!\d|[-/.]\d)/u,
     );
     const y = amj ? anneeComplete(amj[1]!, convention) : null;
-    return amj && y ? rendre(y, amj[3]!, amj[4]!) : null;
+    if (!amj || !y || dateAmputee(amj, y, amj[4]!, convention)) return null;
+    return rendre(y, amj[3]!, amj[4]!);
   }
   const num = s.match(
     /(?<!\d)(?<![\p{L}\d][-/.])(\d{1,2})\s*([-/.])\s*(\d{1,2})\s*\2\s*(\d{4}|\d{2})(?!\d|[-/.]\d)/u,
   );
   if (num) {
     const y = anneeComplete(num[4]!, convention);
-    if (y === null) return null;
+    if (y === null || dateAmputee(num, num[1]!, num[4]!, convention)) return null;
     return convention.ordre === "jma" ? rendre(y, num[3]!, num[1]!) : rendre(y, num[1]!, num[3]!);
   }
 
@@ -281,7 +316,8 @@ export function normalizeDate(text: string, convention: ConventionDeDate): strin
   if (lettres) {
     const y = anneeComplete(lettres[3]!, convention);
     const m = motifs.mois.get(lettres[2]!);
-    return y && m ? rendre(y, String(m), lettres[1]!) : null;
+    if (!y || !m || dateAmputee(lettres, lettres[1]!, lettres[3]!, convention)) return null;
+    return rendre(y, String(m), lettres[1]!);
   }
   const moisDAbord = motifs.moisDAbord ? comparable(s).match(motifs.moisDAbord) : null;
   if (moisDAbord) {

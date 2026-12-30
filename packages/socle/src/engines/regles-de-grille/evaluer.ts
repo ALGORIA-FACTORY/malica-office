@@ -6,6 +6,7 @@
  * It signals; it proves nothing and removes no proof.
  */
 import { D, type Decimal } from "../../domain/decimal.ts";
+import { chiffreDouteuxColle } from "../../caractere-douteux.ts";
 import { cleDeControle, type ControleDeCle } from "../../cle-de-controle.ts";
 import type { Comparateur, Grain, Jointure, Noeud } from "./langage.ts";
 import { parcourir } from "./langage.ts";
@@ -142,7 +143,8 @@ class Juge {
   /** « 19 », « 19,5 » or the code of a rate (« TVA19 »): the number, and its last printed digit. */
   private tauxImprime(v: string): { v: Decimal; pas: Decimal } | null {
     const m = /(\d+)(?:[.,](\d+))?\s*%?$/u.exec(v.trim());
-    if (!m) return null;
+    // « l9 % » : a look-alike of a digit against the number, and the rate may be another one.
+    if (!m || chiffreDouteuxColle(m.input, m.index, m.index, this.c.glyphes).avant) return null;
     return { v: D(`${m[1]}.${m[2] ?? "0"}`), pas: D(10).pow(-(m[2]?.length ?? 0)) };
   }
 
