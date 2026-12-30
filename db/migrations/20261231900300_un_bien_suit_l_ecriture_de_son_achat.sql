@@ -440,7 +440,7 @@ select app.retirer_le_bien(a.id, r.annulee)
      where e.piece_id in (select app.versions_de_la_piece(a.piece_id))
        and e.nature = 'piece' and e.status = 'booked' and e.reverses_id is null
      order by e.booked_at desc limit 1) r
- where a.piece_id is not null
+ where a.piece_id is not null and a.retire_le is null
    and not app.bien_constate(a.id)
    and not exists (select 1 from socle.ecritures e
                     where e.piece_id in (select app.versions_de_la_piece(a.piece_id))
