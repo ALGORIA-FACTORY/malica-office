@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { computePnl } from "@malica/socle";
+import { computeAmortissement, computePnl, sortieDuPlan } from "@malica/socle";
 import { arreteDuCumul, debutDExercice } from "@malica/socle/exercice";
 
 import {
@@ -24,6 +24,7 @@ import {
   type SocieteDEssai,
 } from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
+import { immo } from "./depots/immo.ts";
 
 interface Ligne {
   journal: string;
@@ -243,18 +244,156 @@ describe("le compte de résultat compte la dotation constatée", { skip: !BASE_C
         [bien],
       );
       assert.deepEqual(sorties, [{ vnc: "562.500", resultat: "37.500" }]);
+    } finally {
+      await d.fermer();
+    }
+  });
 
+  it("la clôture change, ou tombe en cours de mois : dotations, dépréciation et vente passent", async () => {
+    const d = await monterUneSociete(`pnl-transition-${Date.now()}`);
+    try {
       const cloreLe = (cloture: string, depuis: string) =>
         saisirLaClotureDEssai(d.admin, d.pme, d.gens.amel.id, cloture, depuis);
-      const autre = await creer("Tour");
-      await doter(autre, annee - 2, 125, 125);
-      await cloreLe("12-31", "2020-02-01");
-      await assert.rejects(doter(autre, annee - 1, 250, 375), /refus\.immo\.cloture_changee/);
-      await cloreLe("06-15", "2020-03-01");
+      const parLExpert = <T>(faire: Parameters<typeof sousIdentite<T>>[1]) =>
+        sousIdentite(d.gens.expert.id, faire);
+      const categorie = (
+        await d.admin.query<{ id: string }>(
+          `select id from ref.immo_categories
+            where pack_version_id = $1 and valid_to is null order by code limit 1`,
+          [d.pack],
+        )
+      ).rows[0]!;
+      const creer = (label: string) =>
+        parLExpert((db) =>
+          immo.createAsset(db, {
+            tenantId: d.pme,
+            entityId: null,
+            categoryId: categorie.id,
+            label,
+            miseEnService: `${annee - 3}-01-01`,
+            valeurBrute: "10000.000",
+            valeurResiduelle: "0",
+            method: "lineaire",
+            dureeAnnees: 4,
+            coefficient: "1",
+            devise: "TND",
+            packVersionId: d.pack,
+          }),
+        );
+      /** Le plan que l'écran montre : le registre lu, puis le moteur. */
+      const lire = async (id: string) => {
+        const [biens, depreciations] = await parLExpert(async (db) => [
+          await immo.listAssets(db, d.pme),
+          await immo.depreciations(db, d.pme),
+        ]);
+        const b = biens.find((x) => x.id === id)!;
+        return computeAmortissement({
+          currency: "TND",
+          decimals: 3,
+          method: "lineaire",
+          dureeAnnees: b.dureeAnnees,
+          coefficient: b.coefficient,
+          valeurBrute: b.valeurBrute,
+          valeurResiduelle: b.valeurResiduelle,
+          miseEnService: b.miseEnService,
+          cloture: b.cloture,
+          cloturesDotees: b.cloturesDotees,
+          depreciations: depreciations.filter((x) => x.assetId === id),
+        });
+      };
+      const doter = async (id: string, cloture: string) => {
+        const ligne = (await lire(id)).lignes.find((l) => l.cloture === cloture);
+        assert.ok(ligne, `aucun exercice clos le ${cloture}`);
+        await parLExpert((db) =>
+          immo.constaterDotation(db, {
+            assetId: id,
+            exercice: ligne.exercice,
+            months: ligne.months,
+            dotation: ligne.dotation,
+            cumul: ligne.cumul,
+            vnc: ligne.vnc,
+            packVersionId: d.pack,
+            date: cloture,
+          }),
+        );
+        return [ligne.months, ligne.dotation];
+      };
+      const deprecier = async (id: string, at: string, recouvrable: string) => {
+        const { vncAmortie } = sortieDuPlan(await lire(id), at, 3);
+        const perte = (Number(vncAmortie) - Number(recouvrable)).toFixed(3);
+        await parLExpert((db) =>
+          db.query(
+            `select public.immo_depreciation_constater($1, $2, $3, $4, $5, $5, $6, 'Panne')`,
+            [id, at, vncAmortie, recouvrable, perte, d.pack],
+          ),
+        );
+      };
+      const vendre = async (id: string, at: string) => {
+        const p = sortieDuPlan(await lire(id), at, 3);
+        await parLExpert((db) =>
+          db.query(
+            `select public.immo_sortir($1, 'cede', $2::date, $3::smallint, $4::smallint, $5, $6,
+                                       500, 0, $7)`,
+            [id, at, p.exercice, p.mois, p.dotation, p.cumul, d.pack],
+          ),
+        );
+        const { rows } = await d.admin.query<{ solde: string }>(
+          `select (sum(l.debit::numeric) - sum(l.credit::numeric))::numeric(38,3)::text as solde
+             from immo.cessions c join socle.ecriture_lignes l
+               on l.ecriture_id in (c.ecriture_id, c.ecriture_prix_id)
+            where c.asset_id = $1`,
+          [id],
+        );
+        assert.equal(rows[0]!.solde, "0.000");
+      };
+
+      // Du 31 décembre au 30 juin : six mois de transition, puis douze, une perte et la vente.
+      await cloreLe("12-31", "2020-01-01");
+      const [tour, four] = [await creer("Tour"), await creer("Four")];
+      assert.deepEqual(await doter(tour, `${annee - 3}-12-31`), [12, "2500.000"]);
+      await cloreLe("06-30", "2020-02-01");
+      assert.deepEqual(await doter(tour, `${annee - 2}-06-30`), [6, "1250.000"]);
       await assert.rejects(
-        doter(await creer("Four"), annee - 2, 125, 125),
-        /refus\.immo\.cloture_en_cours_de_mois/,
+        parLExpert((db) =>
+          db.query(
+            `select public.immo_dotation_constater($1, $2::smallint, 6::smallint, 1250, 3750, 6250, $3)`,
+            [tour, annee - 2, d.pack],
+          ),
+        ),
+        /refus\.immo\.dotation_deja/,
       );
+      assert.deepEqual(await doter(tour, `${annee - 1}-06-30`), [12, "2500.000"]);
+      await deprecier(tour, `${annee - 1}-09-30`, "1000.000");
+      await vendre(tour, `${annee - 1}-11-20`);
+
+      // Du 30 juin au 31 décembre : deux exercices se closent la même année.
+      assert.deepEqual(await doter(four, `${annee - 3}-06-30`), [6, "1250.000"]);
+      await cloreLe("12-31", "2020-03-01");
+      assert.deepEqual(await doter(four, `${annee - 3}-12-31`), [6, "1250.000"]);
+      assert.deepEqual(await doter(four, `${annee - 2}-12-31`), [12, "2500.000"]);
+      const { rows: dotees } = await d.admin.query<{ exercice: number; cloture: string }>(
+        `select exercice, cloture::text as cloture from immo.dotations
+          where asset_id = $1 order by cloture`,
+        [four],
+      );
+      assert.deepEqual(
+        dotees.map((x) => [x.exercice, x.cloture]),
+        [
+          [annee - 3, `${annee - 3}-06-30`],
+          [annee - 3, `${annee - 3}-12-31`],
+          [annee - 2, `${annee - 2}-12-31`],
+        ],
+      );
+      await vendre(four, `${annee - 1}-04-10`);
+
+      // Clos le 15 juin : douze mois du 16 au 15, puis la perte et la vente.
+      await cloreLe("06-15", "2020-04-01");
+      const presse = await creer("Presse");
+      assert.deepEqual(await doter(presse, `${annee - 3}-06-15`), [6, "1250.000"]);
+      assert.deepEqual(await doter(presse, `${annee - 2}-06-15`), [12, "2500.000"]);
+      await deprecier(presse, `${annee - 2}-06-16`, "3000.000");
+      assert.deepEqual((await doter(presse, `${annee - 1}-06-15`))[0], 12);
+      await vendre(presse, `${annee - 1}-06-16`);
     } finally {
       await d.fermer();
     }

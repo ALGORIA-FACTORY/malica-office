@@ -145,6 +145,7 @@ describe("sortie du plan (cession, mise au rebut)", () => {
     // Sortie le 15 mars 2027 : 2026 entier, puis 3 mois de 2027 sur 12.
     expect(sortieDuPlan(plan, "2027-03-15", 3)).toEqual({
       exercice: 2027,
+      cloture: "2027-12-31",
       mois: 3,
       dotation: "750.000",
       cumul: "3750.000",
@@ -385,6 +386,7 @@ describe("un bien de faible valeur", () => {
   it("sorti la même année, il est déjà amorti en entier", () => {
     expect(sortieDuPlan(plan, "2026-11-02", 3)).toEqual({
       exercice: 2026,
+      cloture: "2026-12-31",
       mois: 12,
       dotation: "480.000",
       cumul: "480.000",
@@ -402,7 +404,7 @@ describe("un bien de faible valeur", () => {
       valeurBrute: "2400.000",
       valeurResiduelle: "0.000",
       miseEnService: "2025-10-12",
-      moisDeCloture: 6,
+      cloture: "06-30",
     });
     expect(juin.lignes.map((l) => [l.exercice, l.from, l.to, l.months, l.dotation])).toEqual([
       [2026, "2025-10-01", "2026-06-30", 9, "900.000"],
@@ -410,7 +412,7 @@ describe("un bien de faible valeur", () => {
       [2028, "2027-07-01", "2027-09-30", 3, "300.000"],
     ]);
     expect(juin.totals).toEqual({ dotations: "2400.000", vnc_finale: "0.000" });
-    expect([nomDeLExercice(6, 2026), nomDeLExercice(12, 2026)]).toEqual(["2025/26", "2026"]);
+    expect(juin.lignes.map(nomDeLExercice)).toEqual(["2025/26", "2026/27", "2027/28"]);
     // Vendu en janvier 2027 : sept mois de l'exercice qui se clôt en 2027.
     expect(sortieDuPlan(juin, "2027-01-20", 3)).toMatchObject({
       exercice: 2027,
@@ -418,5 +420,77 @@ describe("un bien de faible valeur", () => {
       dotation: "700.000",
       cumul: "1600.000",
     });
+  });
+
+  const bien = {
+    currency: "TND",
+    decimals: 3,
+    method: "lineaire" as const,
+    dureeAnnees: 4,
+    coefficient: "1",
+    valeurBrute: "1000.000",
+    valeurResiduelle: "0.000",
+    miseEnService: "2023-01-01",
+  };
+  const vu = (p: ReturnType<typeof computeAmortissement>) =>
+    p.lignes.map((l) => [nomDeLExercice(l), l.from, l.to, l.months, l.dotation]);
+
+  it("la clôture change : l'exercice de transition porte ses mois, et le plan repart", () => {
+    const plan = computeAmortissement({
+      ...bien,
+      cloture: "06-30",
+      cloturesDotees: ["2023-12-31"],
+    });
+    expect(vu(plan)).toEqual([
+      ["2023", "2023-01-01", "2023-12-31", 12, "250.000"],
+      ["2024", "2024-01-01", "2024-06-30", 6, "125.000"],
+      ["2024/25", "2024-07-01", "2025-06-30", 12, "250.000"],
+      ["2025/26", "2025-07-01", "2026-06-30", 12, "250.000"],
+      ["2026/27", "2026-07-01", "2026-12-31", 6, "125.000"],
+    ]);
+    expect(plan.totals).toEqual({ dotations: "1000.000", vnc_finale: "0.000" });
+    expect(sortieDuPlan(plan, "2026-03-31", 3)).toEqual({
+      exercice: 2026,
+      cloture: "2026-06-30",
+      mois: 9,
+      dotation: "187.500",
+      cumul: "812.500",
+      vncAmortie: "187.500",
+    });
+  });
+
+  it("deux clôtures la même année : deux dotations, que l'année additionne", () => {
+    const plan = computeAmortissement({
+      ...bien,
+      cloture: "12-31",
+      cloturesDotees: ["2023-06-30"],
+    });
+    expect(vu(plan).slice(0, 3)).toEqual([
+      ["2022/23", "2023-01-01", "2023-06-30", 6, "125.000"],
+      ["2023", "2023-07-01", "2023-12-31", 6, "125.000"],
+      ["2024", "2024-01-01", "2024-12-31", 12, "250.000"],
+    ]);
+    expect(situationDuPlan(plan, 2023)).toMatchObject({
+      ligne: { dotation: "250.000" },
+      vnc: "750.000",
+    });
+    expect(sortieDuPlan(plan, "2023-09-10", 3)).toMatchObject({ mois: 3, cumul: "187.500" });
+  });
+
+  it("clos le 15 juin : le mois va du 16 au 15, chaque exercice en compte douze", () => {
+    const plan = computeAmortissement({ ...bien, cloture: "06-15" });
+    expect(vu(plan)).toEqual([
+      ["2022/23", "2022-12-16", "2023-06-15", 6, "125.000"],
+      ["2023/24", "2023-06-16", "2024-06-15", 12, "250.000"],
+      ["2024/25", "2024-06-16", "2025-06-15", 12, "250.000"],
+      ["2025/26", "2025-06-16", "2026-06-15", 12, "250.000"],
+      ["2026/27", "2026-06-16", "2026-12-15", 6, "125.000"],
+    ]);
+    // Le 15 ferme l'exercice ; le 16 ouvre le suivant.
+    expect(sortieDuPlan(plan, "2024-06-15", 3)).toMatchObject({ exercice: 2024, mois: 12 });
+    expect(sortieDuPlan(plan, "2024-06-16", 3)).toMatchObject({ exercice: 2025, mois: 1 });
+    // Mis en service après la clôture du mois : rien ne revient à l'exercice déjà clos.
+    const apres = computeAmortissement({ ...bien, miseEnService: "2023-06-20", cloture: "06-15" });
+    expect(vu(apres)[0]).toEqual(["2023/24", "2023-06-16", "2024-06-15", 12, "250.000"]);
   });
 });

@@ -58,8 +58,10 @@ export const immo = {
       `select id, tenant_id, category_id, label, mise_en_service, valeur_brute,
               valeur_residuelle, method, duree_annees, coefficient, devise, status,
               piece_id, amorti_en_une_fois, dernier_constat_id, created_at,
-              app.mois_de_cloture_du_bien(id) as mois_de_cloture
-         from immo_assets_v where tenant_id = $1 order by mise_en_service desc`,
+              app.cloture_du_bien(id) as cloture,
+              array(select d.cloture::text from immo_dotations_v d
+                     where d.asset_id = a.id order by d.cloture) as clotures_dotees
+         from immo_assets_v a where tenant_id = $1 order by mise_en_service desc`,
       [tenantId],
     );
     return (rows as Record<string, unknown>[]).map((r) => ({
@@ -77,7 +79,8 @@ export const immo = {
       status: r["status"] as string,
       pieceId: (r["piece_id"] as string | null) ?? null,
       amortiEnUneFois: r["amorti_en_une_fois"] as boolean,
-      moisDeCloture: Number(r["mois_de_cloture"]),
+      cloture: r["cloture"] as string,
+      cloturesDotees: r["clotures_dotees"] as string[],
       dernierConstatId: (r["dernier_constat_id"] as string | null) ?? null,
       createdAt: r["created_at"] as string,
     }));
@@ -169,16 +172,17 @@ export const immo = {
 
   async dotations(db: Requete, tenantId: string, assetId?: string) {
     const { rows } = await db.query(
-      `select id, asset_id, exercice, months, dotation, cumul, vnc, ecriture_id, created_at
+      `select id, asset_id, exercice, cloture, months, dotation, cumul, vnc, ecriture_id, created_at
          from immo_dotations_v
         where tenant_id = $1 and ($2::uuid is null or asset_id = $2)
-        order by exercice`,
+        order by cloture`,
       [tenantId, assetId ?? null],
     );
     return (rows as Record<string, unknown>[]).map((r) => ({
       id: r["id"] as string,
       assetId: r["asset_id"] as string,
       exercice: Number(r["exercice"]),
+      cloture: r["cloture"] as string,
       months: Number(r["months"]),
       dotation: dec(r["dotation"]),
       cumul: dec(r["cumul"]),
@@ -389,7 +393,7 @@ export const immo = {
 
   async annulations(db: Requete, tenantId: string) {
     const { rows } = await db.query<Record<string, unknown>>(
-      `select id, asset_id, nature, exercice, at, motif, ecritures, created_at
+      `select id, asset_id, nature, exercice, cloture, at, motif, ecritures, created_at
          from immo_annulations_v where tenant_id = $1 order by created_at`,
       [tenantId],
     );
@@ -398,6 +402,7 @@ export const immo = {
       assetId: r["asset_id"] as string,
       nature: r["nature"] as "dotation" | "depreciation" | "sortie",
       exercice: (r["exercice"] as number | null) ?? null,
+      cloture: (r["cloture"] as string | null) ?? null,
       at: (r["at"] as string | null) ?? null,
       motif: r["motif"] as string,
       ecritures: r["ecritures"] as string[],
