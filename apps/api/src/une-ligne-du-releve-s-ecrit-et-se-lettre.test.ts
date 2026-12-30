@@ -18,6 +18,7 @@ import type {
   FamilleBancaire,
   LigneInscrite,
 } from "@malica/socle/ports/repositories";
+import { reconnaitre } from "@malica/socle/engines/banque/frais-de-ligne";
 import pg from "pg";
 
 import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "./circuit-d-essai.ts";
@@ -44,6 +45,9 @@ const RELEVE = {
   general: ["2026-10-17", "VIR RECU", "500.000"],
   effets: ["2026-10-21", "COMMISSION SUR EFFETS REMIS", "-9.000"],
   tvaDuMois: ["2026-10-16", "TVA SEPTEMBRE 2026 RECETTE DES FINANCES", "-12450.000"],
+  tvaDuTrimestre: ["2026-10-15", "TVA T3 2026", "-5120.000"],
+  commissionDuJour: ["2026-10-14", "COMMISSION VIREMENT", "-10.000"],
+  tvaDuJour: ["2026-10-14", "TVA 19%", "-1.900"],
   coffre: ["2026-10-20", "FRAIS LOCATION COFFRE", "-60.000"],
 } as const;
 type Cle = keyof typeof RELEVE;
@@ -188,6 +192,36 @@ describe("une ligne du relevé s'écrit et se lettre", { skip: !BASE_CONFIGUREE 
       false,
       "la TVA due à l'État ne se porte pas en TVA déductible",
     );
+  });
+
+  it("aucune forme d'un paiement de TVA à l'État n'est un frais, même un jour de commission", async () => {
+    const { rows: libelles } = await pool!.query<{ motif: string }>(
+      `select motif from ref.libelles_de_frais_bancaires order by rang`,
+    );
+    const reconnus = [
+      "TVA T3 2026",
+      "TVA 3T 2026",
+      "TVA 112026",
+      "T.V.A. 10 2026",
+      "TVA 2026/11",
+      "TVA 11/2026",
+      "T.V.A. SEPTEMBRE 2026",
+      "TVA RECETTE TUNIS",
+      "TVA A PAYER",
+      "TVA DGI",
+      "TVA 19%",
+      "TVA 19 % S/OPERATION 0142",
+      "TVA/COMMISSIONS",
+      "T.V.A. SUR COMMISSION 10 2026",
+    ].filter((label) => reconnaitre({ label, reference: null }, libelles));
+    assert.deepEqual(reconnus, [
+      "TVA 19%",
+      "TVA 19 % S/OPERATION 0142",
+      "TVA/COMMISSIONS",
+      "T.V.A. SUR COMMISSION 10 2026",
+    ]);
+    assert.equal((await lire("tvaDuTrimestre"))!.nature, null, "la ligne reste une question");
+    assert.equal((await lire("commissionDuJour"))!.mariee?.ligneId, id("tvaDuJour"));
   });
 
   it("le compte suit la nature du frais", async () => {

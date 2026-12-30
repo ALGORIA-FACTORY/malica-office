@@ -8792,6 +8792,8 @@ export interface TourRepository {
   facturesEmises(): Promise<FactureDeLaTour[]>;
   /** L'argent reçu et pas encore imputé, licence par licence : il s'applique de lui-même. */
   soldesCrediteurs(): Promise<SoldeCrediteur[]>;
+  /** Le droit de timbre à déclarer, mois par mois, le plus récent d'abord. */
+  timbreADeclarer(): Promise<TimbreDUnMois[]>;
   /**
    * Inscrire le remboursement d'un solde, fait à la banque ou chez le prestataire : il cesse
    * de compter. La licence ou la comptabilité, la référence du remboursement, son motif.
@@ -9001,6 +9003,21 @@ export interface ResumeATraiter {
   n: number;
   plus_ancien: string | null;
   par_famille: Record<string, number>;
+}
+
+/** Le droit de timbre des factures et des avoirs émis dans un mois, à déclarer ensemble. */
+export interface TimbreDUnMois {
+  /** Le premier jour du mois d'émission. */
+  mois: string;
+  devise: string;
+  factures: number;
+  timbre_des_factures: string;
+  avoirs: number;
+  timbre_des_avoirs: string;
+  /** Les avoirs émis sans timbre avant la règle, à régulariser avec ce mois. */
+  a_regulariser: string[];
+  timbre_a_regulariser: string;
+  total: string;
 }
 
 /** Un solde créditeur que la tour voit : de l'argent reçu, pas encore imputé à une facture. */

@@ -149,4 +149,52 @@ describe("les frais bancaires d'un relevé", () => {
       ["t", "tva"],
     ]);
   });
+
+  describe("une TVA dont le libellé ne nomme aucune commission", () => {
+    const seule: LibelleDeFrais = { ...libelles[0]!, code: "seule", avecUnFraisDuJour: true };
+    const avecSeule = [
+      { ...libelles[0]!, motif: "^\\s*TVA\\b.*COMMISSION" },
+      ...libelles.slice(1),
+      seule,
+    ];
+    const reconnues = (lignes: ReturnType<typeof ligne>[], duJour?: ReturnType<typeof ligne>[]) =>
+      fraisDesLignes(lignes, avecSeule, taux, 3, duJour).map((x) => x.ligneId);
+
+    it("n'est pas un frais sans commission le même jour", () => {
+      expect(reconnues([ligne("t", "-4.180", "TVA 19%")])).toEqual([]);
+      expect(
+        reconnues([
+          ligne("f", "-22.000", "FRAIS TENUE DE COMPTE", "2026-01-30"),
+          ligne("t", "-4.180", "TVA 19%"),
+        ]),
+      ).toEqual(["f"]);
+    });
+
+    it("se marie à la commission du jour", () => {
+      const r = fraisDesLignes(
+        [ligne("f", "-22.000", "FRAIS TENUE DE COMPTE"), ligne("t", "-4.180", "TVA 19%")],
+        avecSeule,
+        taux,
+        3,
+      );
+      expect(r.map((x) => x.mariee)).toEqual(["t", "f"]);
+    });
+
+    it("n'est pas un frais quand elle dépasse les commissions du jour : une TVA est moindre que sa base", () => {
+      expect(
+        reconnues([ligne("f", "-5.000", "COMMISSION SMS"), ligne("t", "-12450.000", "TVA")]),
+      ).toEqual(["f"]);
+    });
+
+    it("reste un frais quand la commission du jour est déjà inscrite", () => {
+      const tva = ligne("t", "-4.180", "TVA 19%");
+      expect(reconnues([tva], [ligne("f", "-22.000", "FRAIS TENUE DE COMPTE"), tva])).toEqual([
+        "t",
+      ]);
+    });
+
+    it("un libellé qui nomme la commission se suffit", () => {
+      expect(reconnues([ligne("t", "-1.000", "TVA SUR COMMISSION")])).toEqual(["t"]);
+    });
+  });
 });

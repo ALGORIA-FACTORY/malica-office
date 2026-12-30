@@ -7126,6 +7126,7 @@ export const fr = {
   "pme.reglages.factures.corrigee_par": "Corrigée par l’avoir {numeros}",
   "pme.reglages.factures.etat.a_echoir": "À échoir",
   "pme.reglages.factures.etat.en_retard": "En retard",
+  "refus.paiement.facture_annulee": "Cette facture a été annulée : rien n'est à régler.",
   "refus.paiement.facture_rien_a_regler": "Cette facture n'a plus rien à régler.",
   "refus.paiement.depasse_le_total": "Ce règlement dépasse ce qui reste dû sur la facture.",
   "refus.paiement.autre_devise":
