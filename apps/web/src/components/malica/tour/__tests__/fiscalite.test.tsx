@@ -464,8 +464,11 @@ describe("(e) trois langues, RTL, cibles de 44 px", () => {
         expect(dd.getAttribute("dir"), dd.textContent ?? "").toBe("ltr");
       for (const td of Array.from(
         document.querySelectorAll("[data-fiscalite-ligne] td:nth-child(n+2):nth-child(-n+5)"),
-      ))
-        expect(td.getAttribute("dir"), td.textContent ?? "").toBe("ltr");
+      )) {
+        // Isolé DANS la cellule : posé sur elle, le sens l'éloignait de son intitulé en arabe.
+        expect(td.getAttribute("dir"), td.textContent ?? "").toBeNull();
+        expect(td.querySelector(':scope > [dir="ltr"]')?.textContent).toBe(td.textContent);
+      }
       for (const input of Array.from(document.querySelectorAll('input[type="date"]')))
         expect(input.getAttribute("dir")).toBe("ltr");
       // Des marges et des alignements LOGIQUES : jamais gauche/droite en dur.

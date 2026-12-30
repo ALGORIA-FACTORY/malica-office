@@ -27,7 +27,17 @@ const RACINE = join(ICI, "../../../..");
 const DERNIERE_MIGRATION_DU_LOT = "20261231394200";
 
 const EN_DUR =
-  /TVA19|droit_de_timbre|code_tva_standard|\*\s*1[.,]19\b|\*\s*0[.,]19\b|\b0[.,]19\b|\btimbre\w*\s*[:=]\s*[0-9]|\btaux\w*\s*[:=]\s*0?[.,][0-9]/i;
+  /TVA19|droit_de_timbre|code_tva_standard|\*\s*1[.,]19\b|\*\s*0[.,]19\b|\b0[.,]19\b|\btimbre\w*\s*:?[:=]\s*[0-9]|\btaux\w*\s*:?[:=]\s*0?[.,][0-9]/i;
+
+/**
+ * La lecture de référence est le seul endroit qui nomme ces deux codes : la redéfinir oblige à les
+ * redire. Seuls ces deux noms, et dans son seul corps, passent ; un taux ou un montant y reste une faute.
+ */
+const sansLesCodesDeLaLecture = (sql: string) =>
+  sql.replace(
+    /create or replace function facturation\.fiscalite_en_vigueur\([\s\S]*?\$function\$;/gi,
+    (corps) => corps.replace(/facture\.(?:droit_de_timbre|code_tva_standard)\b/g, "facture.code"),
+  );
 
 /** Les fichiers de production de la facturation : ni épreuve, ni décor, ni message. */
 function codeDeFacturation(): string[] {
@@ -69,6 +79,8 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
       "v_tva := round(v_ht * 0.19, 3);",
       "const taux = 0.19;",
       "timbre = 1;",
+      "timbre := 1;",
+      "taux := 0.19;",
     ])
       assert.match(faute, EN_DUR, faute);
     for (const permis of [
@@ -76,6 +88,17 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
       "select * from facturation.fiscalite_en_vigueur(v_jour);",
     ])
       assert.doesNotMatch(permis, EN_DUR, permis);
+  });
+
+  it("redéfinir la lecture de référence redit ses deux codes, jamais une valeur ; personne d'autre ne les nomme", () => {
+    const fonction = (nom: string, corps: string) =>
+      `create or replace function ${nom}(p_le date) as $function$\n${corps}\n$function$;`;
+    const code = "sp.code = 'facture.droit_de_timbre'";
+    const lue = "facturation.fiscalite_en_vigueur";
+    assert.doesNotMatch(sansLesCodesDeLaLecture(fonction(lue, code)), EN_DUR);
+    assert.match(sansLesCodesDeLaLecture(fonction(lue, "timbre := 1;")), EN_DUR);
+    assert.match(sansLesCodesDeLaLecture(fonction(lue, "code = 'TVA19'")), EN_DUR);
+    assert.match(sansLesCodesDeLaLecture(fonction("facturation.une_autre", code)), EN_DUR);
   });
 
   it("le code de facturation ne porte ni taux, ni timbre, ni code de taux", () => {
@@ -107,9 +130,11 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
         /insert\s+into\s+ref\.(tva_rates|socle_params)[\s\S]*?;/gi,
         "",
       );
-      sansDonnees.split("\n").forEach((ligne, i) => {
-        if (EN_DUR.test(ligne)) fautes.push(`${f}:${i + 1} : ${ligne.trim()}`);
-      });
+      sansLesCodesDeLaLecture(sansDonnees)
+        .split("\n")
+        .forEach((ligne, i) => {
+          if (EN_DUR.test(ligne)) fautes.push(`${f}:${i + 1} : ${ligne.trim()}`);
+        });
     }
     assert.deepEqual(
       fautes,

@@ -8877,6 +8877,7 @@ export const en: Dict = {
   "tour.atraiter.aucun": "Nothing is waiting for a person.",
   "tour.atraiter.compteur": "{count} to handle",
   "tour.atraiter.cause": "Cause",
+  "solde.en_attente": "Money received, not yet applied to an invoice.",
   "tour.atraiter.depuis": "Since {date}",
   "tour.atraiter.famille.reglage_manquant_emetteur": "Invoice issuer not designated",
   "tour.atraiter.famille.reglage_manquant_banque": "Bank details not set",

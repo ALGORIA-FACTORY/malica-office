@@ -133,10 +133,7 @@ export function LaFiscaliteEnVigueur() {
                 <dt className={TEXTE}>{t("tour.fiscalite.timbre")}</dt>
                 <dd className="font-mono text-[15px] text-foreground" dir="ltr">
                   {vigueur.timbre
-                    ? montantEtDevise(
-                        montant(vigueur.timbre.replace(/(\.\d{3})0+$/, "$1"), locale),
-                        vigueur.devise,
-                      )
+                    ? montantEtDevise(montant(vigueur.timbre, locale), vigueur.devise)
                     : ""}
                 </dd>
               </div>
@@ -183,21 +180,25 @@ export function LaFiscaliteEnVigueur() {
                       <td className="py-2 pe-4">
                         {t(`tour.fiscalite.nature.${l.nature}` as MessageKey)}
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {l.code}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">{l.code}</bdi>
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {l.nature === "tva"
-                          ? `${quantite(fractionVersPourcent(l.valeur), locale)} %`
-                          : estUnNombre(l.valeur)
-                            ? quantite(l.valeur, locale)
-                            : l.valeur}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">
+                          {l.nature === "tva"
+                            ? `${quantite(fractionVersPourcent(l.valeur), locale)} %`
+                            : estUnNombre(l.valeur)
+                              ? quantite(l.valeur, locale)
+                              : l.valeur}
+                        </bdi>
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {jour(l.valide_du)}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">{jour(l.valide_du)}</bdi>
                       </td>
-                      <td className="py-2 pe-4 font-mono" dir="ltr">
-                        {l.valide_au ? jour(l.valide_au) : t("tour.fiscalite.sans_fin")}
+                      <td className="py-2 pe-4 font-mono">
+                        <bdi dir="ltr">
+                          {l.valide_au ? jour(l.valide_au) : t("tour.fiscalite.sans_fin")}
+                        </bdi>
                       </td>
                       <td className="py-2 pe-4">
                         {l.reference ?? null}

@@ -47,6 +47,18 @@ function serveurLimite(borne: number) {
   return { lire, refuses: () => refuses };
 }
 
+/**
+ * L'heure simulée n'avance que lorsque l'archive attend. Lire un corps de réponse prend de vrais tours
+ * de boucle, plus ou moins nombreux selon la version de Node : avancer l'heure pendant ce temps
+ * rouvrirait la fenêtre du serveur avant que sa limite soit atteinte.
+ */
+async function jusquA(fini: () => boolean) {
+  while (!fini()) {
+    if (vi.getTimerCount() > 0) await vi.advanceTimersToNextTimerAsync();
+    else await new Promise((suite) => setImmediate(suite));
+  }
+}
+
 const archiver = (signal = new AbortController().signal) =>
   archiverUnClient("cabinet", "client", ["p0"], "fr", () => undefined, signal);
 
@@ -66,8 +78,7 @@ describe("une archive va au rythme du serveur", () => {
     appeler.mockImplementation(serveur.lire);
     const debut = Date.now();
     const promesse = archiver();
-    while (!supervision.inscrireTelechargement.mock.calls.length)
-      await vi.advanceTimersByTimeAsync(1000);
+    await jusquA(() => supervision.inscrireTelechargement.mock.calls.length > 0);
     const { archive, reference } = await promesse;
     const fichiers = unzipSync(new Uint8Array(await archive.arrayBuffer()));
     const originaux = Object.entries(fichiers).filter(([nom]) => nom.startsWith("Originaux/"));
@@ -85,8 +96,7 @@ describe("une archive va au rythme du serveur", () => {
     const { lire } = serveurLimite(1000);
     appeler.mockResolvedValueOnce(attendre()).mockImplementation(lire);
     const promesse = archiver();
-    while (supervision.inscrireTelechargement.mock.calls.length < 2)
-      await vi.advanceTimersByTimeAsync(1000);
+    await jusquA(() => supervision.inscrireTelechargement.mock.calls.length >= 2);
     expect((await promesse).reference).toBe("S-1");
     expect(supervision.documentsLies).toHaveBeenCalledTimes(2);
     expect(appeler.mock.calls.filter(([c]) => c === "/impressions")).toHaveLength(2);

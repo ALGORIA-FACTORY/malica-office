@@ -524,6 +524,21 @@ describe("l'intégrité de la base", { skip: !BASE_CONFIGUREE }, () => {
     assert.deepEqual([...new Set(manques)], []);
   });
 
+  it("chaque cause d'une ligne « À traiter » a son message en fr, en et ar", async () => {
+    // Une cause n'est pas toujours un refus : sans texte, la tour affichait la clé. Les portes
+    // (`plateforme.…`) nomment un geste et ne s'affichent pas ; les refus se vérifient ci-dessus.
+    const rows = await q<{ cle: string }>(`
+      select distinct m[1] as cle
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
+             regexp_matches(p.prosrc, '''([a-z_]+(?:\\.[a-z_]+)+)''::text', 'g') m
+       where n.nspname = 'plateforme' and starts_with(p.proname::text, 'a_traiter')
+         and m[1] !~ '^(plateforme|refus)\\.'
+       order by 1`);
+    assert.ok(rows.length > 0, "le relevé ne lit plus aucune cause");
+    const manques = rows.filter((r) => languesSans(r.cle).length > 0).map((r) => r.cle);
+    assert.deepEqual(manques, []);
+  });
+
   it("chaque préfixe de refus composé a ses messages", () => {
     for (const prefixe of Object.keys(VERROU.cles_de_refus_composees)) {
       const dites = LOCALES.map(
