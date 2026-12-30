@@ -86,6 +86,16 @@
         "public.fait_consigner",
         "public.format_d_import_archiver",
         "public.format_d_import_enregistrer",
+        "public.honoraires_avoir",
+        "public.honoraires_brouillon_creer",
+        "public.honoraires_certificat_recevoir",
+        "public.honoraires_client_qualifier",
+        "public.honoraires_encaisser",
+        "public.honoraires_facture_emettre",
+        "public.honoraires_mandat_clore",
+        "public.honoraires_mandat_definir",
+        "public.honoraires_mandat_type_appliquer",
+        "public.honoraires_rendre",
         "public.immo_constat_annuler",
         "public.immo_depreciation_constater",
         "public.immo_dotation_constater",
@@ -379,6 +389,11 @@
       "chemins": ["public.collab_assign", "public.collab_desaffecter"]
     },
     {
+      "objet": "collab.certificats_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_certificat_recevoir"]
+    },
+    {
       "objet": "collab.charge_questions",
       "privilege": "INSERT",
       "chemins": ["public.charge_question_answer"]
@@ -399,6 +414,11 @@
       "chemins": ["public.referentiel_importer"]
     },
     {
+      "objet": "collab.encaissements_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_encaisser"]
+    },
+    {
       "objet": "collab.exports",
       "privilege": "INSERT",
       "chemins": [
@@ -414,6 +434,62 @@
       "chemins": ["public.export_bibliotheque_inscrire"]
     },
     {
+      "objet": "collab.factures_honoraires",
+      "privilege": "DELETE",
+      "chemins": ["public.honoraires_brouillon_supprimer"]
+    },
+    {
+      "objet": "collab.factures_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_avoir", "public.honoraires_brouillon_creer"]
+    },
+    {
+      "objet": "collab.factures_honoraires",
+      "privilege": "UPDATE",
+      "colonnes": [
+        "annulee_le",
+        "client_adresse",
+        "client_legal_id",
+        "client_nom",
+        "client_statut",
+        "droits_fixes",
+        "droits_libelle",
+        "echeance_le",
+        "emetteur_adresse",
+        "emetteur_legal_id",
+        "emetteur_nom",
+        "emise_le",
+        "numero",
+        "pack_version_id",
+        "payee_le",
+        "periode_au",
+        "periode_du",
+        "statut",
+        "taux_tva",
+        "taux_tva_code",
+        "total_ht",
+        "total_ttc",
+        "total_tva"
+      ],
+      "chemins": [
+        "app.honoraires_totaux",
+        "public.honoraires_avoir",
+        "public.honoraires_brouillon_modifier",
+        "public.honoraires_encaisser",
+        "public.honoraires_facture_emettre"
+      ]
+    },
+    {
+      "objet": "collab.factures_honoraires_lignes",
+      "privilege": "DELETE",
+      "chemins": ["app.honoraires_lignes_poser"]
+    },
+    {
+      "objet": "collab.factures_honoraires_lignes",
+      "privilege": "INSERT",
+      "chemins": ["app.honoraires_lignes_poser", "public.honoraires_avoir"]
+    },
+    {
       "objet": "collab.imports_de_lots",
       "privilege": "INSERT",
       "chemins": ["public.lot_import_confirmer"]
@@ -427,6 +503,17 @@
       "objet": "collab.lots_d_ecritures",
       "privilege": "INSERT",
       "chemins": ["public.lot_ecritures_generer"]
+    },
+    {
+      "objet": "collab.mandats_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_mandat_definir", "public.honoraires_mandat_type_appliquer"]
+    },
+    {
+      "objet": "collab.mandats_honoraires",
+      "privilege": "UPDATE",
+      "colonnes": ["valid_to"],
+      "chemins": ["public.honoraires_mandat_clore", "public.honoraires_mandat_definir"]
     },
     {
       "objet": "collab.obligations_cabinet",
@@ -474,9 +561,24 @@
       "chemins": ["public.cabinet_mise_en_route_terminer", "public.cabinet_reglages_definir"]
     },
     {
+      "objet": "collab.remboursements_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_rendre"]
+    },
+    {
+      "objet": "collab.retenues_honoraires",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_encaisser"]
+    },
+    {
       "objet": "collab.sorties",
       "privilege": "INSERT",
       "chemins": ["public.sortie_inscrire"]
+    },
+    {
+      "objet": "collab.statuts_fiscaux_des_clients",
+      "privilege": "INSERT",
+      "chemins": ["public.honoraires_client_qualifier"]
     },
     {
       "objet": "fabrique.derives",
