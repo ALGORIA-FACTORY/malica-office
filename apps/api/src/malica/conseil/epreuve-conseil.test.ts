@@ -656,4 +656,30 @@ describe("le geste du conseil cité", () => {
   it("aucune mention de vigueur sans article cité", () => {
     assert.equal(mentionDeVigueur("2026-06-30", [], "fr"), null);
   });
+
+  it("« en vigueur » ne s'écrit que pour un article dont l'état est établi", () => {
+    const article = (numero: string, vigueurEtablie: boolean) => ({
+      type: "article" as const,
+      corpus: "ESSAI",
+      numero,
+      code: null,
+      validFrom: "2026-01-01",
+      validTo: null,
+      vigueurEtablie,
+      nom: "Code d'essai",
+    });
+    const prouve = "Code d'essai, art. 1 (version du 1 janvier 2026)";
+    const inconnu = "Code d'essai, art. 2 (version du 1 janvier 2026)";
+    const mention = (...a: ReturnType<typeof article>[]) => mentionDeVigueur("2026-06-30", a, "fr");
+    assert.equal(mention(article("1", true)), `En vigueur au 30 juin 2026 : ${prouve}.`);
+    assert.equal(
+      mention(article("2", false)),
+      `Cités aussi, sans que leur état au 30 juin 2026 soit établi : ${inconnu}.`,
+    );
+    assert.equal(
+      mention(article("2", false), article("1", true)),
+      `En vigueur au 30 juin 2026 : ${prouve}. ` +
+        `Cités aussi, sans que leur état au 30 juin 2026 soit établi : ${inconnu}.`,
+    );
+  });
 });

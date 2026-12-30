@@ -59,6 +59,7 @@ function configuration(plafond: { depense: number; plafond?: number }) {
       reflexion_courant: "disabled",
       reflexion_difficile: "between_tools",
       iterations_max: 4,
+      conseils_max: 4,
       sortie_max_jetons: 2048,
       tours_transmis: 8,
     },
