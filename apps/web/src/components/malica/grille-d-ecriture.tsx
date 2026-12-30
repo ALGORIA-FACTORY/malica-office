@@ -9,7 +9,8 @@ import type { LigneSaisie } from "@malica/socle/ecriture-saisie";
 import type { CompteDuPlan, MotifDeTvaNonDeductible } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { Plus, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 
 import { ListeDesComptes, SaisieDeCompte } from "@/components/malica/saisie-compte";
 import { useI18n } from "@/i18n";
@@ -230,6 +231,10 @@ export function AjouterUneLigne({ onAjouter }: { onAjouter: (cote: "debit" | "cr
  * Le navigateur perd la sélection quand le texte change : elle se repose donc sur le texte saisi.
  * Au clavier elle est faite à l'entrée ; à la souris et au doigt, seulement au clic. Le texte
  * attend ce moment, ou le premier geste qui écrirait (une touche, le menu « Coller »).
+ *
+ * Il se pose pendant l'entrée même (`flushSync`) : une dictée ou une extension prend le champ et
+ * le sélectionne d'un trait. Chrome annonce alors l'entrée avant la sélection : sans pointeur ni
+ * rien de sélectionné, le montant entier est pris, comme avec la touche Tab.
  */
 function MontantSaisi({
   valeur,
@@ -247,18 +252,19 @@ function MontantSaisi({
   const { locale } = useI18n();
   const champ = useRef<HTMLInputElement>(null);
   const auPointeur = useRef(false);
-  /** Dans le champ : la sélection à reposer sur le texte saisi. */
-  const [dedans, setDedans] = useState<readonly [number, number] | null>(null);
+  const [dedans, setDedans] = useState(false);
   const lu = saisieDecimale(valeur);
   const affiche = lu === null ? valeur : Number(lu) === 0 ? "" : montant(lu, locale);
-  useLayoutEffect(() => {
-    if (dedans) champ.current?.setSelectionRange(...dedans);
-  }, [dedans]);
   const entrer = () => {
     const c = champ.current;
     if (!c || dedans || readOnly) return;
     const place = (p: number | null) => placeDansLaSaisie(affiche, valeur, p ?? 0, locale);
-    setDedans([place(c.selectionStart), place(c.selectionEnd)]);
+    const debut = place(c.selectionStart);
+    const fin = place(c.selectionEnd);
+    flushSync(() => setDedans(true));
+    if (affiche === valeur) return;
+    const rienDePlace = !auPointeur.current && fin === 0;
+    c.setSelectionRange(debut, rienDePlace ? valeur.length : fin);
   };
   return (
     <input
@@ -281,7 +287,7 @@ function MontantSaisi({
       onContextMenu={entrer}
       onBlur={() => {
         auPointeur.current = false;
-        setDedans(null);
+        setDedans(false);
       }}
       onChange={(e) => onChange(e.target.value)}
       className="num text-end"
