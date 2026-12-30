@@ -225,7 +225,7 @@ interface ScenarioEnMemoire {
     langue: string;
   }>;
   /** Ce que `conseil.contexte` rend : le cabinet mandaté, et si l'appelant est membre. */
-  cabinet?: { appelantMembre: boolean; cabinetId: string | null };
+  cabinet?: { appelantMembre: boolean; cabinetId: string | null; domainesPartages: string[] };
 }
 
 interface ApiEnMemoire {
@@ -301,7 +301,9 @@ export function apiEnMemoire(scenario: ScenarioEnMemoire = {}): ApiEnMemoire {
         case "capture.journaliserAgent":
           return rendre("run-simule");
         case "conseil.contexte":
-          return rendre(scenario.cabinet ?? { appelantMembre: true, cabinetId: null });
+          return rendre(
+            scenario.cabinet ?? { appelantMembre: true, cabinetId: null, domainesPartages: [] },
+          );
         case "conversations.dernierMessage":
           return rendre({ id: "message-simule" });
         case "conseil.creer":

@@ -5680,6 +5680,8 @@ export interface ContexteConseil {
   cabinetNom: string | null;
   seuil: number | null;
   appelantMembre: boolean;
+  /** Les domaines que la comptabilité peut recevoir ; tout autre reste à la personne. */
+  domainesPartages: string[];
 }
 
 export interface ConseilRepository {

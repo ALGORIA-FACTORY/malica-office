@@ -197,6 +197,8 @@ export const conversations = {
       blocs?: unknown[] | null;
       /** Les clients d'une comptabilité dont la réponse tient quelque chose. */
       clients?: string[] | null;
+      /** De quoi parle la réponse ; sans lui, elle ne se partage pas avec la comptabilité. */
+      domaine?: string | null;
     },
   ): Promise<void> {
     const sources: unknown[] = [
@@ -204,7 +206,7 @@ export const conversations = {
       ...(input.clients?.length ? [{ marque: MARQUE_DES_CLIENTS, clients: input.clients }] : []),
     ];
     await db.query(
-      `select public.conversation_repondre($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb)`,
+      `select public.conversation_repondre($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12)`,
       [
         input.conversationId,
         input.question,
@@ -217,6 +219,7 @@ export const conversations = {
         sources.length > 0 ? JSON.stringify(sources) : null,
         input.propositions?.length ? JSON.stringify(input.propositions) : null,
         input.blocs?.length ? JSON.stringify(input.blocs) : null,
+        input.domaine ?? null,
       ],
     );
   },

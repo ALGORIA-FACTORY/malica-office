@@ -77,7 +77,7 @@ import { journaliserClaude } from "../journal-d-un-appel.ts";
 import { ARRETS_QUI_COUPENT } from "../lecture/claude.ts";
 import { coupeEnRoute } from "../lecture/depense.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
-import { doitEtreRelue } from "../conseil/conseil.ts";
+import { doitEtreRelue, sePartageAvecLaComptabilite } from "../conseil/conseil.ts";
 import { jourDeLaPlateforme } from "../../horloge.ts";
 import {
   type AccesGemini,
@@ -202,8 +202,8 @@ function versLEcran(f: FinMesuree): FinDeLaReponse {
 
 /**
  * Ce que l'agent tient pour conclu quand le modèle n'a rien conclu (ou mal) :
- * du conseil à la portée incertaine, sans certitude — retenu si un cabinet
- * peut relire, comme `askMalica` le fait d'une réponse qu'il ne sait pas lire.
+ * du conseil à la portée incertaine, sans certitude et sans domaine. Rien ne
+ * part à la comptabilité : une question non classée est peut-être privée.
  */
 /** Les noms d'outils : la garde tait toute phrase qui en porte un. */
 const NOMS_DE_LA_MECANIQUE = [
@@ -259,6 +259,8 @@ interface PremiereReponse {
 const SANS_CONCLUSION: ConclusionDeLaReponse = {
   conseil: true,
   portee: "incertaine",
+  // Sans domaine, la réponse ne se partage pas : elle reste à la personne.
+  domaine: null,
   certitude: 0,
   doute: null,
   theme: null,
@@ -664,8 +666,8 @@ async function converser(
     .catch(() => null);
   // En mode « annoncer », rien n'est retenu : la réponse part en flux, et
   // l'envoi au cabinet se dit à la fin.
-  const enAttente =
-    configuration.relecture === "retenir" && doitEtreRelue(SANS_CONCLUSION, contexte);
+  const cabinetPeutRelire = contexte?.appelantMembre === true && contexte.cabinetId !== null;
+  const enAttente = configuration.relecture === "retenir" && cabinetPeutRelire;
 
   const conversationId =
     q.conversationId ??
@@ -1245,7 +1247,7 @@ async function converser(
    * restait « incertaine », et sous mandat une explication de l'inflation
    * partait en relecture chez le comptable. Quand un cabinet peut relire et que
    * le modèle n'a pas conclu, on la lui demande une fois, outil imposé. S'il ne
-   * la rend pas, la portée reste incertaine : le défaut prudent ne bouge pas.
+   * la rend pas, la réponse n'a pas de domaine : elle reste privée.
    */
   if (
     conclusion === null &&
@@ -1254,7 +1256,7 @@ async function converser(
     garde.texteEmis() !== "" &&
     // Un cabinet peut relire ; ou bien le modèle n'a pas pu conclure dans son
     // tour et vient de consulter le droit, pour une personne du dossier.
-    (doitEtreRelue(SANS_CONCLUSION, contexte) ||
+    (cabinetPeutRelire ||
       (conclutApres() &&
         contexte?.appelantMembre === true &&
         outilsAppeles.includes(CONSEIL_FISCAL)))
@@ -1346,12 +1348,13 @@ async function converser(
    * réponse vide n'a rien à faire relire.
    */
   // Un chiffre « non vérifié » part chez le comptable quelle que soit la portée
-  // que le modèle a conclue : c'est la raison même de la marque.
+  // que le modèle a conclue — mais jamais hors des domaines qui se partagent.
   const nonVerifie = garde.marquees().length > 0;
-  const cabinetPeutRelire = contexte?.appelantMembre === true && contexte.cabinetId !== null;
+  const domaine = conclusion?.domaine ?? null;
   const aRelire =
     dite !== "" &&
-    (doitEtreRelue(conclusion ?? SANS_CONCLUSION, contexte) || (nonVerifie && cabinetPeutRelire));
+    (doitEtreRelue(conclusion ?? SANS_CONCLUSION, contexte) ||
+      (nonVerifie && cabinetPeutRelire && sePartageAvecLaComptabilite(domaine, contexte)));
   const retenue = enAttente && aRelire;
   const sourcesCitees = garde.sourcesCitees();
   // « Je n'ai pas trouvé ce point dans les textes » ne se dit pas sous une réponse qui en cite.
@@ -1393,6 +1396,7 @@ async function converser(
             : null,
         canal: "conversation",
         theme: c.conseil ? c.theme : null,
+        domaine,
         langue: q.locale,
         statut: "en_attente",
       },
@@ -1502,6 +1506,7 @@ async function converser(
       sources: sourcesAffichees,
       propositions: propositionsAffichees,
       blocs: blocsAffiches,
+      domaine,
       clients: clientsDuFil([...garde.toutesLesSources(), ...historique]),
     },
   ]);

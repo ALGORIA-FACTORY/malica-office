@@ -78,7 +78,12 @@ import { nommerLaCause } from "./cause-de-la-panne.ts";
 import type { TexteOuvert } from "../../depots/corpus.ts";
 import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { reperesDe } from "../conseil/reperes.ts";
-import { PORTEES, type ReponseDeConseil } from "../conseil/conseil.ts";
+import {
+  CHOISIR_LE_DOMAINE,
+  DOMAINES,
+  PORTEES,
+  type ReponseDeConseil,
+} from "../conseil/conseil.ts";
 import { loadMalicaContext } from "../conseil/context.ts";
 import type { SourceConnue } from "./garde.ts";
 import { cleDuClient } from "./clients-du-fil.ts";
@@ -522,11 +527,12 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
     properties: {
       conseil: { type: "boolean" },
       portee: { type: "string", enum: [...PORTEES] },
+      domaine: { type: "string", enum: [...DOMAINES], description: CHOISIR_LE_DOMAINE },
       certitude: { type: "number", minimum: 0, maximum: 1 },
       doute: { type: ["string", "null"] },
       theme: { type: ["string", "null"] },
     },
-    required: ["conseil", "portee", "certitude", "doute", "theme"],
+    required: ["conseil", "portee", "domaine", "certitude", "doute", "theme"],
     additionalProperties: false,
   },
 };
@@ -534,7 +540,7 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
 /** Ce que la conclusion dit de la réponse — les champs que `askMalica` lit dans son objet. */
 export type ConclusionDeLaReponse = Pick<
   ReponseDeConseil,
-  "conseil" | "portee" | "certitude" | "doute" | "theme"
+  "conseil" | "portee" | "domaine" | "certitude" | "doute" | "theme"
 >;
 
 // Stricte : un champ manquant, mal typé ou en trop, et la conclusion ne vaut
@@ -544,6 +550,8 @@ const ConclusionSchema = z
   .object({
     conseil: z.boolean(),
     portee: z.enum(PORTEES),
+    // Un domaine absent ou inconnu ne fait pas tomber la conclusion : la réponse reste privée.
+    domaine: z.enum(DOMAINES).nullable().catch(null),
     certitude: z.number().min(0).max(1),
     doute: z.string().trim().min(1).max(1000).nullable(),
     theme: z.string().trim().min(1).max(120).nullable(),

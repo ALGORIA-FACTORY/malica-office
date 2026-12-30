@@ -34,16 +34,48 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { doitEtreRelue, partAuCabinet } from "./conseil.ts";
+import { DOMAINES, doitEtreRelue, lireReponseDeConseil, partAuCabinet } from "./conseil.ts";
 
-const GENERALE = { conseil: true, portee: "generale" as const, certitude: 0.2 };
-const ENGAGEANTE = { conseil: true, portee: "dossier" as const, certitude: 0.95 };
-const AMBIGUE = { conseil: true, portee: "incertaine" as const, certitude: 0.8 };
-const HORS_CONSEIL = { conseil: false, portee: "generale" as const, certitude: 1 };
+const GENERALE = {
+  conseil: true,
+  portee: "generale" as const,
+  domaine: "fiscal" as const,
+  certitude: 0.2,
+};
+const ENGAGEANTE = {
+  conseil: true,
+  portee: "dossier" as const,
+  domaine: "fiscal" as const,
+  certitude: 0.95,
+};
+const AMBIGUE = {
+  conseil: true,
+  portee: "incertaine" as const,
+  domaine: "fiscal" as const,
+  certitude: 0.8,
+};
+const HORS_CONSEIL = {
+  conseil: false,
+  portee: "generale" as const,
+  domaine: "fiscal" as const,
+  certitude: 1,
+};
 
-const SOUS_MANDAT = { appelantMembre: true, cabinetId: "un-cabinet" };
-const SANS_CABINET = { appelantMembre: true, cabinetId: null };
-const LE_CABINET_LUI_MEME = { appelantMembre: false, cabinetId: "un-cabinet" };
+const SOUS_MANDAT = {
+  appelantMembre: true,
+  cabinetId: "un-cabinet",
+  domainesPartages: ["fiscal", "comptable"],
+};
+const SANS_CABINET = {
+  appelantMembre: true,
+  cabinetId: null,
+  domainesPartages: ["fiscal", "comptable"],
+};
+const LE_CABINET_LUI_MEME = {
+  appelantMembre: false,
+  cabinetId: "un-cabinet",
+  domainesPartages: ["fiscal", "comptable"],
+};
 
 describe("faut-il faire relire la réponse", () => {
   it("une question générale part, même avec une certitude basse", () => {
@@ -78,16 +110,50 @@ describe("faut-il faire relire la réponse", () => {
   it("une portée absente ou illisible vaut « incertaine », donc relecture", () => {
     // Le schéma retombe sur « incertaine » : un modèle qui bafouille ne doit
     // pas faire partir un avis par défaut.
-    const bafouille = { conseil: true, portee: "incertaine" as const, certitude: 0.5 };
+    const bafouille = {
+      conseil: true,
+      portee: "incertaine" as const,
+      domaine: "fiscal" as const,
+      certitude: 0.5,
+    };
     assert.equal(doitEtreRelue(bafouille, SOUS_MANDAT), true);
   });
 
   it("la certitude n'entre plus dans la décision", () => {
     // Deux réponses identiques en nature, aux deux extrémités de l'assurance :
     // elles doivent être traitées pareil. C'est tout le défaut du 4 octobre.
-    const sure = { conseil: true, portee: "generale" as const, certitude: 1 };
-    const incertaine = { conseil: true, portee: "generale" as const, certitude: 0 };
+    const sure = {
+      conseil: true,
+      portee: "generale" as const,
+      domaine: "fiscal" as const,
+      certitude: 1,
+    };
+    const incertaine = {
+      conseil: true,
+      portee: "generale" as const,
+      domaine: "fiscal" as const,
+      certitude: 0,
+    };
     assert.equal(doitEtreRelue(sure, SOUS_MANDAT), doitEtreRelue(incertaine, SOUS_MANDAT));
+  });
+});
+
+describe("une question privée reste privée", () => {
+  it("seuls les domaines que la base partage partent en relecture", () => {
+    const partis = DOMAINES.filter((domaine) =>
+      doitEtreRelue({ ...ENGAGEANTE, domaine }, SOUS_MANDAT),
+    );
+    assert.deepEqual(partis, ["fiscal", "comptable"]);
+  });
+
+  it("une réponse sans domaine ne part pas, même incertaine", () => {
+    assert.equal(doitEtreRelue({ ...AMBIGUE, domaine: null }, SOUS_MANDAT), false);
+  });
+
+  it("un texte libre, ou un domaine inventé, n'a pas de domaine", () => {
+    assert.equal(lireReponseDeConseil("Bonjour.", []).domaine, null);
+    const invente = JSON.stringify({ reponse: "Oui.", conseil: true, domaine: "santé" });
+    assert.equal(lireReponseDeConseil(invente, []).domaine, null);
   });
 });
 
