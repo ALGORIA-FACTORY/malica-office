@@ -20,14 +20,29 @@ export interface StockParams {
   methode: "cump" | "fifo";
 }
 
+/** Des unités entrées ensemble : ce qu'elles valaient toutes, et combien il en reste. */
 interface Lot {
   quantite: Decimal;
-  cout: Decimal;
+  valeur: Decimal;
+  reste: Decimal;
 }
 
-/** Déroule les mouvements dans l'ordre chronologique et valorise chaque sortie. */
+/**
+ * Déroule les mouvements dans l'ordre chronologique et valorise chaque sortie.
+ *
+ * Le stock ne porte que des montants entiers en unités de la devise, comme les livres. Une entrée
+ * s'arrondit une fois. À une sortie, c'est ce qui RESTE qui s'arrondit, et la sortie est la
+ * différence : arrondir les deux chacun de son côté créait ou perdait une unité. Entrées moins
+ * sorties font donc le stock, exactement. Le reste se calcule sur la valeur du lot entier : sortir
+ * en une fois ou en dix laisse la même valeur.
+ *
+ * FIFO : un lot par entrée. CUMP : un seul lot, que chaque entrée reforme avec ce qui restait.
+ */
 export function computeStock(params: StockParams, mouvements: readonly StockMouvement[]): StockV1 {
   const ordered = [...mouvements].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+
+  const arrondi = (v: Decimal) => D(toFixedStr(v, params.decimals));
+  const valeurDuReste = (lot: Lot) => arrondi(lot.valeur.times(lot.reste).div(lot.quantite));
 
   let quantite = D(0);
   let valeur = D(0);
@@ -45,38 +60,31 @@ export function computeStock(params: StockParams, mouvements: readonly StockMouv
       if (m.cout_unitaire === null) {
         throw new StockMouvementInvalide(`Entrée sans coût unitaire au ${m.at}`);
       }
-      const cout = D(m.cout_unitaire);
-      valeurMouvement = q.times(cout);
+      valeurMouvement = arrondi(q.times(D(m.cout_unitaire)));
       quantite = quantite.plus(q);
-      valeur = valeur.plus(valeurMouvement);
-      lots.push({ quantite: q, cout });
+      if (params.methode === "cump") {
+        lots.splice(0, 1, { quantite, valeur: valeur.plus(valeurMouvement), reste: quantite });
+      } else {
+        lots.push({ quantite: q, valeur: valeurMouvement, reste: q });
+      }
     } else {
       if (q.gt(quantite)) throw new StockMouvementInvalide(`Sortie supérieure au stock au ${m.at}`);
-      if (params.methode === "cump") {
-        const cump = quantite.isZero() ? D(0) : valeur.div(quantite);
-        valeurMouvement = q.times(cump).negated();
-      } else {
-        let reste = q;
-        let cout = D(0);
-        while (reste.gt(0)) {
-          const lot = lots[0];
-          if (!lot) throw new StockMouvementInvalide(`Lots épuisés au ${m.at}`);
-          const prise = Decimal.min(lot.quantite, reste);
-          cout = cout.plus(prise.times(lot.cout));
-          lot.quantite = lot.quantite.minus(prise);
-          reste = reste.minus(prise);
-          if (lot.quantite.lte(0)) lots.shift();
-        }
-        valeurMouvement = cout.negated();
+      valeurMouvement = D(0);
+      let aPrendre = q;
+      while (aPrendre.gt(0)) {
+        const lot = lots[0];
+        if (!lot) throw new StockMouvementInvalide(`Lots épuisés au ${m.at}`);
+        const prise = Decimal.min(lot.reste, aPrendre);
+        const avant = valeurDuReste(lot);
+        lot.reste = lot.reste.minus(prise);
+        valeurMouvement = valeurMouvement.plus(valeurDuReste(lot)).minus(avant);
+        aPrendre = aPrendre.minus(prise);
+        if (lot.reste.isZero()) lots.shift();
       }
       quantite = quantite.minus(q);
-      valeur = valeur.plus(valeurMouvement);
-      sortiesValorisees = sortiesValorisees.plus(valeurMouvement.abs());
-      if (params.methode === "cump" && quantite.isZero()) {
-        valeur = D(0);
-        lots.length = 0;
-      }
+      sortiesValorisees = sortiesValorisees.minus(valeurMouvement);
     }
+    valeur = valeur.plus(valeurMouvement);
 
     const cump = quantite.isZero() ? D(0) : valeur.div(quantite);
     lignes.push({

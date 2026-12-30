@@ -53,6 +53,46 @@ describe("valorisation FIFO", () => {
   });
 });
 
+describe("aucune unité de monnaie ne se crée ni ne se perd", () => {
+  const entree = (quantite: string, cout: string) =>
+    ({ at: "2026-01-05", sens: "entree", quantite, cout_unitaire: cout, reference: null }) as const;
+  const sortie = (quantite: string) =>
+    ({ at: "2026-01-06", sens: "sortie", quantite, cout_unitaire: null, reference: null }) as const;
+
+  it("un demi-millime de chaque côté : le reste s'arrondit, la sortie est la différence", () => {
+    // 6 700,155 pour deux unités, une sortie d'une unité : 3 350,0775 de part et d'autre.
+    const { lignes, totals } = computeStock(params, [
+      entree("1", "6700.155"),
+      entree("1", "0.000"),
+      sortie("1"),
+    ]);
+    expect(lignes[2]?.valeur_mouvement).toBe("-3350.077");
+    expect(totals).toMatchObject({ valeur: "3350.078", sorties_valorisees: "3350.077" });
+  });
+
+  it("premier entré, premier sorti, avec des quantités à virgule", () => {
+    const { lignes, totals } = computeStock({ ...params, methode: "fifo" }, [
+      entree("1.5", "0.333"),
+      sortie("0.75"),
+    ]);
+    // 0,4995 au pair : 0,500 entrés, 0,250 restent, 0,250 sortent.
+    expect(lignes.map((l) => l.valeur_mouvement)).toEqual(["0.500", "-0.250"]);
+    expect(totals.valeur).toBe("0.250");
+  });
+
+  it("sortir en une fois ou en plusieurs laisse la même valeur, et un stock vide ne vaut rien", () => {
+    const une = computeStock(params, [entree("7", "1.001"), sortie("5")]);
+    const cinq = computeStock(params, [entree("7", "1.001"), ...Array(5).fill(sortie("1"))]);
+    expect(cinq.totals).toEqual(une.totals);
+    const vide = computeStock(params, [entree("3", "0.001"), ...Array(3).fill(sortie("1"))]);
+    expect(vide.totals).toEqual({
+      quantite: "0.000",
+      valeur: "0.000",
+      sorties_valorisees: "0.003",
+    });
+  });
+});
+
 describe("garde-fous", () => {
   it("refuse une entrée sans coût", () => {
     expect(() =>
