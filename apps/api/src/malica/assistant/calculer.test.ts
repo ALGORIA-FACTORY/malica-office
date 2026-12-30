@@ -90,6 +90,11 @@ describe("l'outil calculer", () => {
     const r = await executerOutil(ctx(["1000", "2", "30000"]), "calculer", { expression });
     assert.ok(r.ok);
     assert.match(r.sources[0]!.texte, /Résultat exact : 1000/);
+    assert.equal(
+      r.sources[0]!.extrait,
+      "1\u202f000 ≥ 2 % × 30\u202f000 : 1\u202f000",
+      "la personne ne lit aucune fonction du calculateur",
+    );
     const sans = await executerOutil(ctx(["2", "30000"]), "calculer", { expression });
     assert.ok(!sans.ok && /emploie 1000/.test(sans.erreur));
   });

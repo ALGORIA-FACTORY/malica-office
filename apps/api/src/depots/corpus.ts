@@ -33,6 +33,7 @@
 
 import type { Requete } from "../db.ts";
 import type { ReglageDeLEncodeur } from "../malica/conseil/encodeur.ts";
+import { parMotsRares } from "../mots-rares.ts";
 import { enDate } from "./dates.ts";
 
 /** Une tranche de `ref.fiscal_scale_brackets` ; `max` nul : la tranche ouverte. */
@@ -118,6 +119,8 @@ export interface TexteOuvert {
   passage: PassageTrouve;
   partie: number;
   parties: number;
+  /** Les passages qui portent les mots cherchés, et non une partie du texte. */
+  choisis?: boolean;
 }
 
 /**
@@ -206,6 +209,27 @@ const ARTICLES_PAR_PARTIE = 150;
 const HORIZON_DES_TEXTES_A_VENIR = "3 months";
 /** La taille d'une partie quand un texte s'ouvre en entier. */
 const CARACTERES_PAR_PARTIE = 24_000;
+/** Un texte long se cherche par blocs ; chaque bloc retenu vient avec celui qui le suit. */
+const CARACTERES_PAR_BLOC = 1_500;
+const BLOCS_RETENUS = 4;
+
+/** Les passages d'un texte long qui portent les mots cherchés, dans l'ordre du texte. */
+function passagesQuiPortent(texte: string, cherche: string): string | null {
+  const blocs: string[] = [""];
+  for (const ligne of texte.split(/(?<=\n|\. )/)) {
+    if (blocs.at(-1)!.length + ligne.length > CARACTERES_PAR_BLOC && blocs.at(-1)) blocs.push("");
+    blocs[blocs.length - 1] += ligne;
+  }
+  const rangs = parMotsRares([...blocs.keys()], (i) => blocs[i]!, cherche).slice(0, BLOCS_RETENUS);
+  if (rangs.length === 0) return null;
+  const gardes = [...new Set(rangs.flatMap((i) => [i, i + 1]))]
+    .filter((i) => i < blocs.length)
+    .sort((a, b) => a - b);
+  return gardes
+    .map((i, k) => (k > 0 && gardes[k - 1] !== i - 1 ? "[…]\n" : "") + blocs[i]!)
+    .join("")
+    .slice(0, CARACTERES_PAR_PARTIE);
+}
 
 /** Les textes qui ne valent plus au jour dit ($n) : abrogés ou remplacés, preuve en base. */
 const mortsAu = (jour: string) => `
@@ -859,13 +883,21 @@ export const corpus = {
   /**
    * UN texte du corpus, en entier : l'article dans la version qui vaut au jour dit, avec son état,
    * ce qui l'a changé et les notes qui le commentent. Un texte trop long pour un seul message
-   * s'ouvre par parties, sans rien perdre : `parties` dit combien il en reste.
+   * s'ouvre par parties, sans rien perdre : `parties` dit combien il en reste. Avec `cherche`, un
+   * texte long rend les passages qui portent ces mots, au lieu d'une partie prise au hasard.
    *
    * L'article qui n'entre en vigueur que plus tard s'ouvre aussi ; sa date le dit.
    */
   async ouvrirLeTexte(
     db: Requete,
-    input: { jurisdiction: string; corpus: string; numero: string; jour: string; partie?: number },
+    input: {
+      jurisdiction: string;
+      corpus: string;
+      numero: string;
+      jour: string;
+      partie?: number;
+      cherche?: string;
+    },
   ): Promise<TexteOuvert | null> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.jour ?? "")) throw new Error("corpus.jour_invalide");
     const [ouvert] = await lireLesTextes(db, [input], input.jurisdiction, input.jour);
@@ -873,11 +905,17 @@ export const corpus = {
     const parties = Math.max(Math.ceil(ouvert.texte.length / CARACTERES_PAR_PARTIE), 1);
     const partie = Math.min(Math.max(Math.trunc(input.partie ?? 1), 1), parties);
     const [lu] = await poserLaLecture(db, [ouvert], input.jurisdiction, input.jour);
-    const texte = ouvert.texte.slice(
-      (partie - 1) * CARACTERES_PAR_PARTIE,
-      partie * CARACTERES_PAR_PARTIE,
-    );
-    return { passage: { ...lu!, texte, entier: parties === 1 }, partie, parties };
+    const passages =
+      parties > 1 && input.cherche ? passagesQuiPortent(ouvert.texte, input.cherche) : null;
+    const texte =
+      passages ??
+      ouvert.texte.slice((partie - 1) * CARACTERES_PAR_PARTIE, partie * CARACTERES_PAR_PARTIE);
+    return {
+      passage: { ...lu!, texte, entier: parties === 1 },
+      partie,
+      parties,
+      ...(passages ? { choisis: true } : {}),
+    };
   },
 
   /**

@@ -720,7 +720,8 @@ export interface MessageDuFil {
   propositions?: PropositionDAction[] | null | undefined;
   /** Les blocs que la réponse montrait (chiffre clé, tableau) ; nul sinon. */
   blocs?: BlocDeReponse[] | null | undefined;
-  /** La réponse est d'un domaine que la comptabilité peut recevoir (`FinDeLaReponse`). */
+  /** La réponse est déjà chez la comptabilité, et son domaine peut y aller (`FinDeLaReponse`). */
+  auCabinet?: boolean | undefined;
   partageable?: boolean | undefined;
 }
 
@@ -5686,6 +5687,39 @@ export interface ContexteConseil {
   domainesPartages: string[];
 }
 
+/** Ce qu'un texte postérieur a changé à un article. */
+export interface ChangementDUnTexte {
+  corpus: string;
+  numero: string;
+  effetLe: string | null;
+  /** L'effet est postérieur au jour demandé. */
+  aVenir: boolean;
+  phrase: string;
+}
+
+/** Un article du corpus ouvert dans la version qui vaut au jour dit, partie par partie. */
+export interface TexteDuCorpus {
+  passage: {
+    texte: string;
+    langue: string;
+    validFrom: string | null;
+    validTo: string | null;
+    lecture?: { changements: ChangementDUnTexte[] } | null | undefined;
+  };
+  partie: number;
+  parties: number;
+}
+
+export interface CorpusRepository {
+  ouvrirLeTexte(q: {
+    jurisdiction: string;
+    corpus: string;
+    numero: string;
+    jour: string;
+    partie?: number;
+  }): Promise<TexteDuCorpus | null>;
+}
+
 export interface ConseilRepository {
   /** La file du cabinet : ce qui attend d'abord. `statut` la restreint. */
   file(cabinetTenantId: string, statut?: StatutArbitrage | null): Promise<Arbitrage[]>;
@@ -8296,6 +8330,8 @@ export interface ReglageDeLAssistant {
   iterationsMax: number;
   sortieMaxJetons: number;
   toursTransmis: number;
+  /** Consultations du droit au plus dans une réponse. */
+  conseilsMax: number;
 }
 
 /** Ce que la tour voit de « Parler à Malica ». */
@@ -8309,7 +8345,14 @@ export interface RelectureDeLAssistant {
 }
 
 export interface EtatDeLAssistant {
-  consignes: Array<{ id: string; texte: string; motif: string; decide_le: string }>;
+  /** Les dernières versions de chaque partie, dans l'ordre où Malica lit les parties. */
+  consignes: Array<{
+    id: string;
+    partie: string;
+    texte: string;
+    motif: string;
+    decide_le: string;
+  }>;
   reglage: {
     modele_courant: string;
     modele_difficile: string;
@@ -8322,6 +8365,7 @@ export interface EtatDeLAssistant {
     iterations_max: number;
     sortie_max_jetons: number;
     tours_transmis: number;
+    conseils_max: number;
     motif: string;
     decide_le: string;
   } | null;
@@ -8762,7 +8806,7 @@ export interface TourRepository {
   /** « Parler à Malica » : consigne, ses versions, réglage, modèles, coût du mois. */
   assistantEtat(): Promise<EtatDeLAssistant | null>;
   /** Publier une version nouvelle de la consigne de l'assistant : datée, motivée, en ajout seul. */
-  publierConsigneDeLAssistant(texte: string, motif: string): Promise<unknown>;
+  publierConsigneDeLAssistant(partie: string, texte: string, motif: string): Promise<unknown>;
   /** Régler l'assistant : modèles, règle de difficulté, effort, réflexion, bornes. */
   reglerAssistant(reglage: ReglageDeLAssistant, motif: string): Promise<unknown>;
   /**

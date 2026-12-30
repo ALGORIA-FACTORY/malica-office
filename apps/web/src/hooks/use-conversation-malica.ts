@@ -16,6 +16,7 @@ import type {
   SourceDeLAssistant,
   SuggestionDeSuite,
 } from "@malica/socle/ports/assistant";
+import type { MessageDuFil } from "@malica/socle/ports/repositories";
 
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
@@ -28,10 +29,6 @@ export interface TourDeMalica {
   /** Les blocs que Malica montre sous son texte, composés par le serveur. */
   blocs?: BlocDeReponse[] | undefined;
   suggestions?: SuggestionDeSuite[] | undefined;
-  /** Phrases chiffrées retirées faute de source : jamais montrées, comptées. */
-  retirees?: number | undefined;
-  /** La réponse vient du modèle de secours : elle ne porte pas de citations. */
-  repli?: boolean | undefined;
   enCours?: boolean | undefined;
   /** L'étape en cours, déjà traduite par le serveur (« Je regarde vos pièces… »). */
   outil?: string | null | undefined;
@@ -39,14 +36,29 @@ export interface TourDeMalica {
   erreur?: unknown;
   /** Le message rangé au fil : ce que le cabinet juge. */
   messageId?: string | null | undefined;
-  /**
-   * La réponse est déjà dans la file de la comptabilité : « Demander l'avis » est fermé. Vrai
-   * seulement quand le serveur l'a dit à la fin du flux ; un fil rouvert ne le sait pas.
-   */
+  /** La réponse est déjà dans la file de la comptabilité : « Demander l'avis » est fermé. */
   auCabinet?: boolean | undefined;
   /** Le sujet regarde la comptabilité ; faux, la réponse reste entre la personne et Malica. */
   partageable?: boolean | undefined;
 }
+
+/** La source ouverte à côté de la conversation : une seule à la fois, d'une seule réponse. */
+export interface PanneauDesSources {
+  ouverte: { tour: TourDeMalica; numero: number } | null;
+  ouvrir: (tour: TourDeMalica, numero: number) => void;
+  fermer: () => void;
+}
+
+/** Une réponse rangée au fil, avec tout ce qu'elle portait quand elle a été donnée. */
+const reponseRelue = (m: MessageDuFil) => ({
+  contenu: m.contenu,
+  sources: m.sources ?? undefined,
+  propositions: m.propositions ?? undefined,
+  blocs: m.blocs ?? undefined,
+  messageId: m.id,
+  auCabinet: m.auCabinet,
+  partageable: m.partageable,
+});
 
 /** Entre deux relectures du fil, et jusqu'à quand : la plus longue réponse de droit mesurée tient dedans. */
 const PAUSE_DE_REPRISE_MS = 2_000;
@@ -106,6 +118,13 @@ export function useConversationMalica(
   const [filId, setFilId] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const arret = useRef<AbortController | null>(null);
+  const [source, setSource] = useState<PanneauDesSources["ouverte"]>(null);
+  /** Change à chaque fil ouvert ou commencé : l'écran repart de zéro au lieu de réécrire l'ancien. */
+  const [ouverture, setOuverture] = useState(0);
+  const changerDeFil = useCallback(() => {
+    setSource(null);
+    setOuverture((n) => n + 1);
+  }, []);
 
   const majDernier = (f: (t: TourDeMalica) => TourDeMalica) =>
     setTours((prec) => {
@@ -165,11 +184,8 @@ export function useConversationMalica(
               // Une application servie par un serveur plus ancien ne reçoit pas ce champ.
               blocs: ev.fin.blocs ?? t.blocs,
               suggestions: ev.fin.suggestions,
-              retirees: ev.fin.chiffresRetires,
-              repli: ev.fin.sansCitations,
               messageId: ev.fin.messageId,
-              // Un serveur plus ancien ne dit rien : rien ne se ferme.
-              auCabinet: ev.fin.auCabinet === true,
+              auCabinet: ev.fin.auCabinet,
               partageable: ev.fin.partageable,
               enCours: false,
               outil: null,
@@ -218,12 +234,7 @@ export function useConversationMalica(
             reponse = retrouvee.contenu;
             majDernier((t) => ({
               ...t,
-              contenu: retrouvee.contenu,
-              sources: retrouvee.sources ?? undefined,
-              propositions: retrouvee.propositions ?? undefined,
-              blocs: retrouvee.blocs ?? undefined,
-              messageId: retrouvee.id,
-              partageable: retrouvee.partageable,
+              ...reponseRelue(retrouvee),
               enCours: false,
               outil: null,
             }));
@@ -245,43 +256,35 @@ export function useConversationMalica(
    * et les actions qu'elle proposait, rangées avec elle.
    */
   const reprendre = useCallback(
-    (
-      id: string,
-      messages: Array<{
-        id?: string | undefined;
-        role: "user" | "assistant";
-        contenu: string;
-        sources?: SourceDeLAssistant[] | null | undefined;
-        propositions?: PropositionDAction[] | null | undefined;
-        blocs?: BlocDeReponse[] | null | undefined;
-        partageable?: boolean | undefined;
-      }>,
-    ) => {
+    (id: string, messages: readonly MessageDuFil[]) => {
       arret.current?.abort();
       setFilId(id);
       setTours(
-        messages.map((m) => ({
-          role: m.role,
-          contenu: m.contenu,
-          sources: m.sources ?? undefined,
-          propositions: m.propositions ?? undefined,
-          blocs: m.blocs ?? undefined,
-          partageable: m.partageable,
-          // Sans lui, une réponse relue ne pouvait plus être jugée.
-          messageId: m.role === "assistant" ? m.id : undefined,
-        })),
+        messages.map((m) =>
+          m.role === "assistant"
+            ? { role: m.role, ...reponseRelue(m) }
+            : { role: m.role, contenu: m.contenu },
+        ),
       );
+      changerDeFil();
     },
-    [],
+    [changerDeFil],
   );
 
   const nouveau = useCallback(() => {
     arret.current?.abort();
     setFilId(null);
     setTours([]);
-  }, []);
+    changerDeFil();
+  }, [changerDeFil]);
 
-  return { tours, filId, enCours, envoyer, reprendre, nouveau };
+  const panneau: PanneauDesSources = {
+    ouverte: source,
+    ouvrir: useCallback((tour, numero) => setSource({ tour, numero }), []),
+    fermer: useCallback(() => setSource(null), []),
+  };
+
+  return { tours, filId, ouverture, enCours, envoyer, reprendre, nouveau, panneau };
 }
 
 /* ------------------------------------------------------------ la pièce jointe -- */
