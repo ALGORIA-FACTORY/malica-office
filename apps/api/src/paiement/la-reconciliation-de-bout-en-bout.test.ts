@@ -115,13 +115,24 @@ const laTour = (db: pg.PoolClient, d: Decor) =>
     ).rows.map((l) => l.objet_id),
   );
 
+/** Ce que l'API lit en son nom, avant de savoir pour qui : sous son rôle et ses seuls droits. */
+async function sousLApi<T extends pg.QueryResultRow>(
+  db: pg.PoolClient,
+  sql: string,
+  args: unknown[] = [],
+) {
+  await db.query("set local role malica_api");
+  const { rows } = await db.query<T>(sql, args);
+  await db.query("reset role");
+  return rows;
+}
+
 const deps = (db: pg.PoolClient) => ({
-  lister: async () =>
-    (
-      await db.query<{ paiement_id: string; payeur: string }>(
-        "select paiement_id, payeur from fabrique.liens_a_relire()",
-      )
-    ).rows,
+  lister: () =>
+    sousLApi<{ paiement_id: string; payeur: string }>(
+      db,
+      "select paiement_id, payeur from fabrique.liens_a_relire()",
+    ),
   sousIdentite: <T>(payeur: string, travail: (c: never) => Promise<T>) =>
     enPersonne(db, payeur, () => travail(db as never)),
 });
@@ -277,12 +288,16 @@ describe("la réconciliation, de bout en bout, avec un faux Flouci", { skip: !AD
         express.raw({ type: "*/*" }),
         creerLeRecepteur({
           noter: async (r) => void rejets.push(r),
-          payeurARelire: async () => d.titulaire,
-          verifier: (payeur, id) =>
-            enPersonne(db, payeur, async () => {
-              const { facturation } = await import("../depots/facturation.ts");
-              return facturation.verifierPaiement(db as never, id);
-            }),
+          payeurARelire: async (id, reference) =>
+            (
+              await sousLApi<{ u: string | null }>(
+                db,
+                "select public.paiement_payeur_a_relire($1::uuid, 'flouci', $2) as u",
+                [id, reference],
+              )
+            )[0]?.u ?? null,
+          verifier: (payeur, id, reference) =>
+            enPersonne(db, payeur, () => facturation.verifierPourLeServeur(db, id, reference)),
         }),
       );
       const serveur = app.listen(0);

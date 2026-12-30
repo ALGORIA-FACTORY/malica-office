@@ -59,16 +59,18 @@ export async function enPersonne<T>(
   corps: () => Promise<T>,
 ): Promise<T> {
   await db.query("savepoint en_personne");
+  // La session est celle de l'API : un `reset role` y rend `malica_api` et ses seuls droits, comme en ligne.
+  await db.query("set local session authorization malica_api");
   await db.query("set local role authenticated");
   await db.query("select set_config('request.jwt.claim.sub', $1, true)", [qui]);
   try {
     const r = await corps();
-    await db.query("reset role");
+    await db.query("set local session authorization default");
     await db.query("release savepoint en_personne");
     return r;
   } catch (erreur) {
     await db.query("rollback to savepoint en_personne");
-    await db.query("reset role");
+    await db.query("set local session authorization default");
     throw erreur;
   }
 }
@@ -297,15 +299,18 @@ export async function constaterLArgent(
   reference: string,
   prestataire = "clictopay",
 ): Promise<void> {
+  // Le montant, le payeur le lit ; l'API, elle, n'a de droit que sur la porte du constat.
+  const { rows } = await db.query<{ unites: string }>(
+    `select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text as unites
+       from facturation.paiements_en_ligne_v v
+       join ref.devises d on d.code = v.devise
+      where v.paiement_id = $1::uuid`,
+    [paiement],
+  );
   await commeLApi(db, () =>
     db.query(
-      `select public.paiement_constat_de_l_api($1::uuid, $2, $3,
-                jsonb_build_object('unites_encaissees',
-                  (select trunc(v.montant_ttc * power(10::numeric, d.exposant))::bigint::text
-                     from facturation.paiements_en_ligne_v v
-                     join ref.devises d on d.code = v.devise
-                    where v.paiement_id = $1::uuid)))`,
-      [paiement, prestataire, reference],
+      "select public.paiement_constat_de_l_api($1::uuid, $2, $3, jsonb_build_object('unites_encaissees', $4::text))",
+      [paiement, prestataire, reference, rows[0]?.unites ?? null],
     ),
   );
 }

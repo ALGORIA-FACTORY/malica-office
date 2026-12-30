@@ -41,13 +41,20 @@ comment on function public.paiement_constat_ouvrir(uuid, text) is
 revoke all on function public.paiement_constat_ouvrir(uuid, text) from public, anon, authenticated;
 grant execute on function public.paiement_constat_ouvrir(uuid, text) to malica_api;
 
+-- Tout ce que l'API en lit sort d'ici : son rôle n'a de droit sur aucune table ni fonction de la facturation.
 create or replace function public.paiement_du_constat(p_paiement uuid)
-returns setof facturation.paiements_en_ligne_v
+returns table(paiement_id uuid, objet text, libelle text, montant_ht app.money_t, montant_tva app.money_t,
+              timbre app.money_t, montant_ttc app.money_t, devise text, etat text, prestataire text,
+              reference text, lien text, impute boolean, cree_le timestamptz, payeur_tenant_id uuid,
+              detail jsonb, par_virement boolean)
 language sql
 stable security definer
 set search_path to ''
 as $function$
-  select v.* from facturation.paiements_en_ligne_v v where v.paiement_id = p_paiement
+  select v.paiement_id, v.objet, v.libelle, v.montant_ht, v.montant_tva, v.timbre, v.montant_ttc, v.devise,
+         v.etat, v.prestataire, v.reference, v.lien, v.impute, v.cree_le, v.payeur_tenant_id,
+         facturation.detail_du_paiement(v.paiement_id), facturation.se_regle_par_virement(v.objet)
+    from facturation.paiements_en_ligne_v v where v.paiement_id = p_paiement
 $function$;
 comment on function public.paiement_du_constat(uuid) is
   'Un paiement, lu par le serveur qui le relit chez le prestataire ; réservé au rôle de l''API.';
