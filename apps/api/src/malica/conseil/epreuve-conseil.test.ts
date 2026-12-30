@@ -18,7 +18,7 @@ import type { PassageTrouve } from "../../depots/corpus.ts";
 import type { AppelApi } from "../appel-local.ts";
 import type { ReponseClaudeBrute, RequeteClaude } from "./cite.ts";
 import { clientClaudeHttp, type ClientClaude } from "./client-claude.ts";
-import { AGENT_CONSEIL_CITE, conseilCite, mentionDeVigueur } from "./conseil-cite.ts";
+import { AGENT_CONSEIL_CITE, conseilCite, etatAuJour } from "./conseil-cite.ts";
 import {
   bilanDeLEpreuve,
   bilanEnTexte,
@@ -295,9 +295,9 @@ describe("le geste du conseil cité", () => {
     assert.ok(ordre.includes("conseil.exigerBudget"));
     assert.equal(trace.recherches[0]!["jour"], "2026-11-08");
     assert.equal(r.enVigueurAu, "2026-11-08");
-    assert.match(
-      r.mention ?? "",
-      /^En vigueur au 8 novembre 2026 : CIRPPIS, art\. 52 \(version du 1 janvier 2026\)\.$/,
+    assert.deepEqual(
+      r.sources.map((s) => etatAuJour(r.enVigueurAu, s, "fr")),
+      ["En vigueur au 8 novembre 2026"],
     );
   });
 
@@ -653,33 +653,22 @@ describe("le geste du conseil cité", () => {
     assert.equal(r2.refus, true);
   });
 
-  it("aucune mention de vigueur sans article cité", () => {
-    assert.equal(mentionDeVigueur("2026-06-30", [], "fr"), null);
-  });
-
-  it("« en vigueur » ne s'écrit que pour un article dont l'état est établi", () => {
-    const article = (numero: string, vigueurEtablie: boolean) => ({
+  it("« en vigueur » ne se dit que d'un article dont l'état est établi, et à venir se dit", () => {
+    const article = {
       type: "article" as const,
       corpus: "ESSAI",
-      numero,
+      numero: "1",
       code: null,
       validFrom: "2026-01-01",
       validTo: null,
-      vigueurEtablie,
+      vigueurEtablie: true,
       nom: "Code d'essai",
-    });
-    const prouve = "Code d'essai, art. 1 (version du 1 janvier 2026)";
-    const inconnu = "Code d'essai, art. 2 (version du 1 janvier 2026)";
-    const mention = (...a: ReturnType<typeof article>[]) => mentionDeVigueur("2026-06-30", a, "fr");
-    assert.equal(mention(article("1", true)), `En vigueur au 30 juin 2026 : ${prouve}.`);
-    assert.equal(
-      mention(article("2", false)),
-      `Cités aussi, sans que leur état au 30 juin 2026 soit établi : ${inconnu}.`,
-    );
-    assert.equal(
-      mention(article("2", false), article("1", true)),
-      `En vigueur au 30 juin 2026 : ${prouve}. ` +
-        `Cités aussi, sans que leur état au 30 juin 2026 soit établi : ${inconnu}.`,
-    );
+    };
+    const etat = (s: Partial<Parameters<typeof etatAuJour>[1]>) =>
+      etatAuJour("2026-06-30", { ...article, ...s }, "fr");
+    assert.equal(etat({}), "En vigueur au 30 juin 2026");
+    assert.equal(etat({ vigueurEtablie: false }), "État au 30 juin 2026 non établi");
+    assert.equal(etat({ validFrom: "2027-01-01" }), "Applicable à partir du 1 janvier 2027");
+    assert.equal(etat({ type: "parametre" }), null);
   });
 });

@@ -56,6 +56,8 @@ export interface MessageDuFil {
   blocs: BlocDeReponse[] | null;
   /** La réponse est d'un domaine que la comptabilité peut recevoir. */
   partageable: boolean;
+  /** La réponse est déjà dans la file de la comptabilité. */
+  auCabinet: boolean;
 }
 
 /**
@@ -109,7 +111,8 @@ export const conversations = {
   async ouvrir(db: Requete, conversationId: string): Promise<MessageDuFil[]> {
     const { rows } = await db.query<Record<string, unknown>>(
       `select m.id, m.role, m.contenu, m.created_at, m.sources, m.propositions, m.blocs,
-              coalesce(d.partage_comptabilite, false) as partageable
+              coalesce(d.partage_comptabilite, false) as partageable,
+              exists (select 1 from agents.arbitrages a where a.message_id = m.id) as au_cabinet
          from agents.conversation_messages m
          left join plateforme.domaines_du_conseil d on d.code = m.domaine
         where m.conversation_id = $1
@@ -139,6 +142,7 @@ export const conversations = {
         : null,
       blocs: Array.isArray(r["blocs"]) ? (r["blocs"] as MessageDuFil["blocs"]) : null,
       partageable: r["partageable"] === true,
+      auCabinet: r["au_cabinet"] === true,
     }));
     // Une réponse tirée du dossier d'un client ne survit pas au droit de le lire (R6 : c'est la
     // base qui dit lesquels restent ouverts à cette personne).

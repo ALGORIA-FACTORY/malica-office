@@ -10,7 +10,7 @@
  * silencieux sur une consigne écrite en TypeScript.
  */
 
-import type { MotDeNombre } from "@malica/socle/montant-en-lettres";
+import type { LexiqueDesLettres } from "@malica/socle/montant-en-lettres";
 
 import type { TarifDeModele } from "../conseil/cite.ts";
 import type { RegleDeLaGarde } from "./garde.ts";
@@ -79,12 +79,14 @@ export interface ConfigurationDeLAssistant {
    * ou incomplet — l'outil n'est alors pas offert au modèle.
    */
   web: { outil: string; recherchesMax: number } | null;
-  /** Les mots de nombre des packs (« sept », « سبعة ») : un nombre dit en lettres se calcule aussi. */
-  nombresEnLettres: MotDeNombre[];
+  /** Les mots des nombres et des devises des packs : un montant en lettres se juge et se calcule aussi. */
+  lettres: LexiqueDesLettres;
 }
 
 const EFFORTS: readonly Effort[] = ["low", "medium", "high"];
 const REFLEXIONS: readonly Reflexion[] = ["disabled", "between_tools", "adaptive"];
+
+const liste = <T>(brut: unknown): T[] => (Array.isArray(brut) ? (brut as T[]) : []);
 
 export function lireConfigurationAssistant(brut: unknown): ConfigurationDeLAssistant {
   const c = brut as Partial<ConfigurationDeLAssistant> | null;
@@ -126,9 +128,10 @@ export function lireConfigurationAssistant(brut: unknown): ConfigurationDeLAssis
       : []
     ).filter((u): u is string => typeof u === "string" && u.trim() !== ""),
     web: lireLeWeb((c as { web?: unknown }).web),
-    nombresEnLettres: Array.isArray((c as { nombres_en_lettres?: unknown }).nombres_en_lettres)
-      ? (c as { nombres_en_lettres: MotDeNombre[] }).nombres_en_lettres
-      : [],
+    lettres: {
+      mots: liste((c as { nombres_en_lettres?: unknown }).nombres_en_lettres),
+      unites: liste((c as { devises_en_lettres?: unknown }).devises_en_lettres),
+    },
   };
 }
 

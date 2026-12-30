@@ -22,6 +22,7 @@ async function ecrit(contenu: string) {
       tour={{ role: "assistant", contenu }}
       tenantId="alpha"
       espace="pme"
+      panneau={{ ouverte: null, ouvrir: vi.fn(), fermer: vi.fn() }}
       surSuggestion={() => undefined}
     />,
   );
