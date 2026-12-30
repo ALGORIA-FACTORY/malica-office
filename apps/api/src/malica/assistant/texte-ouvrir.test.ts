@@ -72,6 +72,28 @@ describe("ouvrir un texte du corpus", () => {
     ]);
   });
 
+  it("un texte long se cherche : les passages choisis le disent, une partie demandée passe avant", async () => {
+    const demandes: Array<Record<string, unknown>> = [];
+    const ctx = contexte(
+      {
+        partie: 1,
+        parties: 7,
+        choisis: true,
+        passage: { ...enPassage(unFragment({ extrait: "Exemple 3." })), entier: false },
+      },
+      demandes,
+    );
+    const entree = { corpus: "NC-2015", numero: "2", cherche: "exemple de calcul" };
+    const r = await executerOutil(ctx, "texte_ouvrir", entree);
+    assert.ok(r.ok);
+    assert.match(r.sources[0]!.texte, /les passages qui parlent de « exemple de calcul »/);
+    await executerOutil(ctx, "texte_ouvrir", { ...entree, partie: 2 });
+    assert.deepEqual(
+      demandes.map((d) => d["cherche"]),
+      ["exemple de calcul", undefined],
+    );
+  });
+
   it("un texte absent du corpus se dit, avec ce qu'il faut faire", async () => {
     const r = await executerOutil(contexte(null), "texte_ouvrir", {
       corpus: "CTVA",

@@ -69,45 +69,39 @@ describe("the tower sets the review mode of the assistant", { skip: !ADMIN }, ()
     await pool?.end();
   });
 
-  it("four rules of law can be read for one answer, and changing another setting keeps that limit", async () => {
+  it("the tower sets how many rules of law one answer may read, within bounds", async () => {
     await aBlanc(async (db, m) => {
       const enVigueur = async () => {
         await sous(db, m.operateur, true);
         return (await configuration(db))["reglage"] as Record<string, unknown>;
       };
       const avant = await enVigueur();
-      assert.equal(avant["conseils_max"], 4);
-      await db.query("reset role");
-      await db.query(
-        `insert into plateforme.assistant_reglages
-           (modele_courant, modele_difficile, longueur_difficile, mots_difficiles, effort_courant,
-            effort_difficile, reflexion_courant, reflexion_difficile, iterations_max,
-            sortie_max_jetons, tours_transmis, conseils_max, motif, decide_le)
-         select modele_courant, modele_difficile, longueur_difficile, mots_difficiles, effort_courant,
-                effort_difficile, reflexion_courant, reflexion_difficile, iterations_max,
-                sortie_max_jetons, tours_transmis, 6, 'essai', now() - interval '1 second'
-           from plateforme.assistant_reglages order by decide_le desc, id desc limit 1`,
-      );
+      const regler = (conseilsMax: number) =>
+        tour.reglerAssistant(
+          db,
+          {
+            modeleCourant: String(avant["modele_courant"]),
+            modeleDifficile: String(avant["modele_difficile"]),
+            longueurDifficile: Number(avant["longueur_difficile"]),
+            motsDifficiles: avant["mots_difficiles"] as string[],
+            effortCourant: String(avant["effort_courant"]),
+            effortDifficile: String(avant["effort_difficile"]),
+            reflexionCourant: String(avant["reflexion_courant"]),
+            reflexionDifficile: String(avant["reflexion_difficile"]),
+            iterationsMax: Number(avant["iterations_max"]),
+            sortieMaxJetons: Number(avant["sortie_max_jetons"]),
+            toursTransmis: Number(avant["tours_transmis"]),
+            conseilsMax,
+          },
+          "essai",
+        );
       await sous(db, m.operateur);
-      await db.query(
-        `select plateforme.assistant_regler($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'essai')`,
-        [
-          "modele_courant",
-          "modele_difficile",
-          "longueur_difficile",
-          "mots_difficiles",
-          "effort_courant",
-          "effort_difficile",
-          "reflexion_courant",
-          "reflexion_difficile",
-          "iterations_max",
-          "sortie_max_jetons",
-          "tours_transmis",
-        ].map((champ) => avant[champ]),
-      );
+      await regler(6);
       const apres = await enVigueur();
       assert.notEqual(apres["id"], avant["id"]);
       assert.equal(apres["conseils_max"], 6);
+      await sous(db, m.operateur);
+      await assert.rejects(regler(9), /refus\.assistant\.saisie/);
     });
   });
 

@@ -41,17 +41,32 @@ const ECRAN = {
   lire: () => office().tour.assistantEtat(),
 } as const;
 
+/** Les parties de la consigne (`plateforme.assistant_parties`), et leur nom. */
+const PARTIES = {
+  tronc: "tour.assistant.partie.tronc",
+  garde_fous: "tour.assistant.partie.garde_fous",
+  fiscal: "tour.assistant.partie.fiscal",
+  comptable: "tour.assistant.partie.comptable",
+  social: "tour.assistant.partie.social",
+  juridique: "tour.assistant.partie.juridique",
+  analyse: "tour.assistant.partie.analyse",
+  general: "tour.assistant.partie.general",
+} as const;
+
 /**
- * La consigne de « Parler à Malica » — le prompt système de l'assistant. Elle
- * vit en base, versionnée (R10) : publier en crée une version nouvelle, datée
- * et motivée ; la précédente reste au registre.
+ * Comment Malica répond : un tronc commun, des garde-fous et une fiche par métier. Chaque partie vit
+ * en base, versionnée à part (R10) : publier en crée une version nouvelle, datée et motivée ; les
+ * précédentes restent au registre et se reprennent.
  */
 export function LaConsigneDeLAssistant() {
   return (
     <LaConsigne
       {...ECRAN}
       lignes={18}
-      publier={(texte, motif) => office().tour.publierConsigneDeLAssistant(texte, motif)}
+      parties={PARTIES}
+      publier={(texte, motif, partie) =>
+        office().tour.publierConsigneDeLAssistant(partie, texte, motif)
+      }
     />
   );
 }
@@ -68,6 +83,7 @@ const saisir = (r: NonNullable<EtatDeLAssistant["reglage"]>) => ({
   iterationsMax: String(r.iterations_max),
   sortieMaxJetons: String(r.sortie_max_jetons),
   toursTransmis: String(r.tours_transmis),
+  conseilsMax: String(r.conseils_max),
 });
 
 /**
@@ -83,7 +99,9 @@ export function LeReglageDeLAssistant() {
       {...ECRAN}
       saisir={saisir}
       valide={(s) =>
-        [s.iterationsMax, s.sortieMaxJetons, s.toursTransmis].every((v) => ENTIER.test(v.trim()))
+        [s.iterationsMax, s.sortieMaxJetons, s.toursTransmis, s.conseilsMax].every((v) =>
+          ENTIER.test(v.trim()),
+        )
       }
       regler={(commun, v, motif) =>
         office().tour.reglerAssistant(
@@ -96,6 +114,7 @@ export function LeReglageDeLAssistant() {
             iterationsMax: Number(v.iterationsMax),
             sortieMaxJetons: Number(v.sortieMaxJetons),
             toursTransmis: Number(v.toursTransmis),
+            conseilsMax: Number(v.conseilsMax),
           },
           motif,
         )
@@ -109,6 +128,7 @@ export function LeReglageDeLAssistant() {
           {champ("iterationsMax", t("tour.assistant.iterationsMax"), "numeric")}
           {champ("sortieMaxJetons", t("tour.assistant.sortieMax"), "numeric")}
           {champ("toursTransmis", t("tour.assistant.toursTransmis"), "numeric")}
+          {champ("conseilsMax", t("tour.assistant.conseilsMax"), "numeric")}
         </>
       )}
     />
