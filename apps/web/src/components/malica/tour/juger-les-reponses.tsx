@@ -43,7 +43,7 @@ export function JugerUneReponse() {
 function LEssai({ tenantId, espace }: { tenantId: string; espace: "pme" | "cabinet" }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const { tours, enCours, envoyer, nouveau } = useConversationMalica(tenantId);
+  const { tours, enCours, envoyer, nouveau, panneau } = useConversationMalica(tenantId);
   const { retour, setRetour, echec, classe, role } = useRetour();
   const [question, setQuestion] = useState("");
   const [verdict, setVerdict] = useState<(typeof VERDICTS)[number] | null>(null);
@@ -106,6 +106,7 @@ function LEssai({ tenantId, espace }: { tenantId: string; espace: "pme" | "cabin
             tour={reponse}
             tenantId={tenantId}
             espace={espace}
+            panneau={panneau}
             surSuggestion={(q) => {
               setQuestion(q);
               demander(q);

@@ -41,6 +41,8 @@
  *   - par la FORME : un nombre à décimales, ou un entier à partir d'un seuil
  *     (un montant) — il se juge où qu'il soit.
  * Le reste — une année, un âge, un rang dans une phrase sans marque — passe.
+ * Un montant ou un taux écrit en lettres (« quatre mille deux cents dinars ») se juge comme en
+ * chiffres, avec les mots de la base (`lettres-en-chiffres.ts`).
  * Une formule de tableur (« =A2*(1+B2) ») n'est pas un chiffre : ses références
  * de cellules et ses constantes ne se jugent pas.
  *
@@ -50,17 +52,24 @@
  * Pur : aucun réseau, aucune base. `garde.test.ts` l'éprouve phrase par phrase.
  */
 
-import { lireLeNombreEnLettres, type MotDeNombre } from "@malica/socle/montant-en-lettres";
+import {
+  lireLeNombreEnLettres,
+  type LexiqueDesLettres,
+  type MotDeNombre,
+} from "@malica/socle/montant-en-lettres";
 import { comparable } from "@malica/socle/mot-comparable";
 import type { SourceDeLAssistant } from "@malica/socle/ports/assistant";
 
 import { lecturesDesNombres } from "../conseil/cite.ts";
+import { enChiffres, JETONS_D_UN_NOMBRE } from "./lettres-en-chiffres.ts";
 import { decimalesIso, lisibleParLaPersonne } from "./outils-commun.ts";
 
 /** Une source remise au modèle dans ce tour : ce qu'elle est, et tout son texte. */
 export interface SourceConnue extends SourceDeLAssistant {
   /** Tout le texte remis au modèle sous cette source : c'est là qu'un chiffre se relit. */
   texte: string;
+  /** Le titre montré à la personne quand celui remis au modèle porte un code ou une version. */
+  titreLu?: string;
   /** Les clients d'une comptabilité dont elle tient quelque chose (`clients-du-fil.ts`). */
   clients?: readonly string[];
 }
@@ -125,6 +134,9 @@ function hoteDe(url: string): string {
     return "";
   }
 }
+
+/** La clé de ce que Malica dit de mémoire : une seule source par réponse. */
+export const CLE_DES_CONNAISSANCES = "malica:connaissances";
 
 /** Le type d'une citation de page web, tel que l'API le nomme. */
 const CITATION_WEB = "web_search_result_location";
@@ -192,9 +204,6 @@ const MECANIQUE_RACONTEE = [
   /^\W*let me (?:re-?)?(?:check|verify|calculate|compute)\b/iu,
   /أداة (?:الحساب|البحث)|نتيجة الأداة/u,
 ];
-
-/** Le plus long nombre en lettres tient en moins de jetons que cela. */
-const JETONS_D_UN_NOMBRE = 16;
 
 /**
  * Les nombres qu'une personne a écrits EN LETTRES : « sept mois », « سبعة أشهر ». Pour le calcul
@@ -394,10 +403,31 @@ export interface PhraseAReprendre {
   mot: string | null;
 }
 
+/** Une source de la réponse, et les places du texte où elle est appelée. */
+interface SourceAppelee {
+  source: SourceConnue;
+  /** Dans le texte émis, croissantes, sans doublon. */
+  appels: number[];
+}
+
+/**
+ * Où poser l'appel d'une source sur un texte qui vient de s'écrire : au bout de sa dernière phrase,
+ * avant sa ponctuation finale, et dans la dernière cellule d'une ligne de tableau. `null` quand il
+ * n'y a pas de phrase où le poser (le trait d'un tableau, un texte vide).
+ */
+function placeDeLAppel(texte: string): number | null {
+  const ligne = /[^\n]*$/.exec(texte.trimEnd())![0];
+  if (/^[\s|:-]*$/.test(ligne)) return null;
+  return texte
+    .trimEnd()
+    .replace(/\s*\|$/, "")
+    .replace(/(?<=\S)\s*[.!?؟…:;،,]+$/u, "").length;
+}
+
 /** Ce que la garde a retenu d'une première réponse, le temps d'en lire une meilleure. */
 export interface VersionDeLaReponse {
   emis: string;
-  citees: SourceConnue[];
+  citees: SourceAppelee[];
   dites: string[];
   retirees: string[];
   marquees: string[];
@@ -415,11 +445,11 @@ export class GardeDesChiffres {
   /** Dans l'ordre où le modèle les a reçues : l'index est le `search_result_index`. */
   private readonly sources: SourceConnue[] = [];
   private readonly chiffresDeLaQuestion: Set<string>;
-  private readonly citees = new Map<string, SourceConnue>();
+  private readonly citees = new Map<string, SourceAppelee>();
   private readonly retireesDuTour: string[] = [];
   private readonly marqueesDuTour: string[] = [];
-  /** La marque d'un chiffre sans source ; `null` : la phrase est retirée. */
-  private marque: string | null = null;
+  /** Le titre des connaissances de Malica, quand un taux de mémoire est admis ; `null` : la phrase est retirée. */
+  private deMemoire: string | null = null;
   /** Reconnaît « un nombre suivi d'une unité de taux ou de durée » ; `null` : rien ne se marque. */
   private marquable: RegExp | null = null;
   /** Les noms de la mécanique (outils) : une phrase qui en porte un ne part pas. */
@@ -436,6 +466,7 @@ export class GardeDesChiffres {
   /** Où commence, dans ce qui a été dit, le tour en cours — et ce qui l'était avant lui. */
   private debutDuTour = 0;
   private ditesAvantLeTour = new Set<string>();
+  private citeesAvantLeTour: SourceAppelee[] = [];
   private marqueesAvantLeTour = 0;
   private retireesAvantLeTour = 0;
   private aReprendreAvantLeTour = 0;
@@ -454,10 +485,20 @@ export class GardeDesChiffres {
   private readonly marques: Array<(phrase: string) => boolean>;
   private readonly entierLiantDes: number | null;
 
-  constructor(question: string, regle: RegleDeLaGarde | null = null) {
+  /** Les nombres de chaque source remise, lus une fois. */
+  private readonly nombresLus = new WeakMap<SourceConnue, string[]>();
+  private readonly lettres: LexiqueDesLettres;
+
+  constructor(
+    question: string,
+    regle: RegleDeLaGarde | null = null,
+    /** Les mots des nombres et des devises : sans eux, seuls les chiffres se jugent. */
+    lettres: LexiqueDesLettres = { mots: [], unites: [] },
+  ) {
+    this.lettres = lettres;
     // Ce que la personne a écrit elle-même n'est pas une invention de Malica :
     // « ma facture 2417 » se répète sans outil.
-    this.chiffresDeLaQuestion = new Set(chiffresDe(question));
+    this.chiffresDeLaQuestion = new Set(this.nombresDits(question));
     this.marques = (regle?.marques_liantes ?? [])
       .map(chercheurDeMarque)
       .filter((c): c is (phrase: string) => boolean => c !== null);
@@ -468,13 +509,36 @@ export class GardeDesChiffres {
         : null;
   }
 
+  /** Les nombres d'un message, en chiffres comme en lettres. */
+  private nombresDits(texte: string): string[] {
+    return [...new Set([...chiffresDe(texte), ...chiffresDe(enChiffres(texte, this.lettres))])];
+  }
+
+  /** Les nombres qu'une source porte, en chiffres comme en lettres : « quinze pour cent », dans une loi. */
+  nombresDeLaSource(source: SourceConnue): string[] {
+    const deja = this.nombresLus.get(source);
+    if (deja) return deja;
+    const enLettres = enChiffres(source.texte, this.lettres);
+    const nombres = [
+      ...new Set([
+        ...chiffresDeLaSource(source),
+        ...(enLettres === source.texte
+          ? []
+          : chiffresDeLaSource({ ...source, titre: "", texte: enLettres })),
+      ]),
+    ];
+    this.nombresLus.set(source, nombres);
+    return nombres;
+  }
+
   /** La personne l'a écrit elle-même, ou Malica l'a déjà dit dans ce fil. */
   private ditParLaPersonne(chiffre: ChiffreEcrit): boolean {
     return chiffre.some((n) => this.chiffresDeLaQuestion.has(n));
   }
 
   /** Les chiffres d'une phrase qui doivent trouver une source (voir l'en-tête). */
-  private aJuger(phrase: string): ChiffreEcrit[] {
+  private aJuger(ecrite: string): ChiffreEcrit[] {
+    const phrase = enChiffres(ecrite, this.lettres);
     if (this.entierLiantDes === null) return chiffresEcrits(phrase);
     // Une phrase qui nomme une cellule entre accents graves parle du tableur :
     // ses nombres sont des valeurs à saisir ou un exemple (« saisissez le taux
@@ -509,7 +573,7 @@ export class GardeDesChiffres {
    * « je n'ai rien trouvé de sûr à vous répondre ».
    */
   admettreDuFil(messages: readonly string[]): void {
-    for (const r of messages) for (const n of chiffresDe(r)) this.chiffresDeLaQuestion.add(n);
+    for (const r of messages) for (const n of this.nombresDits(r)) this.chiffresDeLaQuestion.add(n);
   }
 
   /**
@@ -544,28 +608,30 @@ export class GardeDesChiffres {
   }
 
   /**
-   * À partir d'ici, une phrase au chiffre liant sans source n'est plus retirée :
-   * elle part avec cette marque (« non vérifié »). L'agent ne l'appelle que
-   * lorsque le corpus, consulté dans ce tour, n'a pas répondu (M-9).
+   * À partir d'ici, un taux ou un délai sans source n'est plus retiré : il part, et la réponse range
+   * sa phrase sous une source « Connaissances générales », que la personne ouvre comme les autres.
+   * L'agent ne l'appelle que lorsque le corpus, consulté dans ce tour, n'a pas répondu (M-9).
    */
-  marquerSansSource(marque: string, unites: readonly string[]): void {
-    this.marque = marque.trim() || null;
+  admettreDeMemoire(titre: string, unites: readonly string[]): void {
+    this.deMemoire = titre.trim() || null;
     this.marquable = chercheurDeMarquables(unites);
   }
 
   /**
-   * La phrase peut-elle partir marquée ? Seulement si, une fois ôtés ses taux
+   * La phrase peut-elle se dire de mémoire ? Seulement si, une fois ôtés ses taux
    * et ses durées (« 19 % », « 28 jours »), il ne lui reste aucun chiffre sans
    * source. Un montant du dossier ou le résultat d'un calcul fait de tête
-   * restent donc retirés (R2, R3) : la marque ne couvre que ce que le dirigeant
+   * restent donc retirés (R2, R3) : la mémoire ne couvre que ce que le dirigeant
    * a admis le 11 novembre 2026 — un taux, un délai.
    */
-  private peutPartirMarquee(phrase: string): boolean {
-    if (!this.marque || !this.marquable) return false;
-    const reste = phrase.replace(this.marquable, " ");
-    if (reste === phrase) return false;
+  private seDitDeMemoire(phrase: string): boolean {
+    if (!this.deMemoire || !this.marquable) return false;
+    const lue = enChiffres(phrase, this.lettres);
+    const reste = lue.replace(this.marquable, " ");
+    if (reste === lue) return false;
     return this.aJuger(reste).every(
-      (n) => this.ditParLaPersonne(n) || this.sources.some((s) => porte(n, chiffresDeLaSource(s))),
+      (n) =>
+        this.ditParLaPersonne(n) || this.sources.some((s) => porte(n, this.nombresDeLaSource(s))),
     );
   }
 
@@ -656,7 +722,7 @@ export class GardeDesChiffres {
 
   /** La réponse s'appuie-t-elle sur internet — une recherche faite, ou une page citée ? */
   citeInternet(): boolean {
-    return this.internetConsulte || [...this.citees.values()].some((s) => s.genre === "web");
+    return this.internetConsulte || [...this.citees.values()].some((c) => c.source.genre === "web");
   }
 
   /** Un morceau de texte du bloc ; rend ce qui peut partir maintenant. */
@@ -686,9 +752,13 @@ export class GardeDesChiffres {
   /** La fin du bloc : ce qui restait est jugé, phrase par phrase. */
   fermerBloc(): Jugement {
     const reste = this.tampon.slice(this.emisDuBloc);
-    const jugement = this.juger(reste, this.citationsDuBloc);
+    const citations = this.citationsDuBloc;
+    const jugement = this.juger(reste, citations);
     this.ouvrirBloc();
-    return { ...jugement, aEmettre: this.sortir(jugement.aEmettre) };
+    const aEmettre = this.sortir(jugement.aEmettre);
+    // Un passage cité s'appelle au bout du bloc : c'est la phrase que le modèle vient d'y adosser.
+    for (const c of citations) this.appeler(c.source, this.emis);
+    return { ...jugement, aEmettre };
   }
 
   /**
@@ -706,7 +776,6 @@ export class GardeDesChiffres {
   ): Jugement {
     let aEmettre = "";
     const retirees: string[] = [];
-    for (const s of citations) this.citees.set(s.source.cle, s.source);
     /*
      * RECOUDRE CE QU'UNE PHRASE RETIRÉE LAISSE. Mesuré le 11 novembre 2026 : une
      * phrase retirée seule dans son paragraphe laissait deux lignes vides de
@@ -718,6 +787,7 @@ export class GardeDesChiffres {
      */
     let sautsATaire = false;
     let puceEnAttente = "";
+    const dejaEmis = this.aSeparer ? `${this.emis}\n\n` : this.emis;
     const garder = (phrase: string): void => {
       this.releverLeMotCasse(phrase);
       // Une longue phrase déjà dite dans cette réponse ne se redit pas : le modèle
@@ -757,14 +827,14 @@ export class GardeDesChiffres {
         if (this.ditParLaPersonne(n)) continue;
         // D'abord ce que le bloc cite : la source la plus précise.
         const citee = citations.find((c) =>
-          porte(n, chiffresDeLaSource({ genre: c.source.genre, titre: "", texte: c.extrait })),
+          porte(n, this.nombresDeLaSource({ ...c.source, titre: "", texte: c.extrait })),
         );
         if (citee) {
           porteuses.set(citee.source.cle, citee.source);
           continue;
         }
         // Puis toute source remise dans ce tour, titre compris.
-        const remise = this.sources.find((s) => porte(n, chiffresDeLaSource(s)));
+        const remise = this.sources.find((s) => porte(n, this.nombresDeLaSource(s)));
         if (remise) {
           porteuses.set(remise.cle, remise);
           continue;
@@ -795,15 +865,21 @@ export class GardeDesChiffres {
       }
       if (sansSource.length === 0) {
         garder(phrase);
-        for (const s of porteuses.values()) this.citees.set(s.cle, s);
-      } else if (this.marque && this.peutPartirMarquee(phrase)) {
-        const corps = phrase.trimEnd();
-        // Le modèle l'écrit parfois lui-même, malgré la consigne (« 18 % (non
-        // vérifié) », relevé le 11 novembre 2026) : la marque ne se dit qu'une fois.
-        const motsDeLaMarque = comparable(this.marque.replace(/[_*()]/g, "").trim());
-        const dejaDite = motsDeLaMarque !== "" && comparable(corps).includes(motsDeLaMarque);
-        garder(dejaDite ? phrase : `${corps} ${this.marque}${phrase.slice(corps.length)}`);
-        this.marqueesDuTour.push(corps.replace(/\s+/g, " ").trim());
+        for (const s of porteuses.values()) this.appeler(s, dejaEmis + aEmettre);
+      } else if (this.deMemoire && this.seDitDeMemoire(phrase)) {
+        garder(phrase);
+        const dite = phrase.replace(/\s+/g, " ").trim();
+        this.marqueesDuTour.push(dite);
+        this.appeler(
+          {
+            cle: CLE_DES_CONNAISSANCES,
+            genre: "connaissances",
+            titre: this.deMemoire,
+            objetId: null,
+            texte: this.marqueesDuTour.join("\n"),
+          },
+          dejaEmis + aEmettre,
+        );
       } else {
         retirer(phrase);
         this.aReprendreDuTour.push({
@@ -826,6 +902,7 @@ export class GardeDesChiffres {
     this.aSeparer = this.emis.trim() !== "" && !/\s$/.test(this.emis);
     this.debutDuTour = this.emis.length;
     this.ditesAvantLeTour = new Set(this.dites);
+    this.citeesAvantLeTour = this.copieDesCitees();
     this.marqueesAvantLeTour = this.marqueesDuTour.length;
     this.retireesAvantLeTour = this.retireesDuTour.length;
     this.aReprendreAvantLeTour = this.aReprendreDuTour.length;
@@ -842,6 +919,7 @@ export class GardeDesChiffres {
     this.emis = this.emis.slice(0, this.debutDuTour);
     this.dites.clear();
     for (const d of this.ditesAvantLeTour) this.dites.add(d);
+    this.remettreLesCitees(this.citeesAvantLeTour);
     this.marqueesDuTour.length = this.marqueesAvantLeTour;
     // Une phrase retirée d'un texte oublié ne manque à personne.
     this.retireesDuTour.length = this.retireesAvantLeTour;
@@ -868,7 +946,7 @@ export class GardeDesChiffres {
   mettreDeCote(): VersionDeLaReponse {
     const version: VersionDeLaReponse = {
       emis: this.emis,
-      citees: [...this.citees.values()],
+      citees: this.copieDesCitees(),
       dites: [...this.dites],
       retirees: [...this.retireesDuTour],
       marquees: [...this.marqueesDuTour],
@@ -881,14 +959,30 @@ export class GardeDesChiffres {
   /** Rend la réponse mise de côté : la nouvelle ne valait pas mieux. */
   rendre(version: VersionDeLaReponse): void {
     this.emis = version.emis;
-    this.citees.clear();
-    for (const s of version.citees) this.citees.set(s.cle, s);
+    this.remettreLesCitees(version.citees);
     this.dites.clear();
     for (const d of version.dites) this.dites.add(d);
     this.retireesDuTour.splice(0, Infinity, ...version.retirees);
     this.marqueesDuTour.splice(0, Infinity, ...version.marquees);
     this.aReprendreDuTour.splice(0, Infinity, ...version.aReprendre);
     this.aSeparer = false;
+  }
+
+  /** La source est appelée au bout de ce qui vient d'être dit. */
+  private appeler(source: SourceConnue, dit: string): void {
+    const appels = this.citees.get(source.cle)?.appels ?? [];
+    const place = placeDeLAppel(dit);
+    if (place !== null && !appels.includes(place)) appels.push(place);
+    this.citees.set(source.cle, { source, appels });
+  }
+
+  private copieDesCitees(): SourceAppelee[] {
+    return [...this.citees.values()].map((c) => ({ ...c, appels: [...c.appels] }));
+  }
+
+  private remettreLesCitees(citees: readonly SourceAppelee[]): void {
+    this.citees.clear();
+    for (const c of citees) this.citees.set(c.source.cle, c);
   }
 
   /** Ce qui part : le saut de paragraphe dû, puis le texte ; compté dans ce qui a été dit. */
@@ -905,11 +999,27 @@ export class GardeDesChiffres {
     return this.emis.trim();
   }
 
-  /** Les sources effectivement citées ou portant un chiffre de la réponse. */
+  /**
+   * Les sources effectivement citées ou portant un chiffre de la réponse, dans l'ordre où le texte
+   * les appelle ; celles qu'aucune phrase n'appelle viennent après.
+   */
   sourcesCitees(): SourceConnue[] {
-    const citees = [...this.citees.values()];
+    // `texteEmis` ôte les blancs du début : les places se comptent depuis le premier mot lu.
+    const blancs = this.emis.length - this.emis.trimStart().length;
+    const premier = (s: SourceConnue) => s.appels?.[0] ?? Number.POSITIVE_INFINITY;
+    return this.toutesLesCitees()
+      .map(({ source, appels }) =>
+        appels.length === 0
+          ? source
+          : { ...source, appels: appels.map((a) => a - blancs).sort((a, b) => a - b) },
+      )
+      .sort((a, b) => (premier(a) === premier(b) ? 0 : premier(a) - premier(b)));
+  }
+
+  private toutesLesCitees(): SourceAppelee[] {
+    const citees = this.copieDesCitees();
     if (!this.internetConsulte) return [...citees, ...this.sourcesDesPetitsChiffres(citees)];
-    if (citees.some((s) => s.genre === "web")) return citees;
+    if (citees.some((c) => c.source.genre === "web")) return citees;
     /*
      * Une recherche a nourri la réponse, mais le modèle n'a posé aucune
      * citation (essai réel du 11 novembre 2026 : il écrivait les adresses
@@ -923,7 +1033,7 @@ export class GardeDesChiffres {
       return dit.includes((p.url ?? "").toLowerCase()) || (hote !== "" && dit.includes(hote));
     });
     const pages = nommees.length > 0 ? nommees : this.pagesTrouvees;
-    return [...citees, ...pages.slice(0, PAGES_MONTREES)];
+    return [...citees, ...pages.slice(0, PAGES_MONTREES).map((source) => ({ source, appels: [] }))];
   }
 
   /**
@@ -932,16 +1042,18 @@ export class GardeDesChiffres {
    * la source du dossier qui le porte, seulement si tous les chiffres de la phrase s'y retrouvent :
    * un « 3 étapes » ne va pas chercher une pièce au hasard.
    */
-  private sourcesDesPetitsChiffres(citees: readonly SourceConnue[]): SourceConnue[] {
+  private sourcesDesPetitsChiffres(citees: readonly SourceAppelee[]): SourceAppelee[] {
     const dossier = this.sources
       .filter((s) => !ECRITS_AILLEURS.has(s.genre))
-      .map((source) => ({ source, nombres: chiffresDeLaSource(source) }));
+      .map((source) => ({ source, nombres: this.nombresDeLaSource(source) }));
     if (dossier.length === 0) return [];
-    const connus = new Set(citees.flatMap(chiffresDeLaSource));
-    const cles = new Set(citees.map((s) => s.cle));
-    const ajoutees: SourceConnue[] = [];
+    const connus = new Set(citees.flatMap((c) => this.nombresDeLaSource(c.source)));
+    const cles = new Set(citees.map((c) => c.source.cle));
+    const ajoutees: SourceAppelee[] = [];
+    let lu = 0;
     for (const phrase of phrasesDe(this.emis)) {
-      let restent = chiffresEcrits(sansFormules(phrase)).filter(
+      lu += phrase.length;
+      let restent = chiffresEcrits(sansFormules(enChiffres(phrase, this.lettres))).filter(
         (n) => !this.ditParLaPersonne(n) && !porte(n, { includes: (x) => connus.has(x) }),
       );
       const choisies: typeof dossier = [];
@@ -958,7 +1070,8 @@ export class GardeDesChiffres {
         for (const n of nombres) connus.add(n);
         if (cles.has(source.cle)) continue;
         cles.add(source.cle);
-        ajoutees.push(source);
+        const place = placeDeLAppel(this.emis.slice(0, lu));
+        ajoutees.push({ source, appels: place === null ? [] : [place] });
       }
     }
     return ajoutees;
@@ -968,7 +1081,7 @@ export class GardeDesChiffres {
     return [...this.retireesDuTour];
   }
 
-  /** Les phrases parties avec la marque « non vérifié ». */
+  /** Les phrases dites de mémoire, faute de texte. */
   marquees(): string[] {
     return [...this.marqueesDuTour];
   }

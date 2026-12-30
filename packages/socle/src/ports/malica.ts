@@ -15,6 +15,7 @@
  * seul (R2).
  */
 import type {
+  BlocDeSimulation,
   EvenementDeLAssistant,
   FinDeLaReponse,
   QuestionALAssistant,
@@ -489,6 +490,16 @@ export interface MalicaPort {
     pieceId: string,
     suivi?: SuiviDeTrace | null,
   ): Promise<{ travailId: string; deja: boolean }>;
+  /**
+   * Refait une simulation avec les valeurs que la personne vient d'écrire. Aucun modèle : le moteur
+   * de calcul du Socle, et lui seul.
+   */
+  simuler(input: {
+    simulation: BlocDeSimulation;
+    valeurs: Record<string, string>;
+    locale: Locale;
+  }): Promise<BlocDeSimulation>;
+
   /**
    * Un bloc de réponse, en classeur Excel : la feuille du bloc (ses montants en
    * chaînes décimales) part, les octets du classeur reviennent.

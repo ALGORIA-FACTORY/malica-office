@@ -74,9 +74,10 @@ import {
   moisEnClair,
   montant,
 } from "./blocs.ts";
+import { simuler } from "./simulation.ts";
 import { nommerLaCause } from "./cause-de-la-panne.ts";
 import type { Sommaire, TexteDuSujet, TexteOuvert } from "../../depots/corpus.ts";
-import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
+import { etatAuJour, type ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
 import { motsDeRecherche } from "../conseil/cite.ts";
 import { reperesDe } from "../conseil/reperes.ts";
 import {
@@ -128,6 +129,20 @@ export interface DefinitionDOutil {
 
 const MOIS = { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "Le mois, AAAA-MM." };
 const UUID = { type: "string", description: "L'identifiant rendu par un autre outil." };
+
+/** Une somme d'une simulation : ce qu'elle est, et sa formule. */
+const SOMME_A_SIMULER = {
+  type: "object",
+  properties: {
+    libelle: { type: "string", description: "« Au consultant », « Impôt retenu »." },
+    formule: {
+      type: "string",
+      description: "Les noms des variables, des nombres et + - * / ( ) %.",
+    },
+  },
+  required: ["libelle", "formule"],
+  additionalProperties: false,
+};
 
 /**
  * Les définitions remises à Claude. Longues à dessein : la documentation de
@@ -289,7 +304,8 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "Rend le texte officiel, son état (en vigueur, abrogé, remplacé, suspendu) avec sa preuve, ce que les lois " +
       "postérieures y ont changé, y compris ce qui n'est pas encore applicable, et les notes communes qui le commentent. " +
       "À utiliser après conseil_fiscal quand un extrait est partiel, quand un texte en désigne un autre, ou quand la " +
-      "personne cite un article. Un texte long s'ouvre par parties : demande les suivantes avec `partie`.",
+      "personne cite un article. Dans un texte long (une note commune, une annexe), dis ce que tu y cherches avec " +
+      "`cherche` : tu lis le bon passage du premier coup. Sans lui, il s'ouvre par parties : demande les suivantes avec `partie`.",
     input_schema: {
       type: "object",
       properties: {
@@ -306,6 +322,12 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
           type: "string",
           pattern: "^\\d{4}-\\d{2}-\\d{2}$",
           description: "La date à laquelle lire le texte, AAAA-MM-JJ. Aujourd'hui par défaut.",
+        },
+        cherche: {
+          type: "string",
+          description:
+            "Ce que tu cherches dans ce texte, en quelques mots : « assiette de la retenue, TVA comprise, exemple ». " +
+            "Un texte long rend alors les passages qui en parlent.",
         },
         partie: { type: "integer", minimum: 1, description: "1 par défaut." },
       },
@@ -333,6 +355,72 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
         },
       },
       required: ["expression"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "simuler",
+    description:
+      "Montre à la personne un calcul dont elle change elle-même les valeurs : une barre par situation, avec ce " +
+      "qui la compose et son total. À prendre quand la réponse est un partage d'argent (ce qui va au fournisseur, " +
+      "à l'État, à la société ; net et cotisations ; prix, charges et marge) et qu'elle change avec un montant ou " +
+      "avec une situation que la personne peut choisir. Jamais pour un résultat unique : calculer suffit. " +
+      "Tu écris les formules, le serveur calcule : « honoraires * (1 + tva %) ». Chaque nombre et chaque valeur " +
+      "de départ vient de la personne ou d'un résultat d'outil de ce tour. Un libellé ne porte aucun chiffre.",
+    input_schema: {
+      type: "object",
+      properties: {
+        titre: { type: "string", description: "Ce que l'on simule, en quelques mots." },
+        variables: {
+          type: "array",
+          minItems: 1,
+          maxItems: 3,
+          description: "Les valeurs que la personne pourra changer.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Le nom dans les formules : « honoraires »." },
+              libelle: {
+                type: "string",
+                description: "Le nom pour la personne : « Honoraires hors TVA ».",
+              },
+              valeur: { type: "string", description: "La valeur de départ : « 10000 », « 7.5 »." },
+              taux: {
+                type: "boolean",
+                description: "true pour un pourcentage, false pour un montant.",
+              },
+            },
+            required: ["id", "libelle", "valeur"],
+            additionalProperties: false,
+          },
+        },
+        cas: {
+          type: "array",
+          minItems: 1,
+          maxItems: 4,
+          description: "Les situations possibles, la plus probable d'abord.",
+          items: {
+            type: "object",
+            properties: {
+              libelle: { type: "string", description: "La situation : « Avec retenue »." },
+              parts: {
+                type: "array",
+                minItems: 1,
+                maxItems: 4,
+                description: "Ce qui compose la barre.",
+                items: SOMME_A_SIMULER,
+              },
+              total: {
+                ...SOMME_A_SIMULER,
+                description: "Ce que la personne retient : « Coût réel ».",
+              },
+            },
+            required: ["libelle", "parts"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["titre", "variables", "cas"],
       additionalProperties: false,
     },
   },
@@ -433,6 +521,7 @@ const SANS_DOSSIER: ReadonlySet<string> = new Set([
   "conseil_fiscal",
   "texte_ouvrir",
   "calculer",
+  "simuler",
   "cours_de_change",
 ]);
 
@@ -485,11 +574,13 @@ const ETAPES: Readonly<Record<string, MessageKey>> = {
   conseil_fiscal: "pme.assistant.outil.conseil_fiscal",
   texte_ouvrir: "pme.assistant.outil.texte_ouvrir",
   calculer: "pme.assistant.outil.calculer",
+  simuler: "pme.assistant.outil.calculer",
   action_proposer: "pme.assistant.outil.action_proposer",
   reglements_et_impayes: "pme.assistant.outil.reglements_et_impayes",
   releves_bancaires: "pme.assistant.outil.releves_bancaires",
   etat_du_stock: "pme.assistant.outil.etat_du_stock",
   balance_comptable: "pme.assistant.outil.balance_comptable",
+  plan_comptable: "pme.assistant.outil.plan_comptable",
   immobilisations: "pme.assistant.outil.immobilisations",
   retenues_du_mois: "pme.assistant.outil.retenues_du_mois",
   fiche_du_dossier: "pme.assistant.outil.fiche_du_dossier",
@@ -529,6 +620,9 @@ export function etapeDeLOutil(nom: string, locale: string): string | null {
  * conversation DeepSeek). Ce qu'il faut y mettre est dit dans la consigne
  * versionnée en base, pas ici.
  */
+/** Les demandes de suite qu'une réponse propose au plus : la consigne en demande deux. */
+const SUITES_MAX = 2;
+
 export const CONCLURE_REPONSE: DefinitionDOutil = {
   name: "conclure_reponse",
   description:
@@ -543,8 +637,9 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
       certitude: { type: "number", minimum: 0, maximum: 1 },
       doute: { type: ["string", "null"] },
       theme: { type: ["string", "null"] },
+      suites: { type: "array", items: { type: "string" }, maxItems: SUITES_MAX },
     },
-    required: ["conseil", "portee", "domaine", "certitude", "doute", "theme"],
+    required: ["conseil", "portee", "domaine", "certitude", "doute", "theme", "suites"],
     additionalProperties: false,
   },
 };
@@ -553,7 +648,10 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
 export type ConclusionDeLaReponse = Pick<
   ReponseDeConseil,
   "conseil" | "portee" | "domaine" | "certitude" | "doute" | "theme"
->;
+> & {
+  /** Ce que la personne pourrait demander ensuite, dans sa langue. */
+  suites: string[];
+};
 
 // Stricte : un champ manquant, mal typé ou en trop, et la conclusion ne vaut
 // rien — la réponse est alors traitée comme si le modèle n'avait pas conclu.
@@ -567,6 +665,11 @@ const ConclusionSchema = z
     certitude: z.number().min(0).max(1),
     doute: z.string().trim().min(1).max(1000).nullable(),
     theme: z.string().trim().min(1).max(120).nullable(),
+    // Des suites mal formées ne font pas tomber la conclusion : l'écran en propose d'autres.
+    suites: z
+      .array(z.string().trim().min(3).max(90))
+      .transform((s) => s.slice(0, SUITES_MAX))
+      .catch([]),
   })
   .strict();
 
@@ -677,9 +780,8 @@ export type ResultatDOutil =
       ok: true;
       sources: SourceConnue[];
       propositions?: PropositionDAction[];
-      /** Le conseil cité : ce qu'il a coûté, et la mention « En vigueur au » composée par le code. */
+      /** Le conseil cité : ce qu'il a coûté. */
       coutUsd?: number | null;
-      mention?: string | null;
       /** Les visuels que le serveur a composés pour ces sources, par clé de source. */
       visuels?: Array<{ cle: string; bloc: BlocDeReponse }>;
       /** La classe retenue pour une société, et les mots d'où elle vient (`activites.relever`). */
@@ -1935,6 +2037,12 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
   return { ...rendu, sources: [...rendu.sources, ...duSujet] };
 }
 
+/** Un article nommé comme on le cite : « Code de la TVA, art. 7 », sans code interne ni version. */
+function nomDeLArticle(locale: string, nom: string, numero: string | null): string {
+  const seul = numero?.replace(/^\s*art(?:icle|\.)?\s+/iu, "").trim();
+  return seul ? message(locale, "pme.assistant.source.article", { texte: nom, numero: seul }) : nom;
+}
+
 /** Ce que le conseil cité rend, en sources citables. */
 function sourcesDuConseil(
   ctx: ContexteDesOutils,
@@ -1945,8 +2053,14 @@ function sourcesDuConseil(
     cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
     genre: t.code ? ("parametre" as const) : ("article" as const),
     titre: t.titre,
+    titreLu: nomDeLArticle(ctx.locale, t.nom, t.numero),
     objetId: null,
-    article: { corpus: t.corpus, numero: t.numero, validFrom: t.validFrom },
+    article: {
+      corpus: t.corpus,
+      numero: t.numero,
+      validFrom: t.validFrom,
+      lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
+    },
     texte: t.texte,
   }));
   // L'article qui répond le mieux n'a pas de version connue ce jour-là ; les autres textes, si.
@@ -2004,9 +2118,7 @@ function sourcesDuConseil(
                 (ctx.repondreSansTexte
                   ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
                     "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
-                    "Si tu donnes un taux, un délai ou un montant de mémoire, il s'affichera avec la marque « non vérifié » : " +
-                    "n'en donne que si tu en es raisonnablement sûre, et n'en fais aucun calcul. " +
-                    "N'écris pas toi-même la marque ni ce qui suit la réponse : c'est ajouté pour toi."
+                    "Un taux ou un délai de mémoire ne se donne que si tu en es raisonnablement sûre, et n'entre dans aucun calcul."
                   : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
             ),
         },
@@ -2022,7 +2134,9 @@ function sourcesDuConseil(
   for (const a of r.affirmations) {
     for (const c of a.citations) {
       const cle = `malica:article:${c.corpus}:${c.code ?? c.numero ?? "?"}@${c.validFrom ?? "?"}`;
-      const nom = r.sources.find((s) => s.corpus === c.corpus)?.nom ?? c.corpus;
+      const texteCite = r.sources.find((s) => s.corpus === c.corpus && s.numero === c.numero);
+      const nom = texteCite?.nom ?? r.sources.find((s) => s.corpus === c.corpus)?.nom ?? c.corpus;
+      const etat = texteCite ? etatAuJour(r.enVigueurAu, texteCite, ctx.locale) : null;
       const existante = parTexte.get(cle);
       if (existante) {
         if (!existante.texte.includes(c.extrait)) existante.texte += `\n${c.extrait}`;
@@ -2032,8 +2146,15 @@ function sourcesDuConseil(
         cle,
         genre: c.code ? "parametre" : "article",
         titre: `${nom}${c.numero ? `, article ${c.numero}` : ""}${c.code ? ` (paramètre ${c.code})` : ""}${c.validFrom ? ` — ${jourEnClair(c.validFrom, ctx.locale)}` : ""}`,
+        titreLu: nomDeLArticle(ctx.locale, nom, c.numero),
         objetId: null,
-        article: { corpus: c.corpus, numero: c.numero, validFrom: c.validFrom },
+        article: {
+          corpus: c.corpus,
+          numero: c.numero,
+          validFrom: c.validFrom,
+          ...(etat ? { etat } : {}),
+          lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
+        },
         texte: c.extrait,
       });
     }
@@ -2051,7 +2172,6 @@ function sourcesDuConseil(
   return {
     ok: true,
     coutUsd: r.coutUsd,
-    mention: r.mention,
     // Les textes d'abord : le chiffre d'une réponse s'attache à l'article, pas à sa synthèse.
     sources: [...parTexte.values(), synthese],
   };
@@ -2170,14 +2290,23 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
         .regex(/^\d{4}-\d{2}-\d{2}$/)
         .optional(),
       partie: z.number().int().min(1).optional(),
+      cherche: z.string().trim().min(1).max(300).optional(),
     })
     .safeParse(brut);
   if (!e.success) return erreur("corpus est obligatoire ; date_effet au format AAAA-MM-JJ.");
-  const { corpus, numero, date_effet, partie } = e.data;
+  const { corpus, numero, date_effet, partie, cherche } = e.data;
   const jour = date_effet ?? ctx.aujourdhui;
   if (numero === undefined) return sommaireOuvert(ctx, corpus, jour, partie ?? 1);
   const ouvert = await ctx.api.rpc<TexteOuvert | null>("corpus", "ouvrirLeTexte", [
-    { jurisdiction: ctx.organisation.jurisdiction, corpus, numero, jour, partie: partie ?? 1 },
+    {
+      jurisdiction: ctx.organisation.jurisdiction,
+      corpus,
+      numero,
+      jour,
+      partie: partie ?? 1,
+      // Une partie demandée se rend telle quelle.
+      ...(cherche && partie === undefined ? { cherche } : {}),
+    },
   ]);
   if (!ouvert) {
     const existe = (await lireLeSommaire(ctx, corpus, jour, 1)).total;
@@ -2189,7 +2318,7 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
             "Vérifie le code, ou pose la question à conseil_fiscal : il rend les codes des textes du sujet.",
     );
   }
-  const { passage: p, partie: rendue, parties } = ouvert;
+  const { passage: p, partie: rendue, parties, choisis } = ouvert;
   const nom = await nomDuCorpus(ctx, p.corpus);
   // Une date postérieure au jour demandé : le texte existe, il ne s'applique pas encore.
   const aVenir = p.validFrom !== null && p.validFrom > jour;
@@ -2197,16 +2326,22 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
     `${p.corpus} art. ${p.numero}, version du ${p.validFrom ? `${jourEnClair(p.validFrom, ctx.locale)} (${p.validFrom})` : "?"}` +
     `${p.validTo ? ` au ${p.validTo}` : ""}, texte en ${p.langue}, lecture ${p.provenance}` +
     `${aVenir ? " — À VENIR : pas encore applicable au jour demandé" : ""}` +
-    `${parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
+    `${choisis ? ` — les passages qui parlent de « ${cherche} », sur ${parties} parties` : parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
   return {
     ok: true,
     sources: [
       {
-        cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${rendue}`,
+        cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${choisis ? plat(cherche) : rendue}`,
         genre: "article",
         titre: `${nom}, article ${p.numero}${p.validFrom ? ` — ${jourEnClair(p.validFrom, ctx.locale)}` : ""}`,
+        titreLu: nomDeLArticle(ctx.locale, nom, p.numero),
         objetId: null,
-        article: { corpus: p.corpus, numero: p.numero, validFrom: p.validFrom },
+        article: {
+          corpus: p.corpus,
+          numero: p.numero,
+          validFrom: p.validFrom,
+          lecture: { jurisdiction: ctx.organisation.jurisdiction, jour },
+        },
         // Une partie n'est pas « un extrait à ouvrir » : l'en-tête dit déjà combien il en reste.
         texte: [enTete, p.texte, ...reperesDe({ ...p, entier: undefined })].join("\n"),
       },
@@ -2231,6 +2366,7 @@ const EXECUTANTS: Record<
   conseil_fiscal: conseilFiscal,
   texte_ouvrir: texteOuvrir,
   calculer,
+  simuler,
   action_proposer: actionProposer,
   ...EXECUTANTS_DU_DOSSIER,
   ...EXECUTANTS_CHARGES_ET_VENTES,
@@ -2241,6 +2377,25 @@ const EXECUTANTS: Record<
 
 /** Les constantes d'une opération qui n'affirment rien : zéro, l'unité et le « pour cent ». */
 const NEUTRES: ReadonlySet<string> = new Set(["0", "1", "100"]);
+
+/** Le refus d'un calcul qui emploie un nombre venu du modèle ; `null` quand chacun a son origine. */
+export function nombresEtrangers(
+  ctx: ContexteDesOutils,
+  operandes: readonly string[],
+): ResultatDOutil | null {
+  const admis = ctx.nombresAdmis?.() ?? new Set<string>();
+  const etrangers = [...new Set(operandes)].filter((n) => !NEUTRES.has(n) && !admis.has(n));
+  if (etrangers.length === 0) return null;
+  return erreur(
+    `Ce calcul emploie ${etrangers.join(", ")}, que ni la personne ni un outil de ce tour n'a donné. ` +
+      "Demande ce nombre à la personne, ou consulte l'outil qui le porte (le dossier, ou conseil_fiscal " +
+      "pour un taux), puis recalcule. Ne parle à la personne ni de ce refus, ni d'un outil.",
+  );
+}
+
+/** « 1200000,5 » se lit « 1 200 000,5 » ; les décimales restent serrées. */
+const parMilliers = (texte: string) =>
+  texte.replace(/(?<![\d,])\d{4,}/g, (n) => n.replace(/\B(?=(\d{3})+$)/g, "\u202f"));
 
 /**
  * Le calcul (R3) : le moteur du Socle évalue l'opération, le modèle n'en écrit
@@ -2260,15 +2415,8 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         : "Opération illisible. Écris seulement des nombres, les signes + - * / ( ) %, et min(a ; b), max(a ; b) ou si(a >= b ; alors ; sinon), par exemple « 2450 * 17 / 100 ».",
     );
   }
-  const admis = ctx.nombresAdmis?.() ?? new Set<string>();
-  const etrangers = rendu.operandes.filter((n) => !NEUTRES.has(n) && !admis.has(n));
-  if (etrangers.length > 0) {
-    return erreur(
-      `Ce calcul emploie ${etrangers.join(", ")}, que ni la personne ni un outil de ce tour n'a donné. ` +
-        "Demande ce nombre à la personne, ou consulte l'outil qui le porte (le dossier, ou conseil_fiscal " +
-        "pour un taux), puis recalcule. Ne parle à la personne ni de ce refus, ni d'un outil.",
-    );
-  }
+  const refus = nombresEtrangers(ctx, rendu.operandes);
+  if (refus) return refus;
   const enClair = (n: string) => n.replace(".", ",");
   // Une opération sur des pourcentages rend un taux : il se dit « 6,75 % », jamais « 0,0675 ».
   const dit = (n: string) => {
@@ -2277,6 +2425,9 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
     return `${enClair(evaluerLeCalcul(`${n} * 100`).valeur)} % (${enClair(n)})`;
   };
   const etapes = rendu.etapes.filter((n) => n !== rendu.valeur);
+  // La personne lit l'opération comme elle l'écrirait, jamais les fonctions du calculateur.
+  const resultat = dit(rendu.valeur);
+  const lu = rendu.lecture === resultat ? resultat : `${rendu.lecture} = ${resultat}`;
   return {
     ok: true,
     sources: [
@@ -2288,7 +2439,7 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         texte:
           `Opération : ${expression}\nRésultat exact : ${dit(rendu.valeur)}` +
           (etapes.length > 0 ? `\nRésultats intermédiaires : ${etapes.map(dit).join(" ; ")}` : ""),
-        extrait: `${expression} = ${dit(rendu.valeur)}`,
+        extrait: parMilliers([rendu.conditions.join(" ; "), lu].filter(Boolean).join(" : ")),
       },
     ],
   };

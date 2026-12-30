@@ -50,12 +50,27 @@ export interface SourceDeLAssistant {
     | "parametre"
     | "calcul"
     | "question"
-    | "web";
+    | "web"
+    /** Ce que Malica sait sans texte ni dossier : l'extrait en donne les phrases. */
+    | "connaissances";
   titre: string;
+  /**
+   * Les places de la réponse où cette source est appelée : autant de positions dans `reponse`,
+   * croissantes, avant la ponctuation. Absent : la source vaut pour l'ensemble.
+   */
+  appels?: number[];
   /** L'identifiant de l'objet ouvert par un clic (pièce, écriture) ; `null` sinon. */
   objetId: string | null;
   /** Pour un article : le texte, l'article et sa version. */
-  article?: { corpus: string; numero: string | null; validFrom: string | null } | null;
+  article?: {
+    corpus: string;
+    numero: string | null;
+    validFrom: string | null;
+    /** L'état du texte au jour de la réponse, déjà écrit (« En vigueur au 30 décembre 2026 »). */
+    etat?: string;
+    /** De quoi ouvrir l'article entier (`corpus.ouvrirLeTexte`) : son pays, et le jour où il a été lu. */
+    lecture?: { jurisdiction: string; jour: string };
+  } | null;
   /** Pour un article ou un paramètre : le passage remis au modèle, que l'écran déplie. */
   extrait?: string;
   /** Pour une page trouvée sur internet : son adresse, que l'écran ouvre dans un nouvel onglet. */
@@ -205,7 +220,44 @@ export type BlocDeReponse =
         debut: number;
         fin: number;
       }>;
-    });
+    })
+  | BlocDeSimulation;
+
+/** Une valeur que la personne peut changer dans une simulation. */
+export interface VariableDeSimulation {
+  /** Le nom que les formules emploient. */
+  id: string;
+  libelle: string;
+  unite: string | null;
+  /** La valeur en cours, en chaîne décimale : « 10000 », « 7.5 ». */
+  valeur: string;
+}
+
+/** Une somme de la simulation : sa formule, et ce que le serveur en a tiré. */
+export interface SommeDeSimulation {
+  libelle: string;
+  formule: string;
+  valeur: string;
+}
+
+/**
+ * Une simulation : la personne change une valeur ou choisit un cas, et le SERVEUR refait le calcul
+ * avec le moteur du Socle (`simuler`). L'écran renvoie le bloc et les valeurs écrites, rien d'autre.
+ */
+export interface BlocDeSimulation extends EnTeteDeBloc {
+  type: "simulation";
+  unite: string | null;
+  /** Les décimales de la devise du dossier. */
+  decimales: number;
+  variables: VariableDeSimulation[];
+  /** Les situations possibles : « avec retenue », « payé sans retenue ». */
+  cas: Array<{
+    libelle: string;
+    /** Ce qui compose la barre ; `part`, de 0 à 1, est sa longueur. */
+    parts: Array<SommeDeSimulation & { part: number }>;
+    total: SommeDeSimulation | null;
+  }>;
+}
 
 export interface FinDeLaReponse {
   conversationId: string;

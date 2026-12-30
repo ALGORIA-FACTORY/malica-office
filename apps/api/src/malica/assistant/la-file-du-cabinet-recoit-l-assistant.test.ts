@@ -181,10 +181,10 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
     const r = await poser("/malica/demander", { mode: "chat" });
     assert.equal(r.status, 200, await r.clone().text());
     const corps = (await r.json()) as { retenue: boolean; answer: string };
-    // Mode "annoncer": the answer is shown and announced, no longer withheld.
+    // Mode "annoncer": the answer is shown as it is, and a copy joins the firm's queue.
     assert.equal(corps.retenue, false);
     assert.ok(corps.answer.includes("doit retenir à la source"), "the answer was withheld");
-    assert.ok(corps.answer.includes("confirmer par votre comptabilité"), "not announced");
+    assert.ok(!corps.answer.includes("votre comptabilité"), "a notice was added to the answer");
     assert.equal(await fileDuCabinet(), avant + 1);
   });
 
@@ -199,9 +199,9 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
       "the assistant answered a dossier-specific tax question itself; the firm never sees it",
     );
     // Decision of 11 November 2026 (mode "annoncer", delivered in base): the
-    // PME reads the answer itself, marked, instead of the review message.
+    // PME reads the answer itself, with nothing added to it, instead of the review message.
     assert.ok(corps.includes("doit retenir à la source"), "the answer was withheld");
-    assert.ok(corps.includes("confirmer par votre comptabilité"), "the review was not announced");
+    assert.ok(!corps.includes("confirmer par votre comptabilité"), "a notice was added");
     assert.ok(!corps.includes("relit ma réponse"), "the review message replaced the answer");
     // The end of the stream says the answer is already with the accounting team, so the screen
     // can close "Demander l'avis" (AST-03).
