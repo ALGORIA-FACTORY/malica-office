@@ -74,6 +74,27 @@ const TROUS: Record<string, MessageKey> = {
 const datesLisibles = (detail: string) =>
   detail.replace(/\b\d{4}-\d{2}-\d{2}\b/gu, (iso) => ltr(dateLisible(iso)));
 
+/**
+ * Les offres et les recharges telles qu'elles partent, leurs nombres relus. Le champ garde ce qui
+ * est tapé : le récrire à chaque touche déplacerait le curseur.
+ */
+function relue(g: GrilleProposee) {
+  const lire =
+    (cles: readonly string[]) =>
+    <L extends object>(ligne: L): L => ({
+      ...ligne,
+      ...Object.fromEntries(
+        Object.entries(ligne)
+          .filter(([cle, v]) => cles.includes(cle) && typeof v === "string")
+          .map(([cle, v]) => [cle, saisieDecimale(v as string) ?? v]),
+      ),
+    });
+  return [
+    g.offres.map(lire(CHAMPS_OFFRE.map(([cle]) => cle))),
+    g.recharges.map(lire(CHAMPS_RECHARGE.map(([cle]) => cle))),
+  ] as const;
+}
+
 /** Demain, au format de la base : une grille ne se publie jamais pour hier. */
 function demain(): string {
   const d = new Date();
@@ -99,7 +120,7 @@ function LaGrilleProposee() {
   }, [enVigueur.data, grille]);
 
   const verifier = useMutation({
-    mutationFn: () => office().tour.trousDeLaGrille(date, grille!.offres, grille!.recharges),
+    mutationFn: () => office().tour.trousDeLaGrille(date, ...relue(grille!)),
     onSuccess: (r) => {
       setTrous(r);
       setRetour(r.length === 0 ? t("tour.grille.sansTrou") : null);
@@ -107,7 +128,7 @@ function LaGrilleProposee() {
     onError: echec,
   });
   const publier = useMutation({
-    mutationFn: () => office().tour.publierGrille(date, grille!.offres, grille!.recharges, motif),
+    mutationFn: () => office().tour.publierGrille(date, ...relue(grille!), motif),
     onSuccess: async () => {
       setTrous(null);
       setRetour(t("tour.grille.publiee", { date: ltr(dateLisible(date)) }));
@@ -184,7 +205,7 @@ function LaGrilleProposee() {
                         cle,
                         forme === "nombre_vide" && e.target.value.trim() === ""
                           ? null
-                          : (saisieDecimale(e.target.value) ?? e.target.value),
+                          : e.target.value,
                       )
                     }
                     className={`${CHAMP} mt-auto flex-none`}
@@ -217,9 +238,7 @@ function LaGrilleProposee() {
                 <input
                   inputMode="decimal"
                   value={r[cle] === null || r[cle] === undefined ? "" : String(r[cle])}
-                  onChange={(e) =>
-                    changerRecharge(i, cle, saisieDecimale(e.target.value) ?? e.target.value)
-                  }
+                  onChange={(e) => changerRecharge(i, cle, e.target.value)}
                   className={`${CHAMP} mt-auto flex-none`}
                 />
               </label>

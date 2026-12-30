@@ -7,12 +7,13 @@
  */
 import type { LigneSaisie } from "@malica/socle/ecriture-saisie";
 import type { CompteDuPlan, MotifDeTvaNonDeductible } from "@malica/socle/ports/repositories";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { Plus, X } from "lucide-react";
-import { useState, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { ListeDesComptes, SaisieDeCompte } from "@/components/malica/saisie-compte";
 import { useI18n } from "@/i18n";
-import { montant } from "@/lib/lisible";
+import { montant, placeDansLaSaisie } from "@/lib/lisible";
 
 /** Une seule liste du plan pour l'écran. */
 const LISTE_DES_COMPTES = "plan-de-l-ecriture";
@@ -225,6 +226,10 @@ export function AjouterUneLigne({ onAjouter }: { onAjouter: (cote: "debit" | "cr
 /**
  * Un montant de la saisie : lu en chiffres du pays hors du champ (« 1 018,655 »), saisi tel quel
  * dedans. Un zéro ne s'affiche pas : la colonne vide dit le côté, comme la maquette.
+ *
+ * Le navigateur perd la sélection quand le texte change : elle se repose donc sur le texte saisi.
+ * Au clavier elle est faite à l'entrée ; à la souris et au doigt, seulement au clic. Le texte
+ * attend ce moment, ou le premier geste qui écrirait (une touche, le menu « Coller »).
  */
 function MontantSaisi({
   valeur,
@@ -240,19 +245,44 @@ function MontantSaisi({
   placeholder?: string | undefined;
 }) {
   const { locale } = useI18n();
-  const [dedans, setDedans] = useState(false);
-  const vide = !valeur.trim() || Number(valeur.replace(",", ".")) === 0;
+  const champ = useRef<HTMLInputElement>(null);
+  const auPointeur = useRef(false);
+  /** Dans le champ : la sélection à reposer sur le texte saisi. */
+  const [dedans, setDedans] = useState<readonly [number, number] | null>(null);
+  const lu = saisieDecimale(valeur);
+  const affiche = lu === null ? valeur : Number(lu) === 0 ? "" : montant(lu, locale);
+  useLayoutEffect(() => {
+    if (dedans) champ.current?.setSelectionRange(...dedans);
+  }, [dedans]);
+  const entrer = () => {
+    const c = champ.current;
+    if (!c || dedans || readOnly) return;
+    const place = (p: number | null) => placeDansLaSaisie(affiche, valeur, p ?? 0, locale);
+    setDedans([place(c.selectionStart), place(c.selectionEnd)]);
+  };
   return (
     <input
+      ref={champ}
       type="text"
       inputMode="decimal"
       dir="ltr"
       aria-label={label}
       readOnly={readOnly}
       placeholder={placeholder}
-      value={dedans && !readOnly ? valeur : vide ? "" : montant(valeur, locale)}
-      onFocus={() => setDedans(true)}
-      onBlur={() => setDedans(false)}
+      value={dedans ? valeur : affiche}
+      onPointerDown={() => {
+        auPointeur.current = true;
+      }}
+      onFocus={() => {
+        if (!auPointeur.current) entrer();
+      }}
+      onClick={entrer}
+      onKeyDown={entrer}
+      onContextMenu={entrer}
+      onBlur={() => {
+        auPointeur.current = false;
+        setDedans(null);
+      }}
       onChange={(e) => onChange(e.target.value)}
       className="num text-end"
     />
