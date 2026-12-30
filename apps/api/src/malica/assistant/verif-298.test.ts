@@ -299,7 +299,6 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
   it("through the real route, with a simulated Anthropic endpoint: injection, secrets, reasoning", async () => {
     process.env["ANTHROPIC_API_KEY"] = "simulated-not-a-key";
     process.env["DEEPSEEK_API_KEY"] = "simulated-not-a-key";
-    delete process.env["QWEN_API_KEY"];
     const { app } = await import("../../app.ts");
     const serveur = app.listen(0);
     await new Promise((r) => serveur.once("listening", r));

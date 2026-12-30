@@ -40,10 +40,8 @@ import {
 } from "./paddle.ts";
 import { lireLePdf, type ReglagesDuPdf } from "./pdf-pages.ts";
 import { laPageSeCroit, type PdfTextLayer, type PertesAdmises } from "./pdf-text.ts";
-import { BANDES_MAX, decouperEnBandes, fusionnerBandes } from "./bandes.ts";
 import { PanneFournisseur, qualifierEchec } from "../../fabrique/travaux-execution.ts";
 import type { LecteurGoogle } from "./google-docai.ts";
-import { lireAvecQwen, QwenError } from "./qwen.ts";
 import { recollerLesMilliers } from "./recoller-les-milliers.ts";
 import { codeDeLecture } from "@malica/socle/issue-de-lecture";
 import type { MarqueDeLaPage } from "@malica/socle/ports/malica";
@@ -55,13 +53,13 @@ import type { PageToken, TokenRef } from "./token-plan.ts";
  * Deux organes, deux fournisseurs, une frontière nette.
  *
  * L'œil relève ce qui est écrit — couche de texte du PDF quand elle existe,
- * Qwen-VL-OCR sinon. Le raisonneur désigne, sans jamais voir la pièce : il ne
+ * notre lecteur, puis Google (`google-docai.ts`) sinon. Le raisonneur désigne, sans jamais voir la pièce : il ne
  * reçoit que le plan de tokens, et ne peut donc rien lire qui n'y figure pas.
  * C'est la garantie R2 rendue structurelle, et non plus seulement demandée.
  */
 // Les noms viennent de `../modeles.ts` ; celui du désignateur, de la chaîne
 // réglée par la tour (`designation.ts`).
-import { MODELE_RECETTE, MODELE_SUDOKU, ROLE_RECETTE, ROLE_SUDOKU, modeleOcr } from "../modeles.ts";
+import { MODELE_RECETTE, MODELE_SUDOKU, ROLE_RECETTE, ROLE_SUDOKU } from "../modeles.ts";
 // Les deux noms que l'invite IMPOSE au modèle : ils viennent de la liste que
 // la relecture attend, et non plus d'une saisie à la main. Voir SYSTEM_SELECT.
 import {
@@ -75,7 +73,6 @@ import {
  * raisonneur est lent par nature — plusieurs minutes sur une facture
  * dense — d'où sa marge.
  */
-const DELAI_RELEVE_MS = 120_000;
 /*
  * Par fournisseur, parce que le délai est aussi un DÉCLENCHEUR DE BASCULE :
  * Claude, principal, répond en quelques secondes à l'effort bas ; l'attendre
@@ -463,24 +460,8 @@ async function withRetry<T>(label: string, fn: () => Promise<T>): Promise<T> {
     }
   }
   const message = `${label} : ${last instanceof Error ? last.message : String(last)}`;
-  /*
-   * LA CLASSE DE L'ERREUR SURVIT AU LABEL.
-   *
-   * Elle ne survivait pas : ce `throw` enveloppait tout dans un `new Error`,
-   * ce qui détruisait `QwenError`. Or `estTronque` teste
-   * `e instanceof QwenError` — il était donc TOUJOURS faux, et la boucle de
-   * relecture en bandes de `lireUnePage` ne s'est jamais exécutée. Mesuré le
-   * 18 octobre 2026 : une pièce dense a rendu « Qwen a tronqué le relevé » en
-   * un seul appel, sans la moindre tentative en bandes.
-   *
-   * `bandes.ts` et son épreuve gardaient donc un chemin que rien n'atteignait
-   * depuis sa création, et c'est l'explication de l'échec de `6ddc6804` le
-   * 15 octobre : les bandes devaient le sauver et ne le pouvaient pas.
-   */
-  // De même : la chaîne doit savoir que le maillon a répondu (`designerEnChaine`).
+  // La chaîne doit savoir que le maillon a répondu (`designerEnChaine`).
   if (last instanceof ReponseInutilisable) throw last;
-  if (last instanceof QwenError)
-    throw new QwenError(message, last.status, last.retryable, last.code);
   /*
    * ========================= TROIS ÉCHECS, ET ILS NE SE TRAITENT PAS PAREIL
    *
@@ -602,85 +583,6 @@ pour le "ttc" de la ligne.`;
  * Quel que soit le chemin, il en sort un plan de tokens — du texte et sa
  * géométrie — et la suite ignore d'où il vient.
  */
-function estTronque(e: unknown): boolean {
-  return e instanceof QwenError && e.code === "tronque";
-}
-
-/**
- * Lire UNE page : entière d'abord ; si l'œil la tronque, en deux bandes ;
- * si une bande est encore trop dense, en quatre. Au-delà, la page n'est pas
- * dense, elle est illisible — et on le dit.
- *
- * Chaque bande est un appel de modèle : on ne coupe que quand il le faut.
- * Le recollage (`fusionnerBandes`) est pur et éprouvé.
- */
-async function lireUnePage(
-  image: { dataUrl: string; page: number },
-  envoi: PorteDEnvoi,
-  depense: Depense,
-): Promise<{
-  tokens: PageToken[];
-  tokensIn: number;
-  tokensOut: number;
-}> {
-  const uneBande = (dataUrl: string) =>
-    withRetry(`relevé page ${image.page}`, () =>
-      envoi.envoyer("image", () =>
-        depense.payer({ organe: "releve", modele: modeleOcr(), role: "vision" }, (surUsage) =>
-          lireAvecQwen({
-            dataUrl,
-            parseJson: parseJsonLoose,
-            page: image.page,
-            signal: AbortSignal.timeout(DELAI_RELEVE_MS),
-            surUsage,
-          }),
-        ),
-      ),
-    ).catch((e: unknown) => {
-      // La clé refusée : le modèle est suspendu, et la pièce le dit par un code.
-      if (e instanceof QwenError && (e.status === 401 || e.status === 403)) {
-        visionSuspendueJusqua = Date.now() + SUSPENSION_DE_LA_VISION_MS;
-        console.error(`[lecture] modèle de vision refusé (${e.status}) : suspendu`);
-        throw sansLecteur(false);
-      }
-      throw panneCodee(e);
-    });
-
-  try {
-    const lu = await uneBande(image.dataUrl);
-    return { tokens: lu.tokens, tokensIn: lu.tokensIn ?? 0, tokensOut: lu.tokensOut ?? 0 };
-  } catch (e) {
-    if (!estTronque(e)) throw e;
-  }
-
-  for (let nombre = 2; nombre <= BANDES_MAX; nombre *= 2) {
-    const bandes = await decouperEnBandes(image.dataUrl, nombre);
-    const lues: Array<{ bande: (typeof bandes)[number]; tokens: PageToken[] }> = [];
-    let entree = 0;
-    let sortie = 0;
-    let tropDense = false;
-    const depuis = depense.nombre;
-    for (const bande of bandes) {
-      try {
-        const lu = await uneBande(bande.dataUrl);
-        lues.push({ bande, tokens: lu.tokens });
-        entree += lu.tokensIn ?? 0;
-        sortie += lu.tokensOut ?? 0;
-      } catch (e) {
-        if (!estTronque(e)) throw e;
-        tropDense = true;
-        // Les bandes déjà lues de ce découpage ne servent pas : le suivant relit toute la page.
-        depense.perdre(depuis, "bandes_abandonnees");
-        break;
-      }
-    }
-    if (!tropDense) {
-      return { tokens: fusionnerBandes(lues, image.page), tokensIn: entree, tokensOut: sortie };
-    }
-  }
-  throw new Error("lecture.trop_dense");
-}
-
 /** Les octets d'une image rendue en `data:` — ce que le second lecteur attend. */
 export function octetsDuDataUrl(dataUrl: string): Uint8Array {
   const virgule = dataUrl.indexOf(",");
@@ -691,7 +593,7 @@ export function octetsDuDataUrl(dataUrl: string): Uint8Array {
 const nonLues = (n: number): { pagesNonLues?: number } => (n > 0 ? { pagesNonLues: n } : {});
 
 /**
- * Relever des pages : PaddleOCR D'ABORD, le modèle de vision ensuite.
+ * Relever des pages : PaddleOCR D'ABORD, Google ensuite.
  *
  * ================================================================== POURQUOI
  *
@@ -699,9 +601,8 @@ const nonLues = (n: number): { pagesNonLues?: number } => (n > 0 ? { pagesNonLue
  * sur les treize pièces réelles, PaddleOCR trouve 20 montants que la chaîne
  * rate, et en rate 4 qu'elle trouve.
  *
- * Et ce n'est pas qu'une question de justesse. Le modèle de vision est un
- * appel payant, par page, avec une stratégie de bandes qui peut le rappeler
- * jusqu'à quatre fois quand il tronque. PaddleOCR ne coûte que du processeur,
+ * Et ce n'est pas qu'une question de justesse. Un lecteur extérieur est un
+ * appel compté, par page. PaddleOCR ne coûte que du processeur,
  * et il est là, sur le réseau interne. Le mettre devant, c'est AUSSI l'ôter
  * du chemin courant.
  *
@@ -773,7 +674,7 @@ async function releverDesPages(
     /*
      * PADDLEOCR TOMBÉ NE REND PLUS LA PIÈCE ILLISIBLE.
      *
-     * Quand le modèle de vision est là, la pièce bascule sur lui, et le
+     * Quand Google est là, la pièce bascule sur lui, et le
      * coupe-circuit écarte PaddleOCR des pièces suivantes. Sans modèle de
      * vision, la panne remonte telle quelle : la file durable la rejouera,
      * et c'est le seul recours qui reste.
@@ -783,9 +684,7 @@ async function releverDesPages(
     // notre machine n'envoie jamais une page chez un fournisseur extérieur (25 décembre 2026).
     if (e instanceof SecondLecteurOccupe) throw e;
     ouvrirLeCoupeCircuit();
-    console.error(
-      `[lecture] PaddleOCR indisponible (${e.message}) : bascule sur le modèle de vision`,
-    );
+    console.error(`[lecture] PaddleOCR indisponible (${e.message}) : bascule sur Google`);
     return { releve: null, tente: true };
   }
   const lues = pages.flatMap((page, k) => {
@@ -847,25 +746,6 @@ export function laCoucheSeCroit(couche: PdfTextLayer, admis?: PertesAdmises): bo
   );
 }
 
-/*
- * ============================================ LE MODÈLE DE VISION, DISPONIBLE OU NON
- *
- * Audit OCR du 8 décembre 2026 (E-01) : le modèle de vision était appelé quand PaddleOCR rendait
- * une page muette, MÊME SANS CLÉ, et à chaque pièce quand sa clé était refusée (401, 403). Il
- * échouait toujours, sans code, et l'écran accusait la photo. Désormais une seule porte,
- * `visionDisponible()`, est consultée avant tout appel : une clé posée, et pas refusée depuis
- * peu. Une clé refusée suspend le modèle `SUSPENSION_DE_LA_VISION_MS` : les pièces suivantes ne
- * le rappellent pas pour la même réponse. Comme le coupe-circuit de PaddleOCR, c'est un réglage
- * technique d'exploitation, pas une règle métier (R4).
- */
-const SUSPENSION_DE_LA_VISION_MS = 15 * 60_000;
-let visionSuspendueJusqua = 0;
-
-/** Le modèle de vision peut-il prendre le relais ? Sa clé posée, et pas refusée depuis peu. */
-export function visionDisponible(maintenant: number = Date.now()): boolean {
-  return Boolean(process.env["QWEN_API_KEY"]?.trim()) && maintenant >= visionSuspendueJusqua;
-}
-
 /**
  * Aucun lecteur ne peut relever la page : un CODE, que l'écran traduit honnêtement — ce n'est
  * pas la photo. `muette` : PaddleOCR a regardé la page et n'y a trouvé aucune ligne, et aucun
@@ -886,11 +766,7 @@ function sansLecteur(muette: boolean): Error {
 function panneCodee(e: unknown): unknown {
   const detail = e instanceof Error ? e.message : String(e);
   if (qualifierEchec(e) !== "panne_fournisseur" || codeDeLecture(detail) !== null) return e;
-  const code =
-    e instanceof QwenError && e.code === "muet"
-      ? "lecture.page_muette"
-      : "lecture.lecteur_indisponible";
-  return new PanneFournisseur(`${code} : ${detail}`);
+  return new PanneFournisseur(`lecture.lecteur_indisponible : ${detail}`);
 }
 
 export interface Releve {
@@ -900,7 +776,7 @@ export interface Releve {
   /**
    * Les images des pages que le second lecteur a lues, chacune à sa page : de quoi relire
    * une cellule seule, dans sa boîte (`sudoku.ts`, `relireLesCellules`). Absentes pour la
-   * couche de texte d'un PDF et pour le modèle de vision. `cote` : la borne à laquelle la page
+   * couche de texte d'un PDF et pour Google. `cote` : la borne à laquelle la page
    * a été lue, que la relecture reprend pour retrouver la même géométrie (`POST /relire`).
    */
   pages?: ReadonlyArray<PageLue>;
@@ -949,7 +825,7 @@ export interface ParamsDeReleve {
    * pièce est connu avant la lecture (la carte fiscale). Absent : l'image est lue entière.
    */
   cadrer?: boolean;
-  /** Forcer le modèle de vision : c'est le rattrapage, dans l'autre sens. */
+  /** Forcer Google : c'est le rattrapage. */
   sansPaddle?: boolean;
   /** Ce que la couche de texte peut avoir perdu et se croire (règles de lecture du pack). */
   pertesAdmises?: PertesAdmises;
@@ -977,7 +853,7 @@ export interface ParamsDeReleve {
   envoi?: PorteDEnvoi;
   /** Où se notent les appels payés (`depense.ts`) ; l'appelant les journalise. */
   depense?: Depense;
-  /** Le lecteur Google, quand la tour l'a mis en marche : il tient alors la place de Qwen. */
+  /** Le lecteur Google, quand la tour l'a mis en marche. Absent : nos machines seules. */
   google?: LecteurGoogle;
   /** La première lecture, pour situer celle de Google. Absente, notre lecteur la refait. */
   appui?: Appui;
@@ -1005,7 +881,7 @@ type Appui = Pick<Releve, "tokens"> & { marques?: MarqueDeLaPage[] };
  * du modèle qui a manqué, exactement le risque que ce module nommait.
  *
  * Il est posé au SEUL point par où tout plan de jetons passe, quel que soit
- * le lecteur : couche de texte d'un PDF, PaddleOCR, modèle de vision. Un
+ * le lecteur : couche de texte d'un PDF, PaddleOCR, Google. Un
  * recollage branché sur un seul des trois chemins serait un recollage qu'on
  * croit avoir.
  */
@@ -1014,17 +890,14 @@ export async function relever(params: ParamsDeReleve): Promise<Releve> {
   return { ...brut, tokens: recollerLesMilliers(brut.tokens) };
 }
 
-/** Le même lecteur, qui ne lira rien de plus : notre lecteur finit seul, et Qwen ne revient pas. */
-const eteint = (google: LecteurGoogle): LecteurGoogle => ({ ...google, disponible: () => false });
-
 async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   const estPdf = params.mime.toLowerCase().includes("pdf");
-  // Le modèle de vision est chez un fournisseur extérieur : il faut qu'il réponde ET que
+  // Google est un fournisseur extérieur : il faut qu'il réponde ET que
   // l'organisation laisse partir une image.
   const envoi = params.envoi ?? RIEN_NE_PART;
   const depense = params.depense ?? new Depense();
-  const { google } = params;
-  const visionLa = (google ? google.disponible() : visionDisponible()) && envoi.permet("image");
+  const { google, ...sansGoogle } = params;
+  const visionLa = google !== undefined && google.disponible() && envoi.permet("image");
   /*
    * En première lecture, un refus de Google (limite atteinte, panne) rend la main à notre lecteur
    * seul, qui garde les pages qu'il a lues. En relecture, l'échec remonte : la première lecture
@@ -1044,7 +917,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
     } catch (e) {
       if (params.sansPaddle) throw e;
       console.error(`[lecture] Google n'a pas lu : ${e instanceof Error ? e.message : String(e)}`);
-      return { seul: await releverSansRecollage({ ...params, google: eteint(lecteur) }) };
+      return { seul: await releverSansRecollage(sansGoogle) };
     }
   };
 
@@ -1108,7 +981,7 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
      * LE NOM DU MODELE, SANS LE CHEMIN QUI L'A APPELE.
      *
      * 15 octobre 2026. Les relevés d'un PDF scanné ne se journalisaient pas —
-     * ni ceux de PaddleOCR, ni ceux du modèle de vision, et depuis toujours.
+     * ni ceux de PaddleOCR, ni ceux du modèle de vision d'alors, et depuis toujours.
      * La source portait un suffixe « +pdf-scan », et `agents.model_pricing`
      * cherche un tarif par le NOM DU MODELE : ce nom composite n'en désigne
      * aucun, l'écriture du journal était refusée, en silence.
@@ -1123,35 +996,8 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
       if (parPaddle.tente && pdf.tokens.length > 0) return leTexteSeul(pages.length);
       throw sansLecteur(parPaddle.tente);
     }
-    if (google) {
-      const r = await parGoogle(google, pages, parPaddle.tente);
-      return "lu" in r ? avecLeTexte(r.lu) : r.seul;
-    }
-
-    const tokens: PageToken[] = [];
-    let entree = 0;
-    let sortie = 0;
-    let muettes = 0;
-    for (const image of pages) {
-      // Le modèle ne voit qu'une image à la fois : la page réelle du PDF lui
-      // est imposée, sinon deux pages porteraient les mêmes `page.ordinal` et
-      // une citation désignerait deux tokens différents.
-      const lu = await lireUnePage(image, envoi, depense);
-      tokens.push(...lu.tokens);
-      if (lu.tokens.length === 0) muettes += 1;
-      entree += lu.tokensIn;
-      sortie += lu.tokensOut;
-    }
-    return avecLeTexte({
-      tokens,
-      marques: [],
-      source: modeleOcr(),
-      lecteur: "vision",
-      paddleTente: parPaddle.tente,
-      tokensIn: entree || null,
-      tokensOut: sortie || null,
-      ...nonLues(muettes),
-    });
+    const r = await parGoogle(google, pages, parPaddle.tente);
+    return "lu" in r ? avecLeTexte(r.lu) : r.seul;
   }
 
   const parPaddle = await releverDesPages(
@@ -1164,21 +1010,8 @@ async function releverSansRecollage(params: ParamsDeReleve): Promise<Releve> {
   );
   if (parPaddle.releve) return parPaddle.releve;
   if (!visionLa) throw sansLecteur(parPaddle.tente);
-  if (google) {
-    const r = await parGoogle(google, [{ dataUrl: params.dataUrl, page: 1 }], parPaddle.tente);
-    return "lu" in r ? r.lu : r.seul;
-  }
-
-  const lecture = await lireUnePage({ dataUrl: params.dataUrl, page: 1 }, envoi, depense);
-  return {
-    tokens: lecture.tokens,
-    marques: [],
-    source: modeleOcr(),
-    lecteur: "vision",
-    paddleTente: parPaddle.tente,
-    tokensIn: lecture.tokensIn || null,
-    tokensOut: lecture.tokensOut || null,
-  };
+  const r = await parGoogle(google, [{ dataUrl: params.dataUrl, page: 1 }], parPaddle.tente);
+  return "lu" in r ? r.lu : r.seul;
 }
 
 /**
@@ -1282,8 +1115,7 @@ async function releverSousLesBornes(
     ...(params.envoi ? { envoi: params.envoi } : {}),
     ...(params.depense ? { depense: params.depense } : {}),
     ...(params.reglagesDuPdf ? { reglagesDuPdf: params.reglagesDuPdf } : {}),
-    // La pièce est déjà lue : une page muette sous ces bornes ne vaut pas une page de Google.
-    ...(params.google ? { google: eteint(params.google) } : {}),
+    // Sans Google : la pièce est déjà lue, une page muette sous ces bornes ne vaut pas une des siennes.
   }).catch((e: unknown) => {
     console.error(
       `[lecture] relecture sous les bornes de ${grille} impossible : ${
@@ -1425,7 +1257,7 @@ export async function runVisionRead(params: {
   tokens?: readonly PageToken[];
   /** Le nom du releveur, quand les jetons viennent d'ailleurs. Pour le journal. */
   releveur?: string;
-  /** Forcer le modèle de vision, en écartant PaddleOCR : c'est le rattrapage. */
+  /** Forcer Google, en écartant PaddleOCR : c'est le rattrapage. */
   sansPaddle?: boolean;
   /** Relire un PDF par ses images : le rattrapage d'un PDF hybride. */
   sansCoucheTexte?: boolean;

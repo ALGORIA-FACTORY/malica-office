@@ -179,11 +179,11 @@ async function releverLaPiece(cas: CasSynthetique, mode: ModeDeReleve): Promise<
 
 /**
  * Aucun appel payant : ce banc retire les clés des modèles payants de son
- * propre processus. Le relevé d'une image tombe alors sur PaddleOCR seul, et
- * une lecture qui voudrait le modèle de vision échoue au lieu de payer.
+ * propre processus. Le relevé d'une image vient de PaddleOCR seul : aucun lecteur
+ * extérieur ne lui est donné.
  */
 function sansAppelPayant(): void {
-  for (const cle of ["QWEN_API_KEY", "DEEPSEEK_API_KEY"]) Reflect.deleteProperty(process.env, cle);
+  Reflect.deleteProperty(process.env, "DEEPSEEK_API_KEY");
 }
 
 /* ------------------------------------------------------------- la désignation */

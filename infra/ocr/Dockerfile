@@ -51,9 +51,9 @@ RUN pip install --no-cache-dir \
       paddleocr==3.7.0 \
       paddlex==3.7.2 \
       onnxruntime==1.31.1 \
-      fastapi==0.115.6 \
-      "uvicorn[standard]==0.34.0" \
-      pillow==11.1.0 \
+      fastapi==0.170.7 \
+      "uvicorn[standard]==0.58.0" \
+      pillow==13.0.0 \
       pi-heif==1.4.0
 
 # Les licences voyagent avec ce qu'elles couvrent (Apache-2.0 § 4, MIT) : le

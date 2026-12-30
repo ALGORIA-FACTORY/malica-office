@@ -8,9 +8,13 @@
  * Leurs modèles n'ont pas de tarif, et la base refuse d'en journaliser le
  * coût — c'est juste, et c'est dit là où cela compte.
  */
+import type { LecteurGoogle } from "./google-docai.ts";
 import type { readPieceFlow } from "./read-flow.ts";
 import type { PageToken } from "./token-plan.ts";
 import type { VisionRead, VisionSelection } from "./vision.ts";
+
+/** Le modèle de Google, à son tarif livré (`agents.model_pricing`). */
+const MODELE_DE_GOOGLE = "pretrained-ocr-v2.1-2024-08-07";
 
 export type Lecteurs = NonNullable<Parameters<typeof readPieceFlow>[2]>;
 
@@ -95,6 +99,17 @@ export function partielle(readModel: string, tokens = TOKENS): VisionRead {
   return lecture(readModel, { ...c.selection, issuer: null, document_date: null }, tokens);
 }
 
+/** Google en marche, des pages plein la limite ; sans `lire`, il ne lit aucune page. */
+export const googleDEssai = (
+  lire: LecteurGoogle["lire"] = () => Promise.reject(new Error("Google : appel imprévu")),
+): LecteurGoogle => ({
+  modele: MODELE_DE_GOOGLE,
+  rang: 1,
+  disponible: () => true,
+  reserver: async () => true,
+  lire,
+});
+
 /** Des lecteurs qui comptent leurs appels, et rendent ce qu'on leur donne. */
 export function lecteurs(reponses: Array<() => VisionRead>): Lecteurs & { appels: number } {
   const l = {
@@ -106,6 +121,7 @@ export function lecteurs(reponses: Array<() => VisionRead>): Lecteurs & { appels
       return suivante();
     },
     secondLecteurDisponible: () => true,
+    google: googleDEssai(),
   };
   return l;
 }

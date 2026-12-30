@@ -197,6 +197,37 @@ describe("la réconciliation, de bout en bout, avec un faux Flouci", { skip: !AD
     });
   });
 
+  it("le moyen inscrit est celui que Flouci a encaissé, pas celui choisi avant sa page", async () => {
+    cles();
+    for (const [type, inscrit] of [
+      ["wallet", "portefeuille"],
+      ["mpayment", "portefeuille"],
+      ["card", "carte"],
+      ["NA", "carte"],
+    ] as const)
+      await aBlanc(async (db) => {
+        const d = await decor(db, "solo");
+        const { paiement, unites } = await unLienOuvert(db, d);
+        await db.query(
+          `insert into facturation.paiement_evenements (paiement_id, etat, prestataire, reference, lien, moyen, le)
+           values ($1, 'lien_cree', 'flouci', $2, 'https://checkout.flouci.com/pay/x', 'visa', now() - interval '20 hours')`,
+          [paiement, REFERENCE],
+        );
+        fauxFlouci(() => ({
+          success: true,
+          result: { type, status: "SUCCESS", amount: unites, developer_tracking_id: paiement },
+        }));
+        await tourDeReconciliation(deps(db) as never);
+        mock.restoreAll();
+        assert.equal(await etat(db, paiement), "paye");
+        const { rows } = await db.query<{ m: string }>(
+          "select facturation.moyen_encaissement_du_paiement($1) as m",
+          [paiement],
+        );
+        assert.equal(rows[0]!.m, inscrit, type);
+      });
+  });
+
   it("un Flouci muet : un échec nommé, et la ligne reste dans la tour", async () => {
     cles();
     await aBlanc(async (db) => {

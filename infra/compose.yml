@@ -163,9 +163,6 @@ services:
       # technique, journalisé, jamais un arrêt.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
-      QWEN_API_KEY: ${QWEN_API_KEY}
-      QWEN_BASE_URL: ${QWEN_BASE_URL}
-      QWEN_OCR_MODEL: ${QWEN_OCR_MODEL}
       # Le courriel (invitations, mot de passe oublié). Sans clé, rien ne
       # part et l'API le dit ; la clé arrive de la CI (secret GitHub de
       # l'environnement), jamais du dépôt.
