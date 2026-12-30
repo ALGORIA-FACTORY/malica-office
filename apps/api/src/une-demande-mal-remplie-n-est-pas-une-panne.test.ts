@@ -49,6 +49,12 @@ describe("une demande mal remplie n'est pas une panne", { skip: !BASE_CONFIGUREE
 
   const MAL_FORMEE = { statut: 400, corps: { erreur: "refus.saisie.mal_formee" } };
   const id = randomUUID;
+  const releve = (montant: unknown) => ({
+    tenantId: id(),
+    compteId: id(),
+    batchId: id(),
+    lines: [{ at: "2026-06-30", label: "Virement", montant, reference: null }],
+  });
   const cas: Array<[string, string, string, () => unknown[]]> = [
     [
       "un texte trop long",
@@ -77,6 +83,30 @@ describe("une demande mal remplie n'est pas une panne", { skip: !BASE_CONFIGUREE
     ["des alertes hors forme", "collab", "markAllRead", () => ["toutes"]],
     ["un import sans rien", "banque", "importLines", () => []],
     ["un import nul", "banque", "importLines", () => [null]],
+    ["une ligne d'import au montant illisible", "banque", "importLines", () => [releve("12,5x")]],
+    ["une ligne d'import sans montant", "banque", "importLines", () => [releve(undefined)]],
+    ...(["lire", "arreter", "exporter"] as const).map(
+      (methode): [string, string, string, () => unknown[]] => [
+        "un solde qui n'est pas un nombre",
+        "rapprochement",
+        methode,
+        () => [
+          {
+            tenantId: id(),
+            compteId: id(),
+            au: "2026-06-30",
+            saisi: { depart: "2026-06-01", soldeDepart: "abc", soldeBanque: "0" },
+            justification: null,
+          },
+        ],
+      ],
+    ),
+    [
+      "un sens inconnu",
+      "tiers",
+      "lignesDuCompte",
+      () => [{ tenantId: id(), sens: "ailleurs", lettrages: 10 }],
+    ],
   ];
   for (const [nom, depot, methode, args] of cas)
     it(`${nom} : ${depot}.${methode} refuse la saisie`, async () => {

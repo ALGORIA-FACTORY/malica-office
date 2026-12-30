@@ -14,6 +14,7 @@ import type { LignesDeTiers } from "@malica/socle/ports/repositories";
 import { z } from "zod";
 
 import type { Requete } from "../db.ts";
+import { lireLaSaisie } from "./refus-metier.ts";
 
 const LIGNES_DU_COMPTE = z.object({
   tenantId: z.string().uuid(),
@@ -184,7 +185,7 @@ export const tiers = {
     db: Requete,
     input: { tenantId: string; sens: string; lettrages: number },
   ): Promise<LignesDeTiers> {
-    const { tenantId, sens, lettrages } = LIGNES_DU_COMPTE.parse(input);
+    const { tenantId, sens, lettrages } = lireLaSaisie(LIGNES_DU_COMPTE, input);
     const { rows: comptes } = await db.query<{ compte: string }>(
       `select m.counterparty_account as compte from ref.account_mappings m
         where m.pack_version_id = app.pack_du_dossier($1::uuid, current_date) and m.document_kind = $2

@@ -19,7 +19,7 @@ import { z } from "zod";
 import type { Requete } from "../db.ts";
 import { banque } from "./banque.ts";
 import { formaterCsv } from "./exports.ts";
-import { refusMetier } from "./refus-metier.ts";
+import { lireLaSaisie, refusMetier } from "./refus-metier.ts";
 
 const JOUR = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const SOLDE = z.string().regex(/^-?\d+(\.\d+)?$/);
@@ -104,7 +104,7 @@ async function baseDe(
   db: Requete,
   entree: RapprochementALire,
 ): Promise<Awaited<ReturnType<typeof contexte>> & { base: Base | null }> {
-  const { tenantId, compteId, au, saisi } = A_LIRE.parse(entree);
+  const { tenantId, compteId, au, saisi } = lireLaSaisie(A_LIRE, entree);
   const c = await contexte(db, tenantId, compteId);
   if (saisi !== null) {
     if (au === null) throw refusMetier("refus.banque.etat_a_venir");

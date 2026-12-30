@@ -138,7 +138,6 @@
   },
   "fonctions_publiques_sans_appel": {},
   "relations_sans_lecteur": {
-    "app.migrations": "Le registre de `db/migrer.mjs`, lu à chaque déploiement : son lecteur vit hors du produit.",
     "auth.naissances_par_provenance": "Le compteur se lit dans l'écriture même qui l'avance (`auth.naissance_compter`, `returning`).",
     "app.operateurs_attendus": "Seuls des tests la nomment. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
     "banque.rapprochements": "Ni fonction, ni vue, ni code ne la lit. Hors du moteur de lecture, relevé le 25 décembre 2026 : à brancher ou à retirer, table par table.",
