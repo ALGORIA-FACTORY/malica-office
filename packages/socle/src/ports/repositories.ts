@@ -8959,7 +8959,12 @@ export interface TourRepository {
     motif: string,
   ): Promise<unknown>;
   /** Valider la demande d'avoir d'une autre personne (double validation, si elle est ouverte). */
-  validerAvoir(demandeId: string): Promise<AvoirEmis>;
+  validerAvoir(demandeId: string, motif: string): Promise<AvoirEmis>;
+  /** Refuser la demande d'avoir d'un autre, ou retirer la sienne. */
+  refuserAvoir(demandeId: string, motif: string): Promise<{ demande_id: string }>;
+  avoirsAValider(): Promise<AvoirAValider[]>;
+  secondePersonne(): Promise<SecondePersonne>;
+  reglerSecondePersonne(des: string | null, motif: string): Promise<SecondePersonne>;
   /** Les annonces de changement de prix : celles faites, celles qui restent à faire. */
   annoncesDePrix(): Promise<AnnonceDePrix[]>;
   /**
@@ -9027,6 +9032,24 @@ export interface RechargeAutomatique {
    * `null` quand elle est opérante ou arrêtée. Jamais un « active » qui ne dit pas qu'il ne fait rien.
    */
   inoperante: string | null;
+}
+
+/** Une demande d'avoir ouverte, telle qu'un second opérateur la lit avant de trancher. */
+export interface AvoirAValider {
+  demande_id: string;
+  facture: string;
+  societe: string | null;
+  raison: string;
+  suite: "arret" | "geste" | "remplacee" | null;
+  arret_le: string | null;
+  demandee_par: string | null;
+  demandee_par_moi: boolean;
+}
+
+/** À partir de quel montant hors taxe un avoir attend un second opérateur ; `null` : jamais. */
+export interface SecondePersonne {
+  des: string | null;
+  operateurs: number;
 }
 
 /** Une ligne de « à traiter » : un objet qui attend une personne, et la porte qui le sort. */
