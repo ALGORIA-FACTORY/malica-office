@@ -64,22 +64,32 @@ public class FileDEnvoiTest {
 
     @SuppressWarnings("deprecation")
     private void repondre(Socket appel) throws IOException {
-        DataInputStream entree = new DataInputStream(appel.getInputStream());
-        String chemin = entree.readLine().split(" ")[1];
-        int taille = 0;
-        for (String ligne = entree.readLine(); !ligne.isEmpty(); ligne = entree.readLine()) {
-            String[] parts = ligne.split(": ", 2);
-            if (parts[0].equalsIgnoreCase("Content-Length")) taille = Integer.parseInt(parts[1]);
-            if (parts[0].equalsIgnoreCase("Authorization")) dernierJeton = parts[1];
+        try (DataInputStream entree = new DataInputStream(appel.getInputStream())) {
+            String chemin = entree.readLine().split(" ")[1];
+            int taille = 0;
+            for (String ligne = entree.readLine(); !ligne.isEmpty(); ligne = entree.readLine()) {
+                String[] parts = ligne.split(": ", 2);
+                if (parts[0].equalsIgnoreCase("Content-Length")) taille = longueur(parts[1]);
+                if (parts[0].equalsIgnoreCase("Authorization")) dernierJeton = parts[1];
+            }
+            byte[] corps = new byte[taille];
+            entree.readFully(corps);
+            appels.add(chemin);
+            if (chemin.endsWith("/contenu")) dernierFichier = new String(corps, StandardCharsets.UTF_8);
+            String reponse = "{\"resultat\":{\"id\":\"" + PIECE + "\"}}";
+            String tete = "HTTP/1.1 " + statuts.getOrDefault(chemin, 200) + " .\r\nConnection: close\r\nContent-Length: "
+                + reponse.length() + "\r\n\r\n";
+            appel.getOutputStream().write((tete + reponse).getBytes(StandardCharsets.UTF_8));
         }
-        byte[] corps = new byte[taille];
-        entree.readFully(corps);
-        appels.add(chemin);
-        if (chemin.endsWith("/contenu")) dernierFichier = new String(corps, StandardCharsets.UTF_8);
-        String reponse = "{\"resultat\":{\"id\":\"" + PIECE + "\"}}";
-        String tete = "HTTP/1.1 " + statuts.getOrDefault(chemin, 200) + " .\r\nConnection: close\r\nContent-Length: "
-            + reponse.length() + "\r\n\r\n";
-        appel.getOutputStream().write((tete + reponse).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Une longueur illisible est une demande mal formée, pas une panne de l'épreuve. */
+    private static int longueur(String valeur) throws IOException {
+        try {
+            return Integer.parseInt(valeur.trim());
+        } catch (NumberFormatException e) {
+            throw new IOException("Content-Length illisible : " + valeur, e);
+        }
     }
 
     private void ranger(String cle, String compte, String creeLe) throws Exception {
