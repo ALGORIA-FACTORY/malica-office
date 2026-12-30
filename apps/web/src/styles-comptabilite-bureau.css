@@ -433,6 +433,12 @@
     font-size: 13px;
   }
 }
+/* Au toucher, un onglet qui est un lien suit la hauteur des onglets boutons, à côté de lui. */
+@media (max-width: 640px), (pointer: coarse) {
+  [data-surface="comptabilite"] .cb-seg > a {
+    min-height: 44px;
+  }
+}
 [data-surface="comptabilite"] .cb-seg > [aria-pressed="true"],
 [data-surface="comptabilite"] .cb-seg > [aria-current="page"] {
   background: var(--cb-tx);
@@ -3712,20 +3718,24 @@
   font-size: 13px;
 }
 [data-surface="comptabilite"] .cb-revue-titre {
+  /* Deux lignes : sur une seule, un nom latin perdait son début dans une page en arabe. */
+  display: -webkit-box;
   margin-top: 2px;
   overflow: hidden;
   font-size: 26px;
   font-weight: 500;
   line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 @media (max-width: 639px) {
   [data-surface="comptabilite"] .cb-revue-titre {
+    display: block;
     font-size: 22px;
-    overflow-wrap: anywhere;
-    white-space: normal;
   }
+}
+@media (max-width: 1023px) {
   /* L'intitulé de l'écriture se lit en entier plus bas, au-dessus de ses lignes. */
   [data-surface="comptabilite"] .cb-revue-titre-suite {
     display: none;
