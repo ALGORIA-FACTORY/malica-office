@@ -157,6 +157,11 @@ export function PieceQuiAccompagneFiche({
     }
   })();
 
+  // Le document entier s'ouvre au toucher, et sa visionneuse dit et relit une lecture en échec.
+  const sansApercu = () => (
+    <span className="apercu a-sans-apercu">{t("pme.accompagne.sansApercu")}</span>
+  );
+
   const mere = donnees.mere;
   const titreMere =
     (!recu && c && mere?.emetteur
@@ -330,7 +335,7 @@ export function PieceQuiAccompagneFiche({
             onClick={onAgrandir}
           >
             <span className="papier">
-              <ApercuDePiece pieceId={pieceId} taille="page" />
+              <ApercuDePiece pieceId={pieceId} taille="page" repli={sansApercu} />
               {fiche.tampon ? <span className="tampon">{t("pme.accompagne.tampon")}</span> : null}
             </span>
             <span className="dent" aria-hidden />
@@ -343,7 +348,7 @@ export function PieceQuiAccompagneFiche({
             aria-label={t("pme.accompagne.agrandir.photo")}
             onClick={onAgrandir}
           >
-            <ApercuDePiece pieceId={pieceId} taille="page" />
+            <ApercuDePiece pieceId={pieceId} taille="page" repli={sansApercu} />
             <span className="coin hd" aria-hidden />
             <span className="coin hf" aria-hidden />
             <span className="coin bd" aria-hidden />

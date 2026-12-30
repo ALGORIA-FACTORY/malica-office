@@ -26,8 +26,11 @@ const CHOISISSEZ = fr["pme.paiement.manque.moyen"];
 
 afterEach(() => ranger());
 
-const ouvrir = (moyens: unknown) => {
-  const serveur = simulerLeServeur({ [MOYENS]: moyens });
+const ouvrir = (moyens: unknown, pack: unknown = { id: "pack" }) => {
+  const serveur = simulerLeServeur({
+    "referentiel.activePack": pack,
+    [MOYENS]: moyens,
+  });
   monterDansLaSociete(
     <ReglementDuLot
       pieces={[{ id: "a", total: "119.000", devise: null } as PieceLue]}
@@ -55,5 +58,11 @@ describe("les moyens de paiement du lot", () => {
     await screen.findByRole("button", { name: "Espèces" });
     expect(document.body.textContent).toContain(CHOISISSEZ);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sans règle en vigueur pour le pays, l'écran le dit", async () => {
+    ouvrir(ESPECES, null);
+    const alerte = await screen.findByRole("alert");
+    expect(alerte.textContent).toContain(fr["refus.pays.sans_regles"]);
   });
 });

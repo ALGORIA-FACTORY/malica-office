@@ -29,6 +29,8 @@ const ROLES: Record<string, MessageKey> = {
 };
 
 const OU = "components/malica/InvitationsPourMoi";
+const BOUTON =
+  "border border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] disabled:opacity-40";
 
 export function InvitationsPourMoi({
   ouvrir = ouvrirLaSociete,
@@ -40,6 +42,8 @@ export function InvitationsPourMoi({
   const qc = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  /** L'invitation dont le refus attend sa confirmation : rien ne part au premier clic. */
+  const [aDecliner, setADecliner] = useState<string | null>(null);
 
   const invitations = useQuery({
     queryKey: ["invitations-pour-moi"],
@@ -147,40 +151,78 @@ export function InvitationsPourMoi({
                 </p>
               ) : null}
             </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={repondre.isPending || (pourLaComptabilite(i) && !maComptabilite)}
-                onClick={() =>
-                  repondre.mutate({
-                    id: i.id,
-                    cabinet: i.cabinet,
-                    accepte: true,
-                    mandat: pourLaComptabilite(i),
-                    kind: i.kind,
-                  })
-                }
-                className="border border-foreground bg-foreground px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-background disabled:opacity-40"
+            {aDecliner === i.id ? (
+              <div
+                role="group"
+                aria-labelledby={`decliner-${i.id}`}
+                className="flex w-full flex-wrap items-center justify-between gap-3"
               >
-                {t("portal.invitations.rejoindre")}
-              </button>
-              <button
-                type="button"
-                disabled={repondre.isPending}
-                onClick={() =>
-                  repondre.mutate({
-                    id: i.id,
-                    cabinet: i.cabinet,
-                    accepte: false,
-                    mandat: false,
-                    kind: i.kind,
-                  })
-                }
-                className="border border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] disabled:opacity-40"
-              >
-                {t("portal.invitations.decliner")}
-              </button>
-            </div>
+                <div className="min-w-0 max-w-[56ch]">
+                  <p id={`decliner-${i.id}`} className="text-[13px] font-semibold">
+                    {t("portal.invitations.decliner.question", { cabinet: i.cabinet })}
+                  </p>
+                  <p className="mt-1 text-[12.5px] text-muted-foreground">
+                    {t("portal.invitations.decliner.effet", { cabinet: i.cabinet })}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setADecliner(null)}
+                    className={BOUTON}
+                  >
+                    {t("common.cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={repondre.isPending}
+                    onClick={() =>
+                      repondre.mutate(
+                        {
+                          id: i.id,
+                          cabinet: i.cabinet,
+                          accepte: false,
+                          mandat: false,
+                          kind: i.kind,
+                        },
+                        { onSettled: () => setADecliner(null) },
+                      )
+                    }
+                    className={`${BOUTON} text-signal-stop`}
+                  >
+                    {t("portal.invitations.decliner")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={repondre.isPending || (pourLaComptabilite(i) && !maComptabilite)}
+                  onClick={() =>
+                    repondre.mutate({
+                      id: i.id,
+                      cabinet: i.cabinet,
+                      accepte: true,
+                      mandat: pourLaComptabilite(i),
+                      kind: i.kind,
+                    })
+                  }
+                  className="border border-foreground bg-foreground px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-background disabled:opacity-40"
+                >
+                  {t("portal.invitations.rejoindre")}
+                </button>
+                <button
+                  type="button"
+                  disabled={repondre.isPending}
+                  onClick={() => setADecliner(i.id)}
+                  className={BOUTON}
+                >
+                  {t("portal.invitations.decliner")}
+                </button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
