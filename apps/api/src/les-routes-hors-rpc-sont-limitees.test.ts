@@ -21,6 +21,7 @@ const BORNES = {
   LECTURES_PAR_MINUTE: 16,
   DEPOTS_PAR_MINUTE: 6,
   COMPOSITIONS_PAR_MINUTE: 3,
+  ATTESTATIONS_PAR_MINUTE: 4,
   SONDES_PAR_MINUTE: 2,
 };
 const OCR = "http://ocr.essai.local";
@@ -99,6 +100,14 @@ describe("les routes hors /rpc sont limitées par appelant", { skip: !BASE_CONFI
         ["POST", `/pieces/${id}/note-justificative`],
         ["POST", "/impressions"],
         ["POST", "/exports/bibliotheque"],
+      ],
+    ],
+    [
+      "attester l'application",
+      BORNES.ATTESTATIONS_PAR_MINUTE,
+      [
+        ["GET", "/integrite/defi"],
+        ["POST", "/integrite/verdict"],
       ],
     ],
   ];

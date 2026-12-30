@@ -206,7 +206,8 @@ const exigerAppelant = ouParCleApi(exigerIdentite);
  *     2 000 originaux d'affilée, quatre à la fois, et une lecture refusée l'arrêterait. La borne en
  *     laisse trois par minute ;
  *   - déposer : la file en envoie un à la fois, chacun après un appel à `/rpc`. Même borne que lui ;
- *   - composer un PDF ou un export : un geste de la personne à chaque fois.
+ *   - composer un PDF ou un export : un geste de la personne à chaque fois ;
+ *   - attester l'application : une fois par jour et par appareil, et chaque verdict appelle Google.
  */
 const limiteDeLecture = limiteParAppelant({
   porte: "lecture",
@@ -219,6 +220,10 @@ const limiteDeDepot = limiteParAppelant({
 const limiteDeComposition = limiteParAppelant({
   porte: "composition",
   parMinute: entierDeLEnvironnement("COMPOSITIONS_PAR_MINUTE", 60),
+});
+const limiteDAttestation = limiteParAppelant({
+  porte: "attestation",
+  parMinute: entierDeLEnvironnement("ATTESTATIONS_PAR_MINUTE", 10),
 });
 
 /**
@@ -778,7 +783,7 @@ async function envoyerLaConfirmation(userId: string): Promise<boolean> {
  */
 const JetonPlay = z.object({ jeton: z.string().min(20).max(16384) });
 
-app.get("/integrite/defi", exigerIdentite, (req, res) => {
+app.get("/integrite/defi", exigerIdentite, limiteDAttestation, (req, res) => {
   const attestation = attestationPlay();
   if (!attestation) {
     res.json({ etat: "non_configure" });
@@ -791,26 +796,32 @@ app.get("/integrite/defi", exigerIdentite, (req, res) => {
   });
 });
 
-app.post("/integrite/verdict", exigerIdentite, saisieValide(JetonPlay), async (req, res) => {
-  const attestation = attestationPlay();
-  if (!attestation) {
-    res.json({ etat: "non_configure" });
-    return;
-  }
-  const saisie = res.locals["saisie"] as z.infer<typeof JetonPlay>;
-  try {
-    const verdict = lireLeVerdict(await dechiffrerLeJeton(saisie.jeton), req.utilisateur!.id);
-    consigner("integrite", verdict.concorde ? "ok" : "refus", { detail: { ...verdict } });
-  } catch (erreur) {
-    // Google injoignable, machine sans identité ou jeton illisible : noté (le
-    // message ne porte qu'un code HTTP ou une cause, jamais un jeton), et
-    // l'appareil reste servi.
-    consigner("integrite", "erreur", {
-      detail: { erreur: erreur instanceof Error ? erreur.message.slice(0, 80) : "inconnue" },
-    });
-  }
-  res.json({ etat: "observe" });
-});
+app.post(
+  "/integrite/verdict",
+  exigerIdentite,
+  limiteDAttestation,
+  saisieValide(JetonPlay),
+  async (req, res) => {
+    const attestation = attestationPlay();
+    if (!attestation) {
+      res.json({ etat: "non_configure" });
+      return;
+    }
+    const saisie = res.locals["saisie"] as z.infer<typeof JetonPlay>;
+    try {
+      const verdict = lireLeVerdict(await dechiffrerLeJeton(saisie.jeton), req.utilisateur!.id);
+      consigner("integrite", verdict.concorde ? "ok" : "refus", { detail: { ...verdict } });
+    } catch (erreur) {
+      // Google injoignable, machine sans identité ou jeton illisible : noté (le
+      // message ne porte qu'un code HTTP ou une cause, jamais un jeton), et
+      // l'appareil reste servi.
+      consigner("integrite", "erreur", {
+        detail: { erreur: erreur instanceof Error ? erreur.message.slice(0, 80) : "inconnue" },
+      });
+    }
+    res.json({ etat: "observe" });
+  },
+);
 
 /** Où en est l'adresse du compte : prouvée, attendue, ou à redonner (`adresse-du-compte.ts`). */
 app.get("/auth/adresse", exigerIdentite, async (req, res, next) => {
