@@ -741,6 +741,7 @@ describe("DeepSeek répond dans la même boucle d'outils que Claude", () => {
               label: "Déclaration de TVA",
               period: "2026-10",
               dueDate: "2026-10-28",
+              enRetardApres: "2026-10-28",
               status: "a_faire",
             },
             {
@@ -748,6 +749,7 @@ describe("DeepSeek répond dans la même boucle d'outils que Claude", () => {
               label: "Acompte provisionnel",
               period: null,
               dueDate: "2026-12-15",
+              enRetardApres: "2026-12-15",
               status: "a_faire",
             },
           ] as T;

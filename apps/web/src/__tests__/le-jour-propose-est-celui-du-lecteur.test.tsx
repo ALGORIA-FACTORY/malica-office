@@ -74,6 +74,8 @@ describe("à minuit et demi, le premier de l'an", () => {
         mandat: null,
         lignes: [],
         encaissements: [],
+        remboursements: [],
+        manques: [],
         mentions: [],
       } as unknown as FactureHonorairesDossier,
     });

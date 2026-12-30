@@ -26,7 +26,7 @@ import { after, describe, it } from "node:test";
 
 import type pg from "pg";
 
-import { ADMIN, pool, aBlanc, jourDe, socle } from "./decor-d-avance.ts";
+import { ADMIN, pool, aBlanc, auJourDeLaPlateforme, jourDe, socle } from "./decor-d-avance.ts";
 import {
   decor,
   uneComptabilite,
@@ -225,7 +225,11 @@ describe("la facture est le devis figé", { skip: !ADMIN }, () => {
                        null, 0) -> 'paiement' ->> 'paiement_id') as paiement_id`,
             [d.licence, d.tenant, JSON.stringify(r), d.titulaire],
           );
-          await payer(db, d, m[0]!.paiement_id);
+          // Le lien s'ouvre hier, au prix d'hier ; il se paie aujourd'hui, sur un dossier resté ouvert.
+          await auJourDeLaPlateforme(db, hier, () =>
+            ouvrirLeLien(db, d, m[0]!.paiement_id, "REF-HIER"),
+          );
+          await confirmer(db, d, m[0]!.paiement_id, "REF-HIER");
 
           const { rows: enc } = await db.query<{ ttc: string }>(
             `select coalesce(sum(f.montant_ttc), 0)::text as ttc

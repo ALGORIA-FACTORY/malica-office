@@ -14,6 +14,7 @@ import { useState, type ReactNode } from "react";
 
 import { Fleche } from "@/components/malica/fleche";
 import { useI18n, type MessageKey } from "@/i18n";
+import { deposerUnReleveLu, type CompteDuDepot } from "@/lib/deposer-un-releve-lu";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant, montantSigne } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
@@ -23,13 +24,19 @@ import { sommeDecimale } from "@malica/socle/somme-decimale";
 
 import "@/styles-releves-lus.css";
 
+/** La valeur du choix « ouvrir un compte », dans la liste des comptes. */
+const NOUVEAU = "__nouveau";
+
 export function RelevesLusDuDossier({
   tenantId,
+  devise,
   comptes,
   onImporte,
   onFichier,
 }: {
   tenantId: string;
+  /** La devise d'un compte à ouvrir : celle du dossier. */
+  devise: string;
   comptes: readonly Pick<BankAccount, "id" | "label" | "iban">[];
   /** Les lignes sont au compte : le livre se recharge. */
   onImporte: () => void;
@@ -51,24 +58,34 @@ export function RelevesLusDuDossier({
   const compte = comptes.find((c) => c.id === compteChoisi) ?? null;
 
   const importer = useMutation({
-    mutationFn: (r: ReleveDuDossier) =>
-      office().banque.importerLeReleveLu({ tenantId, pieceId: r.pieceId, compteId: compte!.id }),
-    onSuccess: (r) => {
+    mutationFn: ({ releve: r, vers }: { releve: ReleveDuDossier; vers: CompteDuDepot }) =>
+      deposerUnReleveLu(tenantId, r.pieceId, vers),
+    onSuccess: (r, { vers }) => {
       setErreur(null);
       setInfo(
-        t("cab.banque.lus.importe", { count: r.added, skipped: r.skipped, compte: compte!.label }),
+        t("cab.banque.lus.importe", {
+          count: r.added,
+          skipped: r.skipped,
+          compte: "label" in vers ? vers.label : (compte?.label ?? ""),
+        }),
       );
-      void qc.invalidateQueries({ queryKey: ["releves-lus", tenantId] });
       onImporte();
     },
-    onError: (e: unknown) =>
-      setErreur(texteDeLErreur(e, "components/malica/releves-lus-du-dossier", t("common.error"))),
+    onError: (e: unknown, { vers }) => {
+      setErreur(texteDeLErreur(e, "components/malica/releves-lus-du-dossier", t("common.error")));
+      // Le compte a pu s'ouvrir avant la panne : la personne le choisit dans la liste relue.
+      if ("label" in vers) setCompteChoisi(null);
+    },
+    onSettled: (_r, _e, { vers }) => {
+      void qc.invalidateQueries({ queryKey: ["releves-lus", tenantId] });
+      if ("label" in vers) void qc.invalidateQueries({ queryKey: ["banque-comptes"] });
+    },
   });
 
   const choisir = (r: ReleveDuDossier) => {
     setChoisi(r.pieceId);
     // Le compte que le RIB lu désigne, sinon la personne le choisit.
-    setCompteChoisi(r.compteId);
+    setCompteChoisi(r.compteId ?? (comptes.length === 0 && r.compteAOuvrir ? NOUVEAU : null));
     setInfo(null);
     setErreur(null);
   };
@@ -119,9 +136,25 @@ export function RelevesLusDuDossier({
           releve={releve}
           comptes={comptes}
           compte={compte}
+          aOuvrir={compteChoisi === NOUVEAU}
           onCompte={setCompteChoisi}
           enCours={importer.isPending}
-          onImporter={() => importer.mutate(releve)}
+          onImporter={() =>
+            importer.mutate({
+              releve,
+              vers:
+                compteChoisi === NOUVEAU
+                  ? {
+                      label:
+                        [releve.entete.banque, releve.rib].filter(Boolean).join(" ") ||
+                        t("cab.revue.compte"),
+                      iban: releve.rib,
+                      devise,
+                      code: releve.compteAOuvrir!.code,
+                    }
+                  : { compteId: compte!.id },
+            })
+          }
           onAnnuler={() => setChoisi(null)}
           onFichier={onFichier}
         />
@@ -197,6 +230,7 @@ function DetailDuReleve({
   releve: r,
   comptes,
   compte,
+  aOuvrir,
   onCompte,
   enCours,
   onImporter,
@@ -206,6 +240,8 @@ function DetailDuReleve({
   releve: ReleveDuDossier;
   comptes: readonly Pick<BankAccount, "id" | "label" | "iban">[];
   compte: Pick<BankAccount, "id" | "label" | "iban"> | null;
+  /** Les lignes vont à un compte qui s'ouvre avec elles. */
+  aOuvrir: boolean;
   onCompte: (id: string | null) => void;
   enCours: boolean;
   onImporter: () => void;
@@ -242,13 +278,15 @@ function DetailDuReleve({
 
   // Le RIB lu n'est pas celui du compte : rien ne s'importe ici (le serveur refuse aussi).
   const autre = compte !== null && ribDuCompte(r.rib, compte.iban) === false;
-  const note = !compte
-    ? { ton: undefined, texte: t("cab.banque.lus.compte.choisir") }
-    : autre
-      ? { ton: "am", texte: t("cab.banque.lus.compte.autre") }
-      : ribDuCompte(r.rib, compte.iban) === true
-        ? { ton: "ok", texte: t("cab.banque.lus.compte.designe") }
-        : { ton: undefined, texte: t("cab.banque.lus.compte.confirmer") };
+  const note = aOuvrir
+    ? { ton: undefined, texte: t("cab.banque.lus.compte.nouveau") }
+    : !compte
+      ? { ton: undefined, texte: t("cab.banque.lus.compte.choisir") }
+      : autre
+        ? { ton: "am", texte: t("cab.banque.lus.compte.autre") }
+        : ribDuCompte(r.rib, compte.iban) === true
+          ? { ton: "ok", texte: t("cab.banque.lus.compte.designe") }
+          : { ton: undefined, texte: t("cab.banque.lus.compte.confirmer") };
   const mouvements = sommeDecimale(r.lignes.map((l) => l.montant));
   const valeur = (v: string | null) => (v === null ? "—" : montant(v, locale));
 
@@ -270,13 +308,23 @@ function DetailDuReleve({
       </div>
       <label className="rl-compte">
         <span>{t("cab.banque.account")}</span>
-        <select value={compte?.id ?? ""} onChange={(e) => onCompte(e.target.value || null)}>
+        <select
+          value={aOuvrir ? NOUVEAU : (compte?.id ?? "")}
+          onChange={(e) => onCompte(e.target.value || null)}
+        >
           <option value="">—</option>
           {comptes.map((c) => (
             <option key={c.id} value={c.id}>
               {[c.label, c.iban].filter(Boolean).join(" · ")}
             </option>
           ))}
+          {r.compteAOuvrir && r.compteId === null ? (
+            <option value={NOUVEAU}>
+              {[t("cab.banque.newaccount"), r.compteAOuvrir.code, r.compteAOuvrir.libelle].join(
+                " · ",
+              )}
+            </option>
+          ) : null}
         </select>
         <span className="rl-note" data-ton={note.ton} aria-live="polite">
           {note.texte}
@@ -316,7 +364,7 @@ function DetailDuReleve({
           type="button"
           className="cb-bouton"
           data-plein=""
-          disabled={!compte || autre || enCours}
+          disabled={(!compte && !aOuvrir) || autre || enCours}
           onClick={onImporter}
         >
           {t("cab.banque.lus.importer", { count: r.lignes.length })}

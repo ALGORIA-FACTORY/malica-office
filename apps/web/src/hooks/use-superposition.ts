@@ -61,8 +61,16 @@ const panneauxOuverts: HTMLElement[] = [];
  * brancher le retour ou `Echap` enverrait les pieces sans type, et c'est une
  * decision de produit, pas d'adaptation. Elle a donc besoin du focus sans la
  * pile. Une seule implementation, deux portes d'entree.
+ *
+ * `entree: "panneau"` : le focus entre sur le panneau et non sur son premier bouton. Pour une
+ * question qui s'ouvre seule, l'anneau du focus sur la premiere reponse la ferait passer pour
+ * deja choisie.
  */
-export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement | null>): void {
+export function usePiegeDeFocus(
+  ouverte: boolean,
+  panneau: RefObject<HTMLElement | null>,
+  entree: "premier" | "panneau" = "premier",
+): void {
   useEffect(() => {
     if (!ouverte) return undefined;
 
@@ -73,7 +81,7 @@ export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement
       panneauxOuverts.push(element);
       // Le premier élément du panneau — en pratique son bouton de fermeture,
       // qui est le premier dans l'arbre de chacun de ces écrans.
-      const premier = dedans(element)[0];
+      const premier = entree === "premier" ? dedans(element)[0] : undefined;
       if (premier) premier.focus();
       else {
         element.tabIndex = -1;
@@ -97,7 +105,7 @@ export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement
         (e.shiftKey ? dernier : premier)?.focus();
         return;
       }
-      if (e.shiftKey && actif === premier) {
+      if (e.shiftKey && (actif === premier || actif === element)) {
         e.preventDefault();
         dernier?.focus();
       } else if (!e.shiftKey && actif === dernier) {
@@ -114,7 +122,7 @@ export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement
       // Rendre le focus : l'élément peut avoir disparu avec la fermeture.
       if (declencheur instanceof HTMLElement && declencheur.isConnected) declencheur.focus();
     };
-  }, [ouverte, panneau]);
+  }, [ouverte, panneau, entree]);
 }
 
 export function useSuperposition(

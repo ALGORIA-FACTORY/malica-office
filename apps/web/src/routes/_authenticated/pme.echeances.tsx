@@ -45,7 +45,6 @@ export const Route = createFileRoute("/_authenticated/pme/echeances")({
   component: PmeEcheances,
 });
 
-const JOUR_MS = 86_400_000;
 const BORNE_SEMAINE = 7;
 /** Ce que la dérivation reproche à la fiche, et la phrase qui le dit. */
 const FICHE_A_COMPLETER: Record<string, MessageKey> = {
@@ -197,7 +196,7 @@ function PmeEcheances() {
    */
   const parJour = regrouperParJour(rows, today);
   // Le retard se constate en base, à la dérivation : l'écran le lit, il ne le recalcule pas.
-  const enRetard = parJour.filter((j) => !j.faites && j.premiere.status === "en_retard");
+  const enRetard = parJour.filter((j) => j.enRetard);
   const prochaine = parJour.find((j) => !j.faites && j.premiere.status === "a_venir") ?? null;
   const libelle = (j: (typeof parJour)[number]) =>
     j.seule ?? t("pme.home.ech.groupe", { count: j.n });
@@ -218,11 +217,6 @@ function PmeEcheances() {
       new Date(`${iso}T00:00:00Z`),
     );
 
-  const jours = (iso: string) =>
-    Math.round(
-      (new Date(`${iso}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / JOUR_MS,
-    );
-
   /** Le jour même se dit avant l'accord : en français, zéro prendrait le singulier, « demain ». */
   const direLaProchaine = (label: string, count: number) =>
     count === 0
@@ -241,18 +235,12 @@ function PmeEcheances() {
       : enRetard.length > 0
         ? t("pme.echeances.voice.late", { count: enRetard.length })
         : prochaine
-          ? direLaProchaine(libelle(prochaine), jours(prochaine.dueDate))
+          ? direLaProchaine(libelle(prochaine), prochaine.jours)
           : t("pme.echeances.voice.empty");
 
   /** Le ton d'un jour : déposé, en retard, sous la semaine, ou rien. La liste et le calendrier le lisent. */
   const tonDe = (j: (typeof parJour)[number]) =>
-    j.faites
-      ? "acc"
-      : j.premiere.status === "en_retard"
-        ? "ve"
-        : jours(j.dueDate) <= BORNE_SEMAINE
-          ? "am"
-          : "";
+    j.faites ? "acc" : j.enRetard ? "ve" : j.jours <= BORNE_SEMAINE ? "am" : "";
 
   /*
    * Les tranches du dessin. Toutes se comptent (les compteurs de l'ordinateur) ;
@@ -384,9 +372,9 @@ function PmeEcheances() {
                   <span>{tr.lignes.length}</span>
                 </div>
                 {tr.lignes.map((j) => {
-                  const retard = !j.faites && j.premiere.status === "en_retard";
+                  const retard = j.enRetard;
                   const deposee = j.faites;
-                  const reste = jours(j.dueDate);
+                  const reste = j.jours;
                   const ton = tonDe(j);
                   return (
                     <div className="rw" key={j.cle}>

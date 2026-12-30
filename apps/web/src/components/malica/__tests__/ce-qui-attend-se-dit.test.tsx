@@ -9,8 +9,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ElementDeFile, EtatElement } from "@/lib/hors-ligne/file";
 
-const etat = vi.hoisted(() => ({ elements: [] as unknown[] }));
+const etat = vi.hoisted(() => ({ elements: [] as unknown[], enLigne: false }));
 
+vi.mock("@/hooks/use-reseau", () => ({ useReseau: () => ({ enLigne: etat.enLigne }) }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: unknown }) => createElement("a", null, children as never),
 }));
@@ -62,6 +63,16 @@ describe("ce qui attend sur l'appareil", () => {
     etat.elements = [element("a_envoyer"), element("enregistree"), element("echec_definitif")];
     expect(accueil()).toContain("pme.file.attend:2");
     expect(liste()).toContain("pme.file.attend:2");
+  });
+
+  it("avec du réseau, dit que l'envoi se fait, et ne demande pas d'ouvrir l'application", () => {
+    etat.enLigne = true;
+    etat.elements = [element("a_envoyer"), element("enregistree")];
+    expect(accueil()).toContain("pme.file.attend.enLigne:2");
+    expect(liste()).toContain("pme.file.attend.enLigne:2");
+    expect(liste()).not.toContain("pme.file.etat.a_envoyer");
+    etat.enLigne = false;
+    expect(liste()).toContain("pme.file.etat.a_envoyer");
   });
 
   it("un refus seul garde sa pastille, sans promettre un départ", () => {

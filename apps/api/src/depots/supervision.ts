@@ -11,7 +11,11 @@
  */
 
 import type { Requete } from "../db.ts";
-import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
+import type {
+  GesteDeRetour,
+  SortieDeBibliotheque,
+  UsageDuMotif,
+} from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { etatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
@@ -24,7 +28,7 @@ import {
   tiersDeLaPiece,
 } from "../bibliotheque.ts";
 
-import { lignesDesReleves, relevesDesPieces } from "./banque.ts";
+import { lignesDejaAuCompte, lignesDesReleves, relevesDesPieces } from "./banque.ts";
 import { ventesANatureInconnue } from "../scan/nature-de-vente.ts";
 import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
@@ -461,12 +465,12 @@ export const supervision = {
       db,
       releves.map((p) => p["piece_id"] as string),
     );
-    const lus = await relevesDesPieces(
-      db,
-      releves
-        .map((p) => ({ id: p["piece_id"] as string, tenantId: p["tenant_id"] as string }))
-        .filter((p) => !aLaBanque.has(p.id)),
-    );
+    const restants = releves
+      .map((p) => ({ id: p["piece_id"] as string, tenantId: p["tenant_id"] as string }))
+      .filter((p) => !aLaBanque.has(p.id));
+    const lus = await relevesDesPieces(db, restants);
+    for (const [id, lignes] of await lignesDejaAuCompte(db, restants, lus))
+      aLaBanque.set(id, lignes);
 
     /*
      * « Doublon probable » (staging, 30 octobre 2026) : deux pièces du même
@@ -803,10 +807,11 @@ export const supervision = {
   },
 
   /**
-   * Les motifs d'un usage : rendre une pièce au client (`retour`, le défaut)
-   * ou défaire un rapprochement bancaire (`delettrage`, 5 novembre 2026).
+   * Les motifs d'un usage : rendre une pièce au client (`retour`, le défaut),
+   * défaire un rapprochement bancaire (`delettrage`, 5 novembre 2026) ou ignorer
+   * une ligne du relevé (`ligne_ignoree`).
    */
-  async motifs(db: Requete, locale: string, usage: "retour" | "delettrage" = "retour") {
+  async motifs(db: Requete, locale: string, usage: UsageDuMotif = "retour") {
     // Le libellé vient du référentiel, jamais du code (R4). Le repli sur le
     // français est explicite : un motif sans traduction s'affiche, il ne
     // disparaît pas.

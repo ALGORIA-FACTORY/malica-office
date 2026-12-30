@@ -13,22 +13,27 @@
  * forfait, taux, délai, couverture. Un mandat ne se corrige pas : on le clôt
  * et on en ouvre un autre, daté.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { Fleche } from "@/components/malica/fleche";
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { ConfirmationDuGeste } from "@/components/malica/confirmation-du-geste";
 import { CHAMP, CHAMP_NUM, LignesEditables } from "@/components/malica/lignes-d-honoraires";
 import { Chip, EmptyState, SectionTitle } from "@/components/malica/office-ui";
+import { SaisieNonEnregistree } from "@/components/malica/saisie-non-enregistree";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
 import { jourLocal, montant } from "@/lib/lisible";
-import { sommeDecimale } from "@malica/socle/somme-decimale";
+import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
+import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   FactureHonoraires,
@@ -131,14 +136,26 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
       key: "facture",
       label: t("cab.hono.kpi.facture"),
       value: s ? montant(s.factureHt, locale) : "—",
-      context: s ? t("cab.hono.kpi.facture.ctx", { count: s.nbFactures, devise }) : "",
+      context: s
+        ? [
+            t("cab.hono.kpi.facture.ctx", { count: s.nbFactures, devise }),
+            ...(s.nbAvoirs > 0 ? [t("cab.hono.kpi.avoirs", { count: s.nbAvoirs })] : []),
+          ].join(" · ")
+        : "",
       tone: "",
     },
     {
       key: "encaisse",
       label: t("cab.hono.kpi.encaisse"),
       value: s ? montant(s.encaisse, locale) : "—",
-      context: s ? t("cab.hono.kpi.encaisse.ctx", { count: s.nbEncaissements, devise }) : "",
+      context: s
+        ? [
+            t("cab.hono.kpi.encaisse.ctx", { count: s.nbEncaissements, devise }),
+            ...(estNul(s.retenu)
+              ? []
+              : [t("cab.hono.kpi.retenu", { montant: montant(s.retenu, locale) })]),
+          ].join(" · ")
+        : "",
       tone: "text-signal-ok",
     },
     {
@@ -200,7 +217,9 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
       {s ? (
         <p className="num -mt-4 text-[11px] text-muted-foreground">
           {s.tauxEncaissement === null
-            ? t("cab.hono.taux.aucun", { mois: moisLong(mois) })
+            ? t(s.nbFactures > 0 ? "cab.hono.taux.annulees" : "cab.hono.taux.aucun", {
+                mois: moisLong(mois),
+              })
             : t("cab.hono.taux", {
                 mois: moisLong(mois),
                 taux: new Intl.NumberFormat(locale, {
@@ -208,6 +227,14 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
                   maximumFractionDigits: 1,
                 }).format(Number(s.tauxEncaissement)),
               })}
+          {s.nbARendre > 0 ? (
+            <span className="block text-signal-stop">
+              {t("cab.hono.aRendre.mois", {
+                count: s.nbARendre,
+                montant: somme(s.aRendre, devise),
+              })}
+            </span>
+          ) : null}
         </p>
       ) : null}
 
@@ -271,6 +298,7 @@ interface Outils {
 function Facturation({ mois, today, dateLongue, compteADate, somme, moisLong }: Outils) {
   const { t } = useI18n();
   const { org } = useCabinet();
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   const [filtre, setFiltre] = useState<string>("");
   const [nouvelle, setNouvelle] = useState(false);
 
@@ -290,9 +318,11 @@ function Facturation({ mois, today, dateLongue, compteADate, somme, moisLong }: 
     <section className="space-y-3">
       <SectionTitle
         action={
-          <button type="button" onClick={() => setNouvelle((v) => !v)} className={BOUTON_ENCRE}>
-            {nouvelle ? t("common.cancel") : t("cab.hono.nouvelle")}
-          </button>
+          droits.includes("honoraires.facturer") ? (
+            <button type="button" onClick={() => setNouvelle((v) => !v)} className={BOUTON_ENCRE}>
+              {nouvelle ? t("common.cancel") : t("cab.hono.nouvelle")}
+            </button>
+          ) : null
         }
       >
         {t("cab.hono.factures.titre", { mois: moisLong(mois) })}
@@ -428,6 +458,9 @@ function TableFactures({
                     {enRetard(f, today)
                       ? t("cab.hono.statut.retard")
                       : t(STATUTS[f.statut] ?? "cab.hono.statut.brouillon")}
+                    {f.statut === "payee" && f.certificatAttendu
+                      ? ` · ${t("cab.hono.certificat.attendu")}`
+                      : ""}
                   </span>
                 </span>
               </td>
@@ -476,6 +509,8 @@ function NouvelleFacture({ mois, onCree }: { mois: string; onCree: () => void })
   const [code, setCode] = useState("");
   const [lignes, setLignes] = useState<LigneHonorairesSaisie[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Ce que la personne a saisi, pas ce que le mandat ou le mois ont proposé.
+  const [saisie, setSaisie] = useState(false);
 
   useEffect(() => {
     if (!code && tauxEnVigueur.length > 0) setCode(tauxEnVigueur[0]!.code);
@@ -502,7 +537,7 @@ function NouvelleFacture({ mois, onCree }: { mois: string; onCree: () => void })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, mandats.data]);
 
-  const creer = useMutation({
+  const creer = useGesteUnique({
     mutationFn: () =>
       office().honoraires.creerBrouillon({
         cabinetTenantId: org.id,
@@ -516,7 +551,11 @@ function NouvelleFacture({ mois, onCree }: { mois: string; onCree: () => void })
       void qc.invalidateQueries({ queryKey: ["cab-hono-factures"] });
       void qc.invalidateQueries({ queryKey: ["cab-hono-synthese"] });
       onCree();
-      void navigate({ to: "/cabinet/facture/$factureId", params: { factureId: id } });
+      void navigate({
+        to: "/cabinet/facture/$factureId",
+        params: { factureId: id },
+        ignoreBlocker: true,
+      });
     },
     onError: (e) => setErreur(texteDeLErreur(e, "components/malica/honoraires", t("common.error"))),
   });
@@ -531,8 +570,10 @@ function NouvelleFacture({ mois, onCree }: { mois: string; onCree: () => void })
         setErreur(null);
         creer.mutate();
       }}
+      onChange={() => setSaisie(true)}
       className="space-y-4 border border-foreground bg-card p-4"
     >
+      <SaisieNonEnregistree saisie={saisie} />
       <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
         {t("cab.hono.nouvelle.titre")}
       </p>
@@ -598,7 +639,10 @@ function NouvelleFacture({ mois, onCree }: { mois: string; onCree: () => void })
       <LignesEditables
         lignes={lignes}
         onChange={modifierLigne}
-        onSet={setLignes}
+        onSet={(ls) => {
+          setLignes(ls);
+          setSaisie(true);
+        }}
         devise={org.currency}
       />
 
@@ -649,7 +693,6 @@ function Tresorerie({ mois, today, dateLongue, compteADate, somme, moisLong }: O
   const ouvertes = (emises.data ?? []).filter((f) => !f.avoirDe);
   const retards = ouvertes.filter((f) => f.echeanceLe !== null && f.echeanceLe < today);
   const aEchoir = ouvertes.filter((f) => f.echeanceLe === null || f.echeanceLe >= today);
-  const reste = (f: FactureHonoraires) => sommeDecimale([f.totalTtc, `-${f.encaisse}`]);
 
   // Une fonction de rendu, pas un composant : définie dans le rendu, elle
   // serait remontée à chaque passage.
@@ -711,7 +754,7 @@ function Tresorerie({ mois, today, dateLongue, compteADate, somme, moisLong }: O
                     {somme(f.encaisse, f.devise)}
                   </td>
                   <td className="num whitespace-nowrap px-3 py-2 text-end font-medium">
-                    {somme(reste(f), f.devise)}
+                    {somme(f.reste, f.devise)}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-end">
                     {f.echeanceLe ? (
@@ -859,11 +902,7 @@ export function MandatDuClient({
   if (mandats.isPending)
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   if (mandats.isError)
-    return (
-      <p role="alert" className="text-signal-stop">
-        {texteDeLErreur(mandats.error, "components/malica/honoraires", t("common.error"))}
-      </p>
-    );
+    return <LectureEnEchec lectures={[mandats]} ou="components/malica/honoraires" />;
   const mandat = (mandats.data ?? []).find((m) => m.clientTenantId === clientTenantId) ?? null;
   return (
     <FormulaireMandat
@@ -915,13 +954,17 @@ function FormulaireMandat({
   const [delai, setDelai] = useState(mandat ? String(mandat.delaiPaiementJours) : "");
   const [couverture, setCouverture] = useState<string[]>(mandat?.couverture ?? []);
   const [nouvelle, setNouvelle] = useState("");
+  // Une prestation tapée compte, même sans « + » : enregistrer la garde.
+  const tapee = nouvelle.trim();
+  const couvertureSaisie =
+    tapee && !couverture.includes(tapee) ? [...couverture, tapee] : couverture;
   const [confirmer, setConfirmer] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
   const rafraichir = () => {
     void qc.invalidateQueries({ queryKey: ["cab-hono-mandats"] });
   };
-  const definir = useMutation({
+  const definir = useGesteUnique({
     mutationFn: () =>
       office().honoraires.definirMandat({
         cabinetTenantId: org.id,
@@ -933,7 +976,7 @@ function FormulaireMandat({
         tauxHoraire: mode === "forfait" ? null : tauxHoraire || null,
         delaiPaiementJours: Number(delai),
         // La couverture dit ce que le forfait couvre : sans forfait, elle ne dit rien.
-        couverture: mode === "temps" ? [] : couverture,
+        couverture: mode === "temps" ? [] : couvertureSaisie,
       }),
     onSuccess: () => {
       setFaitLe(Date.now());
@@ -941,7 +984,7 @@ function FormulaireMandat({
     },
     onError: (e) => setErreur(texteDeLErreur(e, "components/malica/honoraires", t("common.error"))),
   });
-  const clore = useMutation({
+  const clore = useGesteUnique({
     mutationFn: () => office().honoraires.cloreMandat(mandat!.id),
     onSuccess: () => {
       // Le formulaire renaît sans mandat : la coche d'un enregistrement passé ne s'y rejoue pas.
@@ -961,12 +1004,11 @@ function FormulaireMandat({
     forfait === (mandat.forfait ?? "") &&
     tauxHoraire === (mandat.tauxHoraire ?? "") &&
     delai === String(mandat.delaiPaiementJours) &&
-    couverture.join("\n") === mandat.couverture.join("\n");
+    couvertureSaisie.join("\n") === mandat.couverture.join("\n");
   const avecForfait = mode === "forfait" || mode === "mixte";
   const avecTaux = mode === "temps" || mode === "mixte";
   const ajouterCouverture = () => {
-    const v = nouvelle.trim();
-    if (v && !couverture.includes(v)) setCouverture([...couverture, v]);
+    setCouverture(couvertureSaisie);
     setNouvelle("");
   };
 
@@ -1009,27 +1051,16 @@ function FormulaireMandat({
         </div>
 
         {confirmer && mandat ? (
-          <div className="border-b border-border border-s-2 border-s-signal-stop bg-signal-soft p-4">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-signal-stop">
-              {t("cab.hono.mandat.resilier")}
-            </p>
-            <p className="mt-2 max-w-[64ch] text-[13px] leading-[1.6] text-text-2">
-              {t("cab.hono.mandat.resilier.lede")}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={clore.isPending}
-                onClick={() => clore.mutate()}
-                className="border border-signal-stop bg-signal-stop px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
-              >
-                {t("cab.hono.mandat.resilier.confirmer", { client: clientName })}
-              </button>
-              <button type="button" onClick={() => setConfirmer(false)} className={BOUTON_PIERRE}>
-                {t("cab.hono.mandat.garder")}
-              </button>
-            </div>
-          </div>
+          <ConfirmationDuGeste
+            titre={t("cab.hono.mandat.resilier")}
+            confirmer={t("cab.hono.mandat.resilier.confirmer", { client: clientName })}
+            renoncer={t("cab.hono.mandat.garder")}
+            enCours={clore.isPending}
+            onConfirmer={() => clore.mutate()}
+            onRenoncer={() => setConfirmer(false)}
+          >
+            <p>{t("cab.hono.mandat.resilier.lede")}</p>
+          </ConfirmationDuGeste>
         ) : null}
 
         <div className="p-4">

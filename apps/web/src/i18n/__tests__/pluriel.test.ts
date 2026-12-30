@@ -319,6 +319,7 @@ describe("un seul élément se dit au singulier", () => {
       "pme.reglages.offres.lectures",
       "pme.reglages.recharges.acheterPalier",
       "pme.reglages.recharges.palier",
+      "pme.reglages.recharges.retirer.laquelle",
       "tour.avantage.duree.jours",
       "tour.avantage.effet.lectures",
       "tour.avantage.effet.parMois",
@@ -334,6 +335,7 @@ describe("un seul élément se dit au singulier", () => {
       "pme.export.parSociete",
       "pme.home.ecart.suite",
       "pme.vue.lignes",
+      "pme.vue.lignes.manquantes",
     ],
     "le devis d'un mois entamé se dit par ses dates": [
       "pme.reglages.offres.devis",

@@ -28,6 +28,7 @@ import { Users } from "lucide-react";
 import { Fleche } from "@/components/malica/fleche";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { VirementALEmetteur } from "@/components/malica/virement-a-l-emetteur";
+import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import {
   EmptyState,
@@ -38,7 +39,7 @@ import {
 } from "@/components/malica/office-ui";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { jourLocal, montant as montantDuSocle, montantEtDevise } from "@/lib/lisible";
+import { isoleEnLtr, jourLocal, montant as montantDuSocle, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { cn } from "@/lib/utils";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
@@ -111,6 +112,7 @@ export function AbonnementsDuCabinet({
   });
   // Les rôles qui engagent le cabinet, ceux que `facturation.peut_payer` admet.
   const peutPayer = !lecture && (expert || acces.data?.role === "dirigeant");
+  const { telecharger, erreur: erreurDuPdf } = useTelechargerLaFacture();
   const [refusDePaiement, setRefusDePaiement] = useState<string | null>(null);
   const navigate = useNavigate();
   // La facture du cabinet se paie en ligne (23 octobre 2026) : le reste dû, en
@@ -160,7 +162,9 @@ export function AbonnementsDuCabinet({
   const couverts = lignes.filter((a) => a.statut === "actif").length;
   const enAttente = lignes.filter((a) => a.statut === "propose").length;
   const derniere =
-    [...(factures.data ?? [])].sort((a, b) => b.periode.localeCompare(a.periode))[0] ?? null;
+    (factures.data ?? [])
+      .filter((f) => f.origine_numero === null)
+      .sort((a, b) => b.periode.localeCompare(a.periode))[0] ?? null;
   const visibles = lignes.filter(
     (a) =>
       (!statut || a.statut === statut) &&
@@ -253,9 +257,9 @@ export function AbonnementsDuCabinet({
         );
       })}
       <SectionTitle>{t("cab.abo.factures.titre")}</SectionTitle>
-      {refusDePaiement ? (
+      {(refusDePaiement ?? erreurDuPdf) ? (
         <p role="alert" className="text-[12.5px] text-signal-stop">
-          {refusDePaiement}
+          {refusDePaiement ?? erreurDuPdf}
         </p>
       ) : null}
       {factures.isPending ? (
@@ -281,6 +285,24 @@ export function AbonnementsDuCabinet({
             <InkTableRow key={f.id}>
               <InkCell>
                 <span className="num font-medium">{f.numero}</span>
+                {f.origine_numero || f.avoirs.length > 0 ? (
+                  <span className="block text-[12px] text-muted-foreground">
+                    {f.origine_numero
+                      ? t("cab.abo.fac.corrige", { numero: isoleEnLtr(f.origine_numero) })
+                      : t("pme.reglages.factures.corrigee_par", {
+                          numeros: f.avoirs.map(isoleEnLtr).join(", "),
+                        })}
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className="mt-1 block rounded-md border border-border px-2.5 py-1 text-[12px] font-medium disabled:opacity-40"
+                  aria-label={t("pme.reglages.factures.telecharger", { numero: f.numero })}
+                  disabled={telecharger.isPending}
+                  onClick={() => telecharger.mutate({ factureId: f.id })}
+                >
+                  {t("pme.reglages.factures.pdf")}
+                </button>
               </InkCell>
               <InkCell>
                 <span className="num">{f.periode.slice(0, 7)}</span>
@@ -288,7 +310,7 @@ export function AbonnementsDuCabinet({
               <InkCell numeric>{f.organisations}</InkCell>
               <InkCell numeric>{montant(f.montant_ttc, f.devise)}</InkCell>
               <InkCell>
-                <span className="num">{date(f.echeance_le)}</span>
+                <span className="num">{f.origine_numero ? "—" : date(f.echeance_le)}</span>
               </InkCell>
               <InkCell>
                 <span
@@ -298,7 +320,7 @@ export function AbonnementsDuCabinet({
                     f.etat === "payee" && "text-signal-ok",
                   )}
                 >
-                  {t(ETAT_DE_FACTURE[f.etat])}
+                  {t(f.etat ? ETAT_DE_FACTURE[f.etat] : "pme.reglages.factures.etat.avoir")}
                 </span>
               </InkCell>
               <InkCell numeric>

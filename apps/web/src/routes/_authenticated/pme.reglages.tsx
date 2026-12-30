@@ -18,11 +18,12 @@ import {
   Resilier,
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
-import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { LectureEnEchec, RassemblerLesEchecs } from "@/components/malica/lecture-en-echec";
 import { MonNom } from "@/components/malica/mon-nom";
 import { TelephoneDeLaSociete } from "@/components/malica/telephone-de-la-societe";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
 import { AbonnementDeLaComptabilite } from "@/components/malica/abonnement-pilote";
+import { CeQuiEstOffert } from "@/components/malica/ce-qui-est-offert";
 import { ComptableInterne } from "@/components/malica/comptable-interne";
 import { IconeDuPlus } from "@/components/malica/icone-du-plus";
 import { InviterMaComptabilite } from "@/components/malica/inviter-ma-comptabilite";
@@ -35,7 +36,7 @@ import { usePme } from "@/components/malica/pme-context";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { MaPhoto } from "@/components/malica/ma-photo";
-import { requeteDuForfait } from "@/hooks/use-forfait";
+import { requeteDuForfait, useForfait } from "@/hooks/use-forfait";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { usePrix } from "@/hooks/use-decimales";
 import { usePrixEnPlus } from "@/hooks/use-prix-en-plus";
@@ -577,7 +578,8 @@ function PageAbonnement() {
   const bientot = lecturesQuiSAchevent(f);
   // La comptabilité a choisi l'abonnement : aucun prix, son nom (8 novembre 2026).
   const prixAffiche = !f?.pris_en_charge_par;
-  const { ttc, report } = useTtcEtReport(f?.prix_mensuel_ht ?? null, prixAffiche);
+  const lectureDuForfait = useForfait(pme.tenantId);
+  const { ttc, report, lectures } = useTtcEtReport(f?.prix_mensuel_ht ?? null, prixAffiche);
   const aide: ParagrapheDAide[] = [
     { texte: t("pme.reglages.abo.sous") },
     { texte: t("pme.reglages.abo.facture") },
@@ -593,7 +595,7 @@ function PageAbonnement() {
           },
         ]
       : []),
-    ...(report > 0
+    ...(report
       ? [
           {
             texte: t("pme.reglages.abo.report", {
@@ -638,6 +640,8 @@ function PageAbonnement() {
               </span>
             ) : null}
           </div>
+          {/* Ce que Malica Office offre, avec sa fin : l'offre au-dessus reste la sienne. */}
+          {f && !resiliee ? <CeQuiEstOffert forfait={f} /> : null}
           {prixAffiche ? (
             <p className="px">
               {f?.prix_mensuel_ht ? aLEchelle(f.prix_mensuel_ht) : ABSENT}{" "}
@@ -692,49 +696,57 @@ function PageAbonnement() {
               <u>{t("pme.reglages.sieges")}</u>
             </div>
             <div>
-              <b>{report > 0 ? `+${quantite(String(report), locale)}` : quantite("0", locale)}</b>
+              <b>{report ? `+${nombre(report, locale)}` : nombre(report, locale)}</b>
               <u>{t("pme.reglages.abo.reportees")}</u>
             </div>
           </div>
         </div>
 
-        {/*
-         * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
-         * se change ici, les factures restent consultables. Archivée : rien ne se souscrit
-         * ni ne se paie (F-18) ; la base le refuse aussi.
-         */}
-        {resiliee ? <LigneDesFactures /> : null}
-        {!resiliee && !pme.archivee ? (
-          <>
-            {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
-            <ARegler />
-            {/* La proposition de la comptabilité, là où l'on regarde son abonnement. */}
-            <AbonnementDeLaComptabilite tenantId={pme.tenantId} propositionsSeules />
-            <div className="sec">
-              <h2>
-                {t("pme.reglages.offres")}
-                <Aide
-                  titre={t("pme.reglages.offres")}
-                  paragraphes={[{ texte: t("pme.reglages.offres.sous") }]}
-                />
-              </h2>
-            </div>
-            <OffresAuMoisOuALAnnee offreDuSite={offreDuSite} />
-            <div className="sec">
-              <h2>
-                {t("pme.reglages.recharges")}
-                <Aide
-                  titre={t("pme.reglages.recharges")}
-                  paragraphes={[{ texte: t("pme.reglages.recharges.sous") }]}
-                />
-              </h2>
-            </div>
-            <MesRecharges />
-            <LigneDesFactures />
-            {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
-            <Resilier />
-          </>
-        ) : null}
+        {/* Tout ce que la page n'a pas pu lire, en un seul bloc, sous la carte. */}
+        <RassemblerLesEchecs ou={OU} surface="societe">
+          <LectureEnEchec lectures={[lectureDuForfait, ...lectures]} ou={OU} surface="societe" />
+          {/*
+           * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
+           * se change ici, les factures restent consultables. Archivée : rien ne se souscrit
+           * ni ne se paie (F-18) ; la base le refuse aussi.
+           */}
+          {resiliee ? <LigneDesFactures /> : null}
+          {!resiliee && !pme.archivee ? (
+            <>
+              {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
+              <ARegler />
+              {/* La proposition de la comptabilité, là où l'on regarde son abonnement. */}
+              <AbonnementDeLaComptabilite tenantId={pme.tenantId} propositionsSeules />
+              <div className="rg-partie">
+                <div className="sec">
+                  <h2>
+                    {t("pme.reglages.offres")}
+                    <Aide
+                      titre={t("pme.reglages.offres")}
+                      paragraphes={[{ texte: t("pme.reglages.offres.sous") }]}
+                    />
+                  </h2>
+                </div>
+                <OffresAuMoisOuALAnnee offreDuSite={offreDuSite} />
+              </div>
+              <div className="rg-partie">
+                <div className="sec">
+                  <h2>
+                    {t("pme.reglages.recharges")}
+                    <Aide
+                      titre={t("pme.reglages.recharges")}
+                      paragraphes={[{ texte: t("pme.reglages.recharges.sous") }]}
+                    />
+                  </h2>
+                </div>
+                <MesRecharges key={pme.tenantId} />
+              </div>
+              <LigneDesFactures />
+              {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
+              <Resilier />
+            </>
+          ) : null}
+        </RassemblerLesEchecs>
       </div>
     </>
   );
@@ -746,11 +758,13 @@ function PageAbonnement() {
  */
 function OffresAuMoisOuALAnnee({ offreDuSite }: { offreDuSite: string | null }) {
   const { t } = useI18n();
-  const annuel = useMonAnnuel().data ?? null;
+  const lectureDeLAnnee = useMonAnnuel();
+  const annuel = lectureDeLAnnee.data ?? null;
   const [rythme, setRythme] = useState<"mois" | "annee">("mois");
   const proposition = annuel && !annuel.en_cours ? annuel.proposition : null;
   return (
     <>
+      <LectureEnEchec lectures={[lectureDeLAnnee]} ou={OU} surface="societe" />
       {annuel?.en_cours ? <PayerALAnnee /> : null}
       {proposition ? (
         <div className="seg rg-rythme" role="group" aria-label={t("pme.reglages.offres")}>
@@ -1455,7 +1469,12 @@ function useTtcEtReport(ht: string | null, actif: boolean) {
     queryFn: () => office().facturation.monReport(pme.tenantId),
     enabled: actif,
   });
-  return { ttc: ttc.data ?? null, report: report.data?.report ?? 0 };
+  return {
+    ttc: ttc.data ?? null,
+    // Pas encore lu, le report n'est pas zéro ; sous la comptabilité qui paie, il n'y en a pas.
+    report: actif && report.data === undefined ? null : (report.data?.report ?? 0),
+    lectures: [ttc, report],
+  };
 }
 
 /**

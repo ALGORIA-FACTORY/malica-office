@@ -13,14 +13,19 @@
  * Malica (`useTelechargerLaNoteDHonoraires`) : la comptabilité en est l'émetteur. L'envoi au
  * client n'existe pas : c'est une décision à prendre, pas un bouton à inventer.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { ConfirmationDuGeste } from "@/components/malica/confirmation-du-geste";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
+import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useTelechargerLaNoteDHonoraires } from "@/hooks/use-telecharger-la-facture";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { SaisieNonEnregistree } from "@/components/malica/saisie-non-enregistree";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -30,8 +35,10 @@ import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type {
+  EncaissementDeLaNote,
   FactureHonorairesDossier,
   LigneHonorairesSaisie,
+  ReglementHonoraires,
 } from "@malica/socle/ports/repositories";
 
 import { LignesEditables } from "@/components/malica/lignes-d-honoraires";
@@ -75,6 +82,7 @@ function LaFactureSiLesNotesSontAllumees() {
   if (notes.chargement) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
+  if (notes.lecture.isError) return <LectureEnEchec lectures={[notes.lecture]} ou={OU} />;
   if (!notes.ouvertes) return <Navigate to="/cabinet/honoraires" replace />;
   return <CabinetFacture />;
 }
@@ -103,6 +111,17 @@ const MOYENS: Record<string, MessageKey> = {
   carte: "cab.hono.moyen.carte",
   autre: "cab.hono.moyen.autre",
 };
+/** Ce que le client est pour l'impôt : ce qu'il faut sur la note, et ce qu'il peut retenir. */
+const STATUTS_DU_CLIENT: Record<string, MessageKey> = {
+  professionnel: "cab.hono.client.statut.professionnel",
+  public: "cab.hono.client.statut.public",
+  particulier: "cab.hono.client.statut.particulier",
+  non_etabli: "cab.hono.client.statut.non_etabli",
+};
+const FAMILLES_DE_RETENUE: Record<string, MessageKey> = {
+  ir: "cab.hono.retenue.source",
+  tva: "cab.hono.retenue.tva",
+};
 const CHAMP =
   "border border-border bg-card px-2.5 py-1.5 text-[12.5px] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const ETIQUETTE =
@@ -115,6 +134,8 @@ const BOUTON_PIERRE =
 function CabinetFacture() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
+  // Chaque geste suit son droit ; la base refuse les mêmes.
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   const { factureId } = Route.useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -146,9 +167,10 @@ function CabinetFacture() {
   const [du, setDu] = useState("");
   const [au, setAu] = useState("");
   const [code, setCode] = useState("");
+  const [statutDuClient, setStatutDuClient] = useState("");
   const [modifie, setModifie] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [confirmerAvoir, setConfirmerAvoir] = useState(false);
+  const [aConfirmer, setAConfirmer] = useState<"emettre" | "supprimer" | "avoir" | null>(null);
   const [encaisser, setEncaisser] = useState(false);
 
   useEffect(() => {
@@ -163,6 +185,7 @@ function CabinetFacture() {
     setDu(f.periodeDu);
     setAu(f.periodeAu);
     setCode(f.tauxTvaCode);
+    setStatutDuClient(f.client.statut);
     setModifie(false);
   }, [f]);
 
@@ -174,15 +197,22 @@ function CabinetFacture() {
   };
   const surErreur = (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error")));
 
-  const enregistrer = useMutation({
-    mutationFn: () =>
-      office().honoraires.modifierBrouillon({
+  const enregistrer = useGesteUnique({
+    mutationFn: async () => {
+      if (f && statutDuClient !== f.client.statut)
+        await office().honoraires.qualifierLeClient({
+          cabinetTenantId: f.tenantId,
+          clientTenantId: f.clientTenantId,
+          statut: statutDuClient,
+        });
+      return office().honoraires.modifierBrouillon({
         id: factureId,
         periodeDu: du,
         periodeAu: au,
         tauxTvaCode: code,
         lignes,
-      }),
+      });
+    },
     onSuccess: () => {
       // Ce qui est à l'écran est désormais ce qui est en base — même si la
       // relecture rend une facture identique et ne repasse pas par l'effet.
@@ -191,19 +221,25 @@ function CabinetFacture() {
     },
     onError: surErreur,
   });
-  const emettre = useMutation({
+  const emettre = useGesteUnique({
     mutationFn: () => office().honoraires.emettre(factureId),
     onSuccess: rafraichir,
     onError: surErreur,
+    onSettled: () => setAConfirmer(null),
   });
-  const supprimer = useMutation({
+  const supprimer = useGesteUnique({
     mutationFn: () => office().honoraires.supprimerBrouillon(factureId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["cab-hono-factures"] });
       void qc.invalidateQueries({ queryKey: ["cab-hono-synthese"] });
-      void navigate({ to: "/cabinet/honoraires", search: { vue: "facturation" } });
+      void navigate({
+        to: "/cabinet/honoraires",
+        search: { vue: "facturation" },
+        ignoreBlocker: true,
+      });
     },
     onError: surErreur,
+    onSettled: () => setAConfirmer(null),
   });
   const { telecharger, erreur: erreurDuPdf } = useTelechargerLaNoteDHonoraires();
   // L'avoir part une fois (N-02) : le verrou se pose au clic, il se lève à la réponse.
@@ -211,7 +247,7 @@ function CabinetFacture() {
     mutationFn: () => office().honoraires.avoir(factureId),
     onSuccess: ({ id }) => {
       rafraichir();
-      setConfirmerAvoir(false);
+      setAConfirmer(null);
       void navigate({ to: "/cabinet/facture/$factureId", params: { factureId: id } });
     },
     onError: (e) => {
@@ -232,15 +268,19 @@ function CabinetFacture() {
   if (facture.isPending) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
+  if (facture.isError) return <LectureEnEchec lectures={[facture]} ou={OU} />;
   if (!f) {
     return <EmptyState>{t("cab.hono.facture.introuvable")}</EmptyState>;
   }
 
   const brouillon = f.statut === "brouillon";
+  const modifiable = brouillon && droits.includes("honoraires.facturer");
   // Un avoir n'attend aucun règlement : il n'est jamais en retard.
   const enRetard =
     f.statut === "emise" && !f.avoirDe && f.echeanceLe !== null && f.echeanceLe < today;
-  const reste = sommeDecimale([f.totalTtc, `-${f.encaisse}`]);
+  const aRendre = !estNul(f.aRendre);
+  const retenu = !estNul(f.retenu);
+  const exportation = f.client.statut === "non_etabli" && estNul(f.totalTva);
   const libelleTaux =
     (taux.data ?? []).find((r) => r.code === f.tauxTvaCode)?.label ?? f.tauxTvaCode;
   const modifierLigne = (i: number, patch: Partial<LigneHonorairesSaisie>) => {
@@ -248,20 +288,40 @@ function CabinetFacture() {
     setModifie(true);
   };
 
-  // Ce que Malica vérifie : des faits, jamais une règle inventée.
+  // Sans identifiant : un particulier et un client étranger n'en portent pas sur la note.
+  const clientSansIdentifiant = ["particulier", "non_etabli"].includes(f.client.statut)
+    ? (STATUTS_DU_CLIENT[f.client.statut] ?? null)
+    : null;
+  const manque = (cle: MessageKey) => f.manques.some((m) => m.cle === cle);
+  const emissionRefusee = f.manques.some((m) => m.bloque);
+
+  // Ce que Malica vérifie : des faits, jamais une règle inventée. Ce qui manque au brouillon
+  // vient de la base, qui refuse l'émission pour les mêmes raisons.
   const verifications: Array<{ key: string; ok: boolean; label: string }> = [
-    {
-      key: "cabinet",
-      ok: f.cabinet.legalId !== null,
-      label: f.cabinet.legalId
-        ? t("cab.hono.verif.cabinet.ok")
-        : t("cab.hono.verif.cabinet.manque"),
-    },
-    {
-      key: "client",
-      ok: f.client.legalId !== null,
-      label: f.client.legalId ? t("cab.hono.verif.client.ok") : t("cab.hono.verif.client.manque"),
-    },
+    ...(manque("refus.honoraires.matricule_emetteur")
+      ? []
+      : [
+          {
+            key: "cabinet",
+            ok: f.cabinet.legalId !== null,
+            label: f.cabinet.legalId
+              ? t("cab.hono.verif.cabinet.ok")
+              : t("cab.hono.verif.cabinet.manque"),
+          },
+        ]),
+    ...(manque("refus.honoraires.matricule_client")
+      ? []
+      : [
+          {
+            key: "client",
+            ok: f.client.legalId !== null || clientSansIdentifiant !== null,
+            label: f.client.legalId
+              ? t("cab.hono.verif.client.ok")
+              : clientSansIdentifiant
+                ? `${t("cab.hono.client.statut")} : ${t(clientSansIdentifiant)}`
+                : t("cab.hono.verif.client.manque"),
+          },
+        ]),
     {
       key: "lignes",
       ok: f.lignes.length > 0,
@@ -275,6 +335,7 @@ function CabinetFacture() {
         ? t("cab.hono.verif.mandat.ok", { count: f.mandat.delaiPaiementJours })
         : t("cab.hono.verif.mandat.manque"),
     },
+    ...f.manques.map((m) => ({ key: m.cle, ok: false, label: t(m.cle as MessageKey) })),
   ];
 
   return (
@@ -307,6 +368,9 @@ function CabinetFacture() {
                 : enRetard
                   ? t("cab.hono.statut.retard")
                   : t(STATUTS[f.statut] ?? "cab.hono.statut.emise")}
+              {f.statut === "payee" && f.certificatAttendu
+                ? ` · ${t("cab.hono.certificat.attendu")}`
+                : ""}
               {f.avoirDe ? ` · ${t("cab.hono.avoir.de")}` : ""}
             </p>
             <h1 className="mt-1 truncate text-[24px] font-semibold tracking-[-0.02em] sm:text-[30px]">
@@ -319,12 +383,15 @@ function CabinetFacture() {
           </div>
           <span className="flex-1" />
           <div className="flex flex-wrap gap-2">
-            {brouillon ? (
+            {modifiable ? (
               <>
                 <button
                   type="button"
                   disabled={supprimer.isPending}
-                  onClick={() => supprimer.mutate()}
+                  onClick={() => {
+                    setErreur(null);
+                    setAConfirmer("supprimer");
+                  }}
                   className={cn(BOUTON_PIERRE, "text-muted-foreground hover:text-signal-stop")}
                 >
                   {t("cab.hono.facture.supprimer")}
@@ -342,10 +409,12 @@ function CabinetFacture() {
                 </button>
                 <button
                   type="button"
-                  disabled={modifie || emettre.isPending || f.lignes.length === 0}
+                  disabled={
+                    modifie || emettre.isPending || f.lignes.length === 0 || emissionRefusee
+                  }
                   onClick={() => {
                     setErreur(null);
-                    emettre.mutate();
+                    setAConfirmer("emettre");
                   }}
                   className={BOUTON_ENCRE}
                 >
@@ -353,13 +422,22 @@ function CabinetFacture() {
                 </button>
               </>
             ) : null}
-            {f.statut === "emise" && !f.avoirDe ? (
+            {f.statut === "emise" && !f.avoirDe && droits.includes("honoraires.encaisser") ? (
               <button
                 type="button"
                 onClick={() => setEncaisser((v) => !v)}
                 className={BOUTON_ENCRE}
               >
                 {t("cab.hono.facture.encaisser")}
+              </button>
+            ) : null}
+            {aRendre && droits.includes("honoraires.encaisser") ? (
+              <button
+                type="button"
+                onClick={() => setEncaisser((v) => !v)}
+                className={BOUTON_ENCRE}
+              >
+                {t("cab.hono.rendre")}
               </button>
             ) : null}
             {f.numero ? (
@@ -372,10 +450,12 @@ function CabinetFacture() {
                 {t("cab.hono.facture.pdf")}
               </button>
             ) : null}
-            {(f.statut === "emise" || f.statut === "payee") && !f.avoirDe ? (
+            {(f.statut === "emise" || f.statut === "payee") &&
+            !f.avoirDe &&
+            droits.includes("honoraires.avoir") ? (
               <button
                 type="button"
-                onClick={() => setConfirmerAvoir(true)}
+                onClick={() => setAConfirmer("avoir")}
                 className={BOUTON_PIERRE}
               >
                 {t("cab.hono.facture.avoir")}
@@ -391,38 +471,49 @@ function CabinetFacture() {
         ) : null}
       </div>
 
-      {confirmerAvoir ? (
-        <div className="border-b border-border border-s-2 border-s-signal-stop bg-signal-soft p-4">
-          <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-signal-stop">
-            {t("cab.hono.facture.avoir")}
-          </p>
-          <p className="mt-2 max-w-[64ch] text-[13px] leading-[1.6] text-text-2">
-            {t("cab.hono.facture.avoir.lede", { numero: f.numero ?? "" })}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={avoir.isPending}
-              onClick={() => avoir.mutate()}
-              className="border border-signal-stop bg-signal-stop px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-background disabled:opacity-40"
-            >
-              {t("cab.hono.facture.avoir.confirmer")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmerAvoir(false)}
-              className={BOUTON_PIERRE}
-            >
-              {t("common.cancel")}
-            </button>
-          </div>
-        </div>
+      <SaisieNonEnregistree saisie={brouillon && modifie} />
+
+      {aConfirmer === "emettre" && brouillon ? (
+        <ConfirmationDuGeste
+          titre={t("cab.hono.facture.emettre")}
+          confirmer={t("cab.hono.facture.emettre")}
+          enCours={emettre.isPending}
+          onConfirmer={() => emettre.mutate()}
+          onRenoncer={() => setAConfirmer(null)}
+        >
+          <p>{t("cab.hono.emettre.lede", { client: f.client.name, total: somme(f.totalTtc) })}</p>
+        </ConfirmationDuGeste>
+      ) : null}
+      {aConfirmer === "supprimer" && brouillon ? (
+        <ConfirmationDuGeste
+          titre={t("cab.hono.facture.supprimer")}
+          confirmer={t("cab.hono.facture.supprimer")}
+          enCours={supprimer.isPending}
+          onConfirmer={() => supprimer.mutate()}
+          onRenoncer={() => setAConfirmer(null)}
+        >
+          <p>{t("cab.hono.supprimer.lede", { client: f.client.name })}</p>
+        </ConfirmationDuGeste>
+      ) : null}
+      {aConfirmer === "avoir" ? (
+        <ConfirmationDuGeste
+          titre={t("cab.hono.facture.avoir")}
+          confirmer={t("cab.hono.facture.avoir.confirmer")}
+          enCours={avoir.isPending}
+          onConfirmer={() => avoir.mutate()}
+          onRenoncer={() => setAConfirmer(null)}
+        >
+          <p>{t("cab.hono.facture.avoir.lede", { numero: f.numero ?? "" })}</p>
+          {estNul(f.encaisse) ? null : (
+            <p>{t("cab.hono.avoir.recu", { montant: somme(f.encaisse) })}</p>
+          )}
+        </ConfirmationDuGeste>
       ) : null}
 
-      {encaisser && f.statut === "emise" ? (
+      {encaisser && (f.statut === "emise" || aRendre) ? (
         <FormulaireEncaissement
           facture={f}
-          reste={reste}
+          rendre={aRendre}
           today={today}
           onFait={() => {
             setEncaisser(false);
@@ -442,6 +533,11 @@ function CabinetFacture() {
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div className="min-w-0">
               <p className="text-[18px] font-semibold tracking-[-0.015em]">{f.cabinet.name}</p>
+              {f.cabinet.adresse ? (
+                <p className="mt-1.5 whitespace-pre-line text-[11.5px] leading-[1.65] text-text-2">
+                  {f.cabinet.adresse}
+                </p>
+              ) : null}
               <p className="num mt-1.5 text-[11.5px] leading-[1.65] text-text-2">
                 {f.cabinet.legalId
                   ? t("cab.hono.facture.identifiant", { id: f.cabinet.legalId })
@@ -455,6 +551,14 @@ function CabinetFacture() {
               <p className="num mt-2 text-[20px] font-medium">
                 {f.numero ?? t("cab.hono.statut.brouillon")}
               </p>
+              {f.origine ? (
+                <p className="num mt-2 text-[11.5px] leading-[1.65] text-text-2">
+                  {t("cab.hono.avoir.origine", {
+                    numero: f.origine.numero,
+                    date: dateLongue(f.origine.emiseLe),
+                  })}
+                </p>
+              ) : null}
               <p className="num mt-2 text-[11.5px] leading-[1.65] text-text-2">
                 {f.emiseLe ? t("cab.hono.facture.emiseLe", { date: dateLongue(f.emiseLe) }) : ""}
                 {f.emiseLe ? <br /> : null}
@@ -475,10 +579,15 @@ function CabinetFacture() {
             <div>
               <p className={ETIQUETTE}>{t("cab.hono.facture.factureA")}</p>
               <p className="mt-2 text-[15px] font-semibold tracking-[-0.01em]">{f.client.name}</p>
+              {f.client.adresse ? (
+                <p className="mt-1 whitespace-pre-line text-[11.5px] leading-[1.65] text-text-2">
+                  {f.client.adresse}
+                </p>
+              ) : null}
               <p className="num mt-1 text-[11.5px] text-text-2">
                 {f.client.legalId
                   ? t("cab.hono.facture.identifiant", { id: f.client.legalId })
-                  : t("cab.hono.verif.client.manque")}
+                  : t(clientSansIdentifiant ?? "cab.hono.verif.client.manque")}
               </p>
             </div>
             <div>
@@ -497,7 +606,7 @@ function CabinetFacture() {
 
           {/* ---- les lignes */}
           <div className="mt-6">
-            {brouillon ? (
+            {modifiable ? (
               <LignesEditables
                 lignes={lignes}
                 onChange={modifierLigne}
@@ -579,27 +688,38 @@ function CabinetFacture() {
                   </td>
                 </tr>
                 {f.statut === "emise" && !f.avoirDe ? (
-                  <>
-                    <tr>
-                      <td className="py-1 pe-6 text-text-2">{t("cab.hono.col.encaisse")}</td>
-                      <td className="num py-1 text-end text-signal-ok">{somme(f.encaisse)}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-1 pe-6 font-medium">{t("cab.hono.col.reste")}</td>
-                      <td
-                        className={cn(
-                          "num py-1 text-end font-medium",
-                          enRetard ? "text-signal-stop" : "",
-                        )}
-                      >
-                        {somme(reste)}
-                      </td>
-                    </tr>
-                  </>
+                  <LigneDuTotal libelle={t("cab.hono.col.encaisse")} classe="text-signal-ok">
+                    {somme(f.encaisse)}
+                  </LigneDuTotal>
+                ) : null}
+                {f.statut === "annulee" && !estNul(f.encaisse) ? (
+                  <LigneDuTotal libelle={t("cab.hono.recu")}>{somme(f.encaisse)}</LigneDuTotal>
+                ) : null}
+                {retenu ? (
+                  <LigneDuTotal libelle={t("cab.hono.retenue.retenu")}>
+                    {somme(f.retenu)}
+                  </LigneDuTotal>
+                ) : null}
+                {f.statut === "emise" && !f.avoirDe ? (
+                  <LigneDuTotal
+                    fort
+                    libelle={t("cab.hono.col.reste")}
+                    classe={enRetard ? "text-signal-stop" : ""}
+                  >
+                    {somme(f.reste)}
+                  </LigneDuTotal>
+                ) : null}
+                {f.statut === "annulee" && !estNul(f.encaisse) ? (
+                  <LigneDuTotal fort libelle={t("cab.hono.aRendre")}>
+                    {somme(f.aRendre)}
+                  </LigneDuTotal>
                 ) : null}
               </tbody>
             </table>
           </div>
+          {exportation ? (
+            <p className="mt-2 text-end text-[11.5px] text-text-2">{t("cab.hono.exportation")}</p>
+          ) : null}
           {brouillon && modifie ? (
             <p className="mt-2 text-end text-[11px] text-muted-foreground">
               {t("cab.hono.facture.totaux.note")}
@@ -612,20 +732,40 @@ function CabinetFacture() {
               <p className={ETIQUETTE}>{t("cab.hono.facture.encaissements")}</p>
               <ul className="mt-2 divide-y divide-border">
                 {f.encaissements.map((e) => (
-                  <li
-                    key={e.id}
-                    className="flex flex-wrap items-baseline justify-between gap-3 py-1.5 text-[12.5px]"
-                  >
-                    <span>
-                      <span className="num">{dateLongue(e.encaisseLe)}</span> ·{" "}
-                      {t(MOYENS[e.moyen] ?? "cab.hono.moyen.autre")}
-                      {e.reference ? (
-                        <span className="num ms-2 text-[11px] text-muted-foreground">
-                          {e.reference}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="num text-signal-ok">{somme(e.montant)}</span>
+                  <li key={e.id} className="py-1.5 text-[12.5px]">
+                    <MouvementDArgent
+                      le={dateLongue(e.encaisseLe)}
+                      moyen={e.moyen}
+                      reference={e.reference}
+                      montant={somme(e.montant)}
+                      classe="text-signal-ok"
+                    />
+                    <RetenuesDeLEncaissement
+                      encaissement={e}
+                      somme={somme}
+                      dateLongue={dateLongue}
+                      today={today}
+                      peutEnregistrer={droits.includes("honoraires.encaisser")}
+                      onFait={rafraichir}
+                      onErreur={surErreur}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {f.remboursements.length > 0 ? (
+            <div className="mt-6 border border-border bg-background px-4 py-3">
+              <p className={ETIQUETTE}>{t("cab.hono.remboursements")}</p>
+              <ul className="mt-2 divide-y divide-border">
+                {f.remboursements.map((e) => (
+                  <li key={e.id} className="py-1.5 text-[12.5px]">
+                    <MouvementDArgent
+                      le={dateLongue(e.renduLe)}
+                      moyen={e.moyen}
+                      reference={e.reference}
+                      montant={somme(e.montant)}
+                    />
                   </li>
                 ))}
               </ul>
@@ -645,10 +785,27 @@ function CabinetFacture() {
 
         {/* ---- la colonne */}
         <aside className="min-w-0 space-y-4">
-          {brouillon ? (
+          {modifiable ? (
             <div className="border border-border bg-card p-4">
               <p className={ETIQUETTE}>{t("cab.hono.facture.parametres")}</p>
               <div className="mt-3 grid gap-3">
+                <label className="block">
+                  <span className={ETIQUETTE}>{t("cab.hono.client.statut")}</span>
+                  <select
+                    value={statutDuClient}
+                    onChange={(e) => {
+                      setStatutDuClient(e.target.value);
+                      setModifie(true);
+                    }}
+                    className={cn(CHAMP, "mt-1.5 w-full")}
+                  >
+                    {Object.entries(STATUTS_DU_CLIENT).map(([statut, cle]) => (
+                      <option key={statut} value={statut}>
+                        {t(cle)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="block">
                   <span className={ETIQUETTE}>{t("cab.hono.tva")}</span>
                   <select
@@ -771,41 +928,307 @@ function refusDuMontant(saisi: string, reste: string): "positif" | "trop" | null
   }
 }
 
-/** Un encaissement : un fait daté, qui s'ajoute et ne se corrige pas. */
+function LigneDuTotal({
+  libelle,
+  classe = "",
+  fort = false,
+  children,
+}: {
+  libelle: string;
+  classe?: string;
+  fort?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <tr>
+      <td className={cn("py-1 pe-6", fort ? "font-medium" : "text-text-2")}>{libelle}</td>
+      <td className={cn("num py-1 text-end", fort ? "font-medium" : "", classe)}>{children}</td>
+    </tr>
+  );
+}
+
+/** Une somme qui a bougé, reçue ou rendue : son jour, son moyen, sa référence. */
+function MouvementDArgent({
+  le,
+  moyen,
+  reference,
+  montant,
+  classe = "",
+}: {
+  le: string;
+  moyen: string;
+  reference: string | null;
+  montant: string;
+  classe?: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-3">
+      <span>
+        <span className="num">{le}</span> · {t(MOYENS[moyen] ?? "cab.hono.moyen.autre")}
+        {reference ? (
+          <span className="num ms-2 text-[11px] text-muted-foreground">{reference}</span>
+        ) : null}
+      </span>
+      <span className={cn("num", classe)}>{montant}</span>
+    </div>
+  );
+}
+
+/** Ce que le client a retenu sur cet encaissement, et le certificat qui le prouve. */
+function RetenuesDeLEncaissement({
+  encaissement,
+  somme,
+  dateLongue,
+  today,
+  peutEnregistrer,
+  onFait,
+  onErreur,
+}: {
+  encaissement: EncaissementDeLaNote;
+  somme: (valeur: string) => string;
+  dateLongue: (iso: string) => string;
+  today: string;
+  /** Le certificat s'inscrit avec le droit d'encaisser ; sans lui, il se lit. */
+  peutEnregistrer: boolean;
+  onFait: () => void;
+  onErreur: (e: unknown) => void;
+}) {
+  const { t, locale } = useI18n();
+  const [ouvert, setOuvert] = useState(false);
+  const [reference, setReference] = useState("");
+  const [le, setLe] = useState(today);
+  const recevoir = useGesteUnique({
+    mutationFn: () =>
+      office().honoraires.recevoirCertificat({
+        encaissementId: encaissement.id,
+        reference: reference.trim(),
+        le,
+      }),
+    onSuccess: () => {
+      setOuvert(false);
+      onFait();
+    },
+    onError: onErreur,
+  });
+  if (encaissement.retenues.length === 0) return null;
+  const { certificat } = encaissement;
+  return (
+    <div className="mt-1 text-[11.5px] text-text-2">
+      {encaissement.retenues.map((r) => (
+        <div key={r.famille} className="flex flex-wrap items-baseline justify-between gap-3">
+          <span>
+            {t(FAMILLES_DE_RETENUE[r.famille] ?? "cab.hono.retenue.source")}{" "}
+            <span className="num">{tauxLisible(r.taux, locale)}</span>
+          </span>
+          <span className="num">{somme(r.montant)}</span>
+        </div>
+      ))}
+      {certificat ? (
+        <p className="num mt-1 text-muted-foreground">
+          {t("cab.hono.certificat.recu", {
+            reference: certificat.reference,
+            date: dateLongue(certificat.le),
+          })}
+        </p>
+      ) : peutEnregistrer ? (
+        <button
+          type="button"
+          aria-expanded={ouvert}
+          onClick={() => setOuvert((v) => !v)}
+          className="mt-1 underline underline-offset-2"
+        >
+          {t("cab.hono.certificat.enregistrer")}
+        </button>
+      ) : null}
+      {ouvert && !certificat ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            recevoir.mutate();
+          }}
+          className="mt-2 grid items-end gap-3 sm:grid-cols-3"
+        >
+          <ChampsDuCertificat
+            reference={reference}
+            le={le}
+            onReference={setReference}
+            onDate={setLe}
+          />
+          <button type="submit" disabled={recevoir.isPending} className={BOUTON_PIERRE}>
+            {t("cab.hono.certificat.enregistrer")}
+          </button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+function ChampsDuCertificat({
+  reference,
+  le,
+  onReference,
+  onDate,
+}: {
+  reference: string;
+  le: string;
+  onReference: (v: string) => void;
+  onDate: (v: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <label className="block">
+        <span className={ETIQUETTE}>{t("cab.hono.certificat.reference")}</span>
+        <input
+          value={reference}
+          onChange={(e) => onReference(e.target.value)}
+          className={cn(CHAMP, "mt-1.5 w-full")}
+        />
+      </label>
+      <label className="block">
+        <span className={ETIQUETTE}>{t("cab.hono.certificat.date")}</span>
+        <input
+          type="date"
+          value={le}
+          onChange={(e) => onDate(e.target.value)}
+          className={cn(CHAMP, "num mt-1.5 w-full")}
+        />
+      </label>
+    </>
+  );
+}
+
+const tauxLisible = (taux: string, locale: string) =>
+  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
+    Number(taux),
+  );
+
+/**
+ * De l'argent reçu, ou rendu quand la note est annulée : un fait daté, qui s'ajoute et ne se
+ * corrige pas. Reçu, il dit aussi ce que le client a retenu : la base propose l'assiette, calcule
+ * la retenue et l'argent qui reste à recevoir ; l'écran ne calcule rien.
+ */
 function FormulaireEncaissement({
   facture,
-  reste,
+  rendre,
   today,
   onFait,
   onErreur,
 }: {
   facture: FactureHonorairesDossier;
-  reste: string;
+  rendre: boolean;
   today: string;
   onFait: () => void;
   onErreur: (e: unknown) => void;
 }) {
   const { t, locale } = useI18n();
+  const reste = rendre ? facture.aRendre : facture.reste;
+  const depuis = (rendre ? facture.annuleeLe : facture.emiseLe) ?? today;
   const [montantSaisi, setMontantSaisi] = useState(reste);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(depuis > today ? depuis : today);
   const [moyen, setMoyen] = useState("virement");
   const [reference, setReference] = useState("");
-  // Un encaissement part une fois (E-01) : le verrou se pose au clic, il se lève à la réponse.
   // L'écran dit lui-même un montant hors limites, dans sa langue : pas la bulle du navigateur.
   const [horsLimites, setHorsLimites] = useState<string | null>(null);
 
-  const encaisser = useGesteUnique({
-    mutationFn: () =>
-      office().honoraires.encaisser({
+  /* ---- ce que le client a retenu */
+  const [retient, setRetient] = useState(false);
+  const [codeChoisi, setCodeChoisi] = useState<string | null>(null);
+  const [avecTva, setAvecTva] = useState(true);
+  const [assiettes, setAssiettes] = useState<Record<string, string>>({});
+  const [certificat, setCertificat] = useState({ reference: "", le: "" });
+  const [possibles, setPossibles] = useState<ReglementHonoraires["possibles"]>([]);
+  const surLImpot = possibles.filter((p) => p.famille === "ir");
+  const surLaTva = possibles.find((p) => p.famille === "tva");
+  const code = codeChoisi ?? (surLImpot.find((p) => p.parDefaut) ?? surLImpot[0])?.code ?? "";
+  const retenues = !retient
+    ? []
+    : [
+        ...(code ? [{ code, assiette: assiettes["ir"] ?? null }] : []),
+        ...(surLaTva && avecTva
+          ? [{ code: surLaTva.code, assiette: assiettes["tva"] ?? null }]
+          : []),
+      ];
+  const reglement = useQuery({
+    queryKey: ["cab-hono-reglement", facture.id, date, montantSaisi, retenues, locale],
+    queryFn: () =>
+      office().honoraires.calculerReglement({
         factureId: facture.id,
-        montant: montantSaisi,
         encaisseLe: date,
-        moyen,
-        reference: reference.trim() || null,
+        regle: montantSaisi,
+        retenues,
+        locale,
       }),
+    enabled: !rendre && date !== "" && refusDuMontant(montantSaisi, reste) === null,
+    placeholderData: keepPreviousData,
+    retry: false,
+    // Un règlement inscrit change le calcul suivant : rien ne se garde d'une ouverture à l'autre.
+    gcTime: 0,
+  });
+  useEffect(() => {
+    if (reglement.data) setPossibles(reglement.data.possibles);
+  }, [reglement.data]);
+  const calcule = retenues.length > 0 ? reglement.data : undefined;
+  // Tant que la base n'a pas répondu à CETTE saisie, rien ne part.
+  const enAttente = retenues.length > 0 && (reglement.isPlaceholderData || !reglement.isSuccess);
+
+  // Un mouvement part une fois (E-01) : le verrou se pose au clic, il se lève à la réponse.
+  const enregistrer = useGesteUnique({
+    mutationFn: async () => {
+      const commun = { factureId: facture.id, moyen, reference: reference.trim() || null };
+      if (rendre) {
+        await office().honoraires.rendre({ ...commun, montant: montantSaisi, renduLe: date });
+        return;
+      }
+      await office().honoraires.encaisser({
+        ...commun,
+        montant: calcule ? calcule.argent : montantSaisi,
+        encaisseLe: date,
+        ...(calcule
+          ? {
+              retenues: calcule.retenues.map((r) => ({ code: r.code, assiette: r.assiette })),
+              certificat:
+                certificat.reference.trim() || certificat.le
+                  ? { reference: certificat.reference.trim(), le: certificat.le }
+                  : null,
+            }
+          : {}),
+      });
+    },
     onSuccess: onFait,
     onError: onErreur,
   });
+  const champAssiette = (famille: string) => (
+    <label className="block">
+      <span className={ETIQUETTE}>{t("cab.hono.retenue.assiette")}</span>
+      <input
+        type="number"
+        min="0.001"
+        step="0.001"
+        value={
+          assiettes[famille] ?? calcule?.retenues.find((r) => r.famille === famille)?.assiette ?? ""
+        }
+        onChange={(e) => {
+          const saisie = e.target.value;
+          setAssiettes(({ [famille]: _, ...autres }) =>
+            saisie === "" ? autres : { ...autres, [famille]: saisie },
+          );
+        }}
+        className={cn(CHAMP, "num mt-1.5 w-full text-end")}
+      />
+    </label>
+  );
+  const lu = (valeur: string | undefined) =>
+    valeur === undefined ? "—" : `${montant(valeur, locale)} ${facture.devise}`;
+  const montantRetenu = (famille: string) => (
+    <div>
+      <p className={ETIQUETTE}>{t("cab.hono.retenue.retenu")}</p>
+      <p className="num mt-1.5 py-1.5 text-[12.5px]">
+        {lu(calcule?.retenues.find((r) => r.famille === famille)?.montant)}
+      </p>
+    </div>
+  );
 
   return (
     <form
@@ -818,7 +1241,7 @@ function FormulaireEncaissement({
         }
         if (refus === "trop") {
           setHorsLimites(
-            t("refus.honoraires.trop_percu", {
+            t(rendre ? "refus.honoraires.trop_rendu" : "refus.honoraires.trop_percu", {
               montant: montant(montantSaisi, locale),
               reste: montant(reste, locale),
             }),
@@ -826,13 +1249,15 @@ function FormulaireEncaissement({
           return;
         }
         setHorsLimites(null);
-        encaisser.mutate();
+        enregistrer.mutate();
       }}
       noValidate
       className="border-b border-border bg-card p-4"
     >
       <p className={ETIQUETTE}>
-        {t("cab.hono.encaisser.titre", { reste: `${montant(reste, locale)} ${facture.devise}` })}
+        {t(rendre ? "cab.hono.rendre.titre" : "cab.hono.encaisser.titre", {
+          reste: `${montant(reste, locale)} ${facture.devise}`,
+        })}
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-4">
         <label className="block">
@@ -853,6 +1278,7 @@ function FormulaireEncaissement({
           <input
             type="date"
             required
+            min={depuis}
             value={date}
             onChange={(e) => setDate(e.target.value)}
             className={cn(CHAMP, "num mt-1.5 w-full")}
@@ -881,15 +1307,92 @@ function FormulaireEncaissement({
           />
         </label>
       </div>
+
+      {possibles.length > 0 ? (
+        <fieldset className="mt-4 border-t border-border pt-3">
+          <label className="flex items-center gap-2 text-[12.5px]">
+            <input
+              type="checkbox"
+              checked={retient}
+              onChange={(e) => setRetient(e.target.checked)}
+            />
+            {t("cab.hono.retenue")}
+          </label>
+          {retient ? (
+            <>
+              <p className="mt-1 text-[11px] text-muted-foreground">{t("cab.hono.retenue.lede")}</p>
+              {surLImpot.length > 0 ? (
+                <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                  <label className="block sm:col-span-2">
+                    <span className={ETIQUETTE}>{t("cab.hono.retenue.source")}</span>
+                    <select
+                      value={code}
+                      onChange={(e) => setCodeChoisi(e.target.value)}
+                      className={cn(CHAMP, "mt-1.5 w-full")}
+                    >
+                      {surLImpot.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {tauxLisible(p.taux, locale)} · {p.libelle}
+                        </option>
+                      ))}
+                      <option value="">—</option>
+                    </select>
+                  </label>
+                  {code ? champAssiette("ir") : null}
+                  {code ? montantRetenu("ir") : null}
+                </div>
+              ) : null}
+              {surLaTva ? (
+                <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                  <label className="flex items-center gap-2 self-end py-1.5 text-[12.5px] sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={avecTva}
+                      onChange={(e) => setAvecTva(e.target.checked)}
+                    />
+                    <span>
+                      {t("cab.hono.retenue.tva")}{" "}
+                      <span className="num">{tauxLisible(surLaTva.taux, locale)}</span>
+                    </span>
+                  </label>
+                  {avecTva ? champAssiette("tva") : null}
+                  {avecTva ? montantRetenu("tva") : null}
+                </div>
+              ) : null}
+              <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                <ChampsDuCertificat
+                  reference={certificat.reference}
+                  le={certificat.le}
+                  onReference={(v) => setCertificat((c) => ({ ...c, reference: v }))}
+                  onDate={(v) => setCertificat((c) => ({ ...c, le: v }))}
+                />
+                <div className="sm:col-span-2">
+                  <p className={ETIQUETTE}>{t("cab.hono.retenue.argent")}</p>
+                  <p className="num mt-1.5 text-[15px] font-medium text-signal-ok">
+                    {lu(calcule?.argent)}
+                  </p>
+                </div>
+              </div>
+            </>
+          ) : null}
+        </fieldset>
+      ) : null}
+
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={encaisser.isPending} className={BOUTON_ENCRE}>
-          {t("cab.hono.encaisser.valider")}
+        <button
+          type="submit"
+          disabled={enregistrer.isPending || enAttente}
+          className={BOUTON_ENCRE}
+        >
+          {t(rendre ? "cab.hono.rendre" : "cab.hono.encaisser.valider")}
         </button>
-        <span className="text-[11px] text-muted-foreground">{t("cab.hono.encaisser.note")}</span>
+        <span className="text-[11px] text-muted-foreground">
+          {t(rendre ? "cab.hono.rendre.note" : "cab.hono.encaisser.note")}
+        </span>
       </div>
-      {horsLimites ? (
+      {(horsLimites ?? (retient && reglement.isError)) ? (
         <p role="alert" className="mt-2 text-[12px] text-signal-stop">
-          {horsLimites}
+          {horsLimites ?? texteDeLErreur(reglement.error, OU, t("common.error"))}
         </p>
       ) : null}
     </form>

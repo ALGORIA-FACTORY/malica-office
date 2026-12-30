@@ -25,6 +25,7 @@ import pg from "pg";
 import {
   brouillonDEssai,
   enPersonne,
+  identifierPourUneNote,
   monterLeMondeDesNotes,
   refusDuGeste,
   reglerLesNotes,
@@ -42,6 +43,8 @@ interface Monde extends MondeDesNotes {
   autre: string;
   noteConfiee: string;
   noteHors: string;
+  /** Une note s'encaisse entre le jour de son émission et aujourd'hui. */
+  emiseLe: string;
 }
 
 async function monter(db: pg.PoolClient): Promise<Monde> {
@@ -56,6 +59,7 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
     [m.client],
   );
   const autre = rows[0]!.id;
+  await identifierPourUneNote(db, autre);
   await db.query(
     `insert into identity.engagements (pme_org_id, cabinet_org_id, status, starts_on)
      values ($1, $2, 'actif', current_date)`,
@@ -95,11 +99,14 @@ async function monter(db: pg.PoolClient): Promise<Monde> {
     ]);
   await mandat(m.client);
   await mandat(autre);
+  const noteConfiee = await note(m.client);
+  const { emiseLe } = await rpc<{ emiseLe: string }>(db, "honoraires", "facture", [noteConfiee]);
   return {
     ...m,
     assistante,
     autre,
-    noteConfiee: await note(m.client),
+    noteConfiee,
+    emiseLe,
     noteHors: await note(autre),
   };
 }
@@ -146,11 +153,14 @@ function gestesDeFacturation(m: Monde, brouillon: string): Record<string, unknow
     modifierBrouillon: [{ id: brouillon, periodeDu, periodeAu, tauxTvaCode, lignes }],
     emettre: [brouillon],
     supprimerBrouillon: [brouillon],
+    qualifierLeClient: [
+      { cabinetTenantId: m.cabinet, clientTenantId: m.client, statut: "particulier" },
+    ],
   };
 }
 
-const encaissement = (factureId: string): unknown[] => [
-  { factureId, montant: "1", encaisseLe: "2026-12-03", moyen: "virement", reference: null },
+const encaissement = (m: Monde, factureId: string): unknown[] => [
+  { factureId, montant: "1", encaisseLe: m.emiseLe, moyen: "virement", reference: null },
 ];
 
 /** Le mandat et l'avoir engagent la signature de l'expert-comptable. */
@@ -240,7 +250,7 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
             {
               factureId: m.noteHors,
               montant: "1",
-              encaisseLe: "2026-12-03",
+              encaisseLe: m.emiseLe,
               moyen: "virement",
               reference: null,
             },
@@ -248,6 +258,42 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
           "refus.introuvable.facture",
         ],
         ["avoir", [m.noteHors], "refus.introuvable.facture"],
+        [
+          "calculerReglement",
+          [
+            {
+              factureId: m.noteHors,
+              encaisseLe: m.emiseLe,
+              regle: null,
+              retenues: [],
+              locale: "fr",
+            },
+          ],
+          "refus.introuvable.facture",
+        ],
+        [
+          "recevoirCertificat",
+          [{ encaissementId: m.noteHors, reference: "C-1", le: m.emiseLe }],
+          "refus.introuvable.facture",
+        ],
+        [
+          "rendre",
+          [
+            {
+              factureId: m.noteHors,
+              montant: "1",
+              renduLe: m.emiseLe,
+              moyen: "virement",
+              reference: null,
+            },
+          ],
+          "refus.introuvable.facture",
+        ],
+        [
+          "qualifierLeClient",
+          [{ cabinetTenantId: m.cabinet, clientTenantId: m.autre, statut: "particulier" }],
+          "refus.geste.non_permis",
+        ],
         [
           "definirMandat",
           [
@@ -285,11 +331,55 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
       )[0]!.id;
       for (const [methode, args] of Object.entries({
         ...gestesDeFacturation(m, brouillon),
-        encaisser: encaissement(m.noteConfiee),
+        encaisser: encaissement(m, m.noteConfiee),
         ...gestesDuResponsable(m, mandat),
       })) {
         assert.equal(await refusSansEffet(db, methode, args), "refus.geste.non_permis", methode);
       }
+    });
+  });
+
+  it("rendre l'argent d'une note et inscrire un certificat suivent le droit d'encaisser", async () => {
+    await aBlanc(async (db, m) => {
+      await enPersonne(db, m.expert);
+      await rpc(db, "honoraires", "encaisser", encaissement(m, m.noteConfiee));
+      const note = await rpc<{ encaissements: Array<{ id: string }> }>(
+        db,
+        "honoraires",
+        "facture",
+        [m.noteConfiee],
+      );
+      const gestes: Array<[string, unknown[]]> = [
+        [
+          "recevoirCertificat",
+          [{ encaissementId: note.encaissements[0]!.id, reference: "C-1", le: m.emiseLe }],
+        ],
+        [
+          "rendre",
+          [
+            {
+              factureId: m.noteConfiee,
+              montant: "1",
+              renduLe: m.emiseLe,
+              moyen: "virement",
+              reference: null,
+            },
+          ],
+        ],
+      ];
+      await enPersonne(db, m.assistante);
+      for (const [methode, args] of gestes)
+        assert.equal(await refusSansEffet(db, methode, args), "refus.geste.non_permis", methode);
+      await enPersonne(db, m.expert);
+      await rpc(db, "acces", "reglerUnDroit", [
+        m.cabinet,
+        { membre: m.assistante },
+        "honoraires.encaisser",
+        true,
+      ]);
+      await enPersonne(db, m.assistante);
+      for (const [methode, args] of gestes)
+        assert.notEqual(await refusSansEffet(db, methode, args), "refus.geste.non_permis", methode);
     });
   });
 
@@ -314,7 +404,7 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
       for (const [methode, args] of facturation)
         assert.equal(await refus(methode, args), null, methode);
       assert.equal(
-        await refus("encaisser", encaissement(m.noteConfiee)),
+        await refus("encaisser", encaissement(m, m.noteConfiee)),
         "refus.geste.non_permis",
         "facturer n'ouvre pas l'encaissement",
       );
@@ -326,8 +416,11 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
       );
 
       await regler("honoraires.encaisser", true);
-      assert.equal(await refus("encaisser", encaissement(m.noteConfiee)), null);
-      assert.equal(await refus("encaisser", encaissement(m.noteHors)), "refus.introuvable.facture");
+      assert.equal(await refus("encaisser", encaissement(m, m.noteConfiee)), null);
+      assert.equal(
+        await refus("encaisser", encaissement(m, m.noteHors)),
+        "refus.introuvable.facture",
+      );
 
       const mandat = (
         await rpc<Array<{ id: string }>>(db, "honoraires", "mandats", [m.cabinet])
@@ -359,7 +452,7 @@ describe("les honoraires suivent le périmètre du dossier", { skip: !pool }, ()
       )[0]!.id;
       for (const [methode, args] of Object.entries({
         ...gestesDeFacturation(m, brouillon),
-        encaisser: encaissement(m.noteConfiee),
+        encaisser: encaissement(m, m.noteConfiee),
         ...gestesDuResponsable(m, mandat),
       })) {
         assert.equal(await refusSansEffet(db, methode, args), null, methode);

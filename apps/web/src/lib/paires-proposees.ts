@@ -10,7 +10,24 @@ import type {
   BankStatementLine,
   SocleParams,
 } from "@malica/socle/ports/repositories";
-import { computeRapprochement } from "@malica/socle/engines/banque/rapprochement";
+import {
+  computeRapprochement,
+  ecrituresPossibles,
+} from "@malica/socle/engines/banque/rapprochement";
+
+const aPlat = (l: BankStatementLine | BankBookLine) => ({
+  id: l.id,
+  at: l.at,
+  label: l.label,
+  montant: l.montant,
+  reference: l.reference,
+});
+const reglages = (devise: string, params: SocleParams) => ({
+  currency: devise,
+  decimals: params.moneyDecimals,
+  toleranceJours: params.rapprochementToleranceJours,
+  toleranceMontant: params.rapprochementToleranceMontant,
+});
 
 /** `null` : rien à apparier d'un côté ou de l'autre. */
 export function pairesProposees(
@@ -19,25 +36,24 @@ export function pairesProposees(
   devise: string,
   params: SocleParams,
 ): ReturnType<typeof computeRapprochement> | null {
-  const aPlat = (l: BankStatementLine | BankBookLine) => ({
-    id: l.id,
-    at: l.at,
-    label: l.label,
-    montant: l.montant,
-    reference: l.reference,
-  });
   const bank = lignes.filter((l) => l.status === "ouverte").map(aPlat);
   const book = ecritures.filter((b) => !b.lettree).map(aPlat);
   if (bank.length === 0 || book.length === 0) return null;
-  return computeRapprochement(
-    {
-      currency: devise,
-      decimals: params.moneyDecimals,
-      toleranceJours: params.rapprochementToleranceJours,
-      toleranceMontant: params.rapprochementToleranceMontant,
-    },
-    bank,
-    book,
+  return computeRapprochement(reglages(devise, params), bank, book);
+}
+
+/** Ce que chaque ligne ouverte peut rejoindre au journal, quelle que soit la date. */
+export function ecrituresALaMain(
+  lignes: readonly BankStatementLine[],
+  ecritures: readonly BankBookLine[],
+  devise: string,
+  params: SocleParams,
+): ReadonlyMap<string, ReturnType<typeof ecrituresPossibles>> {
+  const book = ecritures.filter((b) => !b.lettree).map(aPlat);
+  return new Map(
+    lignes
+      .filter((l) => l.status === "ouverte")
+      .map((l) => [l.id, ecrituresPossibles(reglages(devise, params), aPlat(l), book)]),
   );
 }
 

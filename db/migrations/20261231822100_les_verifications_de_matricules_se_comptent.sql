@@ -394,6 +394,10 @@ AS $function$
   union all
   select * from plateforme.a_traiter_des_reglages_manquants()
   union all
+  select * from plateforme.a_traiter_de_la_periode_creditee()
+  union all
+  select * from plateforme.a_traiter_de_la_facture_a_corriger()
+  union all
   select * from plateforme.a_traiter_des_verifications()
 $function$;
 

@@ -229,6 +229,41 @@ describe("envoyer un procès-verbal", () => {
   });
 });
 
+describe("un client dont le mandat est terminé", () => {
+  beforeEach(() => {
+    pvs = [...pvs, pv("dar", "d", { decisions: "Clore les comptes" })];
+    serveur.repond({
+      "supervision.listClients": [
+        client("a", "Atlas"),
+        { ...client("d", "Dar"), engagementStatus: "termine", archive: true },
+      ],
+    });
+  });
+
+  it("ses procès-verbaux se relisent et s'exportent, rien ne s'y écrit", async () => {
+    ouvrir();
+    await choisir("Dar");
+    await screen.findByText("Mandat terminé · lecture seule");
+    expect(screen.queryByRole("button", { name: "Nouveau PV" })).toBeNull();
+    const fenetre = within(await ouvrirLePv("dar"));
+    expect(fenetre.getByText("Le mois est calme.")).toBeTruthy();
+    expect(fenetre.getByText("Clore les comptes")).toBeTruthy();
+    expect(fenetre.queryByRole("textbox")).toBeNull();
+    expect(
+      fenetre
+        .getAllByRole<HTMLButtonElement>("button")
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    ).toEqual(["Fermer", "Exporter PDF"]);
+  });
+
+  it("il ne se propose pas pour un nouveau procès-verbal", async () => {
+    ouvrir();
+    fireEvent.click(await screen.findByRole("button", { name: "Nouveau PV" }));
+    const choix = within(await screen.findByRole("dialog")).getByRole("combobox");
+    expect([...choix.children].map((o) => o.textContent)).toEqual(["—", "Atlas"]);
+  });
+});
+
 describe("rédiger un procès-verbal", () => {
   it("la rédaction interrompue reprend le même, sans en créer un second", async () => {
     serveur.tombe("malica.redigerLePv");

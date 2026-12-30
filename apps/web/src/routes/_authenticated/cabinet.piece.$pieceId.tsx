@@ -54,12 +54,8 @@ import {
   ControlesDeLaChemise,
   GestesDuReleve,
   RapprochementDuReleve,
-  useEnvoiAuRapprochement,
 } from "@/components/malica/revue-par-chemise";
-import {
-  RetenueDuReglement,
-  SAISIE_DE_RETENUE_VIDE,
-} from "@/components/malica/retenue-du-reglement";
+import { RetenueDuReglement } from "@/components/malica/retenue-du-reglement";
 import { VersionPrecedente } from "@/components/malica/version-precedente";
 import { type MiseEnForme } from "@/lib/ecran-de-la-famille";
 import { estUnReleve, titreDeLaChemise, toutEstRenseigne } from "@/lib/revue-par-chemise";
@@ -111,6 +107,8 @@ import { apresLaReponse } from "@/lib/demande-sur-piece";
 import { doutesOuverts, LISTE_DES_DOUTES } from "@/lib/doutes-de-lecture";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import { estUnIdentifiant } from "@/lib/identifiant";
+import { SAISIE_DE_RETENUE_VIDE } from "@/lib/saisie-de-retenue";
+import { useEnvoiAuRapprochement } from "@/hooks/use-envoi-au-rapprochement";
 
 export const Route = createFileRoute("/_authenticated/cabinet/piece/$pieceId")({
   staticData: { titre: "cab.review.document" },

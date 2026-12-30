@@ -461,6 +461,8 @@ type DonneesDeLaFiche = {
   etat: EtatDuClient | undefined;
   lectureDeLEtat?: LectureSuivie & { readonly isSuccess: boolean };
   mandat: MandatHonoraires | undefined;
+  /** L'onglet du mandat dit lui-même sa panne ; ici, elle éteint son point orange. */
+  lectureDuMandat?: { readonly isSuccess: boolean };
   offres: readonly OffreAuCatalogue[];
   expert: boolean;
   annoncer: (texte: string) => void;
@@ -484,10 +486,12 @@ export function ContenuDeLaFiche({
 }) {
   const { client, etat, mandat, offres, expert, annoncer, societesDeLaLicence } = donnees;
   const parLaLicence = donnees.parLaLicence ?? null;
-  const { lectureDeLEtat } = donnees;
+  const { lectureDeLEtat, lectureDuMandat } = donnees;
   const etatInconnu = !etat && lectureDeLEtat?.isSuccess === false;
   const { t } = useI18n();
   const { org } = useCabinet();
+  // Le mandat se fixe avec son droit ; la base refuse les autres.
+  const droits = useMonAcces(org.id).data?.droits ?? [];
   // L'onglet « Factures » est celui des notes d'honoraires : éteintes à la
   // tour, il disparaît, et une adresse qui le demandait ouvre la société.
   const notes = useNotesDHonoraires();
@@ -533,10 +537,10 @@ export function ContenuDeLaFiche({
             id: "mandat",
             titre: t("cab.cli.onglet.mandat"),
             icone: FileSignature,
-            alerte: !mandat,
-            grise: greyeExterne,
+            alerte: !mandat && lectureDuMandat?.isSuccess !== false,
+            grise: greyeExterne ?? (notes.lecture.isError ? t("common.error") : undefined),
             // Le mandat facture les honoraires : tant que la tour ne les ouvre pas, « Bientôt ».
-            bientot: !notes.ouvertes,
+            bientot: !notes.ouvertes && !notes.lecture.isError,
           },
           {
             id: "abo",
@@ -557,6 +561,7 @@ export function ContenuDeLaFiche({
             : []),
         ]}
       />
+      <LectureEnEchec lectures={[notes.lecture]} ou="components/malica/clients/fiche-client" />
       <div className="pt-6">
         {onglet !== "dossier" && lectureDeLEtat ? (
           <div className="mb-5 empty:hidden">
@@ -587,7 +592,7 @@ export function ContenuDeLaFiche({
             societes={societesDeLaLicence}
           />
         ) : onglet === "mandat" ? (
-          expert ? (
+          droits.includes("honoraires.mandat") ? (
             <>
               <LettreAuConfrere cabinetId={org.id} clientTenantId={client.tenantId} />
               <MandatDuClient clientTenantId={client.tenantId} clientName={client.name} />

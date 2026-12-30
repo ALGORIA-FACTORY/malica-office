@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant } from "@/lib/lisible";
-import { CHIFFRES_PV, SOURCES_PV } from "@/lib/pv-chiffres";
+import { CHIFFRES_PV, sourceDuChiffre } from "@/lib/pv-chiffres";
 import { office } from "@/verticals/malica-office/composition";
 
 /** Les livrables déjà publiés, jamais une copie d'un brouillon du cabinet. */
@@ -93,9 +93,7 @@ export function LivrablesRecus({ tenantId }: { tenantId: string }) {
                             ? `${montant(c.valeur, locale)} ${c.devise ?? ""}`
                             : c.valeur}
                         </td>
-                        <td className="text-end">
-                          {SOURCES_PV[c.source] ? t(SOURCES_PV[c.source]!) : c.source}
-                        </td>
+                        <td className="text-end">{t(sourceDuChiffre(c.source))}</td>
                       </tr>
                     ))}
                   </tbody>

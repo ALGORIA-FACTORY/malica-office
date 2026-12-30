@@ -17,6 +17,7 @@ import { Fleche } from "@/components/malica/fleche";
 import { Aide } from "@/components/malica/aide";
 import { usePme } from "@/components/malica/pme-context";
 import { usePhraseDAttente } from "@/hooks/use-envoi-application-fermee";
+import { useReseau } from "@/hooks/use-reseau";
 import { useI18n, type MessageKey } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import {
@@ -160,7 +161,10 @@ function Ligne({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon }) {
 function LigneDEnvoi({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon }) {
   const { t, locale } = useI18n();
   const { file } = usePme();
-  const etat = t(`pme.file.etat.${e.etat}` as MessageKey, {
+  const { enLigne } = useReseau();
+  // Avec du réseau, ce qui part seul n'attend pas le réseau : l'envoi se fait, ou se reprend.
+  const enEnvoi = enLigne && e.etat === "a_envoyer" && partiraSeul(e);
+  const etat = t(`pme.file.etat.${enEnvoi ? "enregistree" : e.etat}` as MessageKey, {
     raison: direUnRefus(e.derniereErreur ?? ""),
   });
   const jour = new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(

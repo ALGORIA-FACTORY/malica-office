@@ -181,6 +181,8 @@ describe("la fiscalité ne s'écrit jamais en dur", () => {
           // leur facture, demandée à `date_fiscale('recharge')` ; avec une période, il reprend son devis.
           "facturation.reglement_chiffrer",
           "facturation.releve_etablir",
+          // Une facture corrigée garde les dates de la première, donc sa fiscalité.
+          "facturation.remplacement_chiffrer",
           "facturation.une_facture_nait_a_la_fiscalite_de_sa_periode",
         ],
       );

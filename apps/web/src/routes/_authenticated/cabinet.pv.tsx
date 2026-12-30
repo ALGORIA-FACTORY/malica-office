@@ -37,7 +37,7 @@ import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { finDuMois } from "@malica/socle/exercice";
 import { jourLocal, montant } from "@/lib/lisible";
-import { CHIFFRES_PV as CHIFFRES, SOURCES_PV as SOURCES } from "@/lib/pv-chiffres";
+import { CHIFFRES_PV as CHIFFRES, sourceDuChiffre } from "@/lib/pv-chiffres";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { CollabRepository, PvChiffre, PvReunion } from "@malica/socle/ports/repositories";
@@ -111,6 +111,9 @@ function CabinetPv() {
     ? pvs.data.filter((p) => dossier === null || p.clientTenantId === dossier.id)
     : [];
 
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const enArchive = (id: string | null) =>
+    (clients.data ?? []).some((c) => c.tenantId === id && c.engagementStatus !== "actif");
   const nomDe = (id: string | null) =>
     id ? ((clients.data ?? []).find((c) => c.tenantId === id)?.name ?? "") : "";
   const dateLongue = (iso: string) =>
@@ -243,18 +246,22 @@ function CabinetPv() {
     <div className="cb-page">
       <EnteteDesLivres
         gestes={
-          <button
-            type="button"
-            className="cb-bouton"
-            data-plein=""
-            onClick={() => {
-              setForm((f) => ({ ...f, clientTenantId: dossier?.id ?? "" }));
-              setNouveau(true);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            {t("cab.pv.nouveau")}
-          </button>
+          enArchive(dossier?.id ?? null) ? (
+            <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+          ) : (
+            <button
+              type="button"
+              className="cb-bouton"
+              data-plein=""
+              onClick={() => {
+                setForm((f) => ({ ...f, clientTenantId: dossier?.id ?? "" }));
+                setNouveau(true);
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              {t("cab.pv.nouveau")}
+            </button>
+          )
         }
       />
 
@@ -339,6 +346,7 @@ function CabinetPv() {
             pv={pv}
             client={nomDe(pv.clientTenantId)}
             logo={logo.adresse}
+            lectureSeule={enArchive(pv.clientTenantId)}
             enCours={enCours}
             redaction={rerediger.isPending || creer.isPending}
             dateCourte={dateCourte}
@@ -370,11 +378,13 @@ function CabinetPv() {
                 className={cn(CHAMP, "mt-1.5")}
               >
                 <option value="">—</option>
-                {(clients.data ?? []).map((c) => (
-                  <option key={c.tenantId} value={c.tenantId}>
-                    {c.name}
-                  </option>
-                ))}
+                {(clients.data ?? [])
+                  .filter((c) => !enArchive(c.tenantId))
+                  .map((c) => (
+                    <option key={c.tenantId} value={c.tenantId}>
+                      {c.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label className="block">
@@ -452,6 +462,7 @@ function DocumentPv({
   pv,
   client,
   logo,
+  lectureSeule,
   enCours,
   redaction,
   dateCourte,
@@ -464,6 +475,8 @@ function DocumentPv({
   client: string;
   /** Le logo de l'organisation qui rédige, en tête du PV imprimé ; null tant qu'aucun n'est posé. */
   logo: string | null;
+  /** Mandat terminé : le procès-verbal se relit et s'exporte, rien ne s'y écrit. */
+  lectureSeule: boolean;
   enCours: boolean;
   redaction: boolean;
   dateCourte: (iso: string) => string;
@@ -474,7 +487,8 @@ function DocumentPv({
   onEnregistrer: (input: SaisieDuPv) => void;
 }) {
   const { t, locale } = useI18n();
-  const brouillon = pv.statut !== "envoye";
+  const envoye = pv.statut === "envoye";
+  const modifiable = !envoye && !lectureSeule;
   const [reprise, setReprise] = useState(false);
   const [sections, setSections] = useState(pv.sections);
   const [decisions, setDecisions] = useState(pv.decisions ?? "");
@@ -513,7 +527,6 @@ function DocumentPv({
   const valeurDe = (c: PvChiffre) =>
     c.genre === "montant" ? `${montant(c.valeur, locale)} ${c.devise ?? ""}`.trim() : c.valeur;
   const libelleDe = (c: PvChiffre) => (CHIFFRES[c.label] ? t(CHIFFRES[c.label]!) : c.label);
-  const sourceDe = (c: PvChiffre) => (SOURCES[c.source] ? t(SOURCES[c.source]!) : c.source);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
@@ -629,7 +642,7 @@ function DocumentPv({
                     <td className="py-1.5 pe-3 text-text-2">{libelleDe(c)}</td>
                     <td className="num py-1.5 text-end font-medium">{valeurDe(c)}</td>
                     <td className="whitespace-nowrap py-1.5 ps-3.5 text-end text-[9px] font-semibold uppercase tracking-[0.14em] text-signal-info">
-                      {sourceDe(c)}
+                      {t(sourceDuChiffre(c.source))}
                     </td>
                   </tr>
                 ))}
@@ -658,7 +671,7 @@ function DocumentPv({
         ) : null}
 
         <div className="flex flex-col gap-2">
-          {brouillon ? (
+          {modifiable ? (
             <button
               type="button"
               className={BOUTON_ENCRE}
@@ -667,6 +680,8 @@ function DocumentPv({
             >
               {t("cab.pv.envoyer")}
             </button>
+          ) : !envoye ? (
+            <p className="cb-surtitre">{t("cab.archive.badge")}</p>
           ) : (
             <>
               <p className="num border border-signal-ok px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-signal-ok">
@@ -683,7 +698,7 @@ function DocumentPv({
           >
             {t("cab.pv.exporter")}
           </button>
-          {brouillon ? (
+          {modifiable ? (
             <>
               <button
                 type="button"
@@ -709,7 +724,7 @@ function DocumentPv({
           <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             {t("cab.pv.decisions.titre")}
           </p>
-          {brouillon ? (
+          {modifiable ? (
             <>
               <textarea
                 rows={4}

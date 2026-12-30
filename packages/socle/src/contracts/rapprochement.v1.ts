@@ -51,6 +51,8 @@ export const RapprochementV1 = z.object({
   tolerance_jours: z.number().int().min(0),
   tolerance_montant: decimalString,
   paires: z.array(RapprochementPaire),
+  /** Les lignes que plusieurs écritures expliquent aussi bien : une personne choisit. */
+  ambigues: z.array(z.object({ bank_id: z.string(), book_ids: z.array(z.string()) })),
   bank_orphelines: z.array(z.string()),
   book_orphelines: z.array(z.string()),
   totals: z.object({
