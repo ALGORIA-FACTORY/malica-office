@@ -317,15 +317,19 @@ export function RefusDuRappel({ g }: { g: GestesDeLaPiece }) {
  * (« La transmettre finalement », qui ne se ferme jamais tant que le circuit offre l'envoi) ; ou
  * la décision encore à prendre. `sobre` : un écran sans paragraphe d'explication. `dejaDemandee` :
  * la carte du haut pose déjà la question de l'envoi, elle ne se répète pas ici (26 décembre 2026).
+ * Avec un `jugement`, l'envoi au comptable attend le contrôle de la lecture, comme la décision
+ * (`decisionSelonLeJugement`) : la carte du haut dit la panne et la relance.
  */
 export function CarteDuCircuit({
   g,
   sobre = false,
   dejaDemandee = false,
+  jugement,
 }: {
   g: GestesDeLaPiece;
   sobre?: boolean;
   dejaDemandee?: boolean;
+  jugement?: JugementDeLaLecture;
 }) {
   const { t, locale } = useI18n();
   const { faits, statut, cabinet, rappeler, demandeDeRappel, dernierFaitDuRappel, envoiVers } = g;
@@ -372,6 +376,7 @@ export function CarteDuCircuit({
       </div>
     );
   const { versLeComptable, garderIci, resteIci } = g;
+  const sansControle = Boolean(jugement?.illisible || jugement?.enCours);
   if (
     !cabinet ||
     !(faits.vis === "partage"
@@ -423,6 +428,7 @@ export function CarteDuCircuit({
             fait={t("pme.transmettre.action")}
             enCours={versLeComptable.isPending}
             faitLe={0}
+            incomplet={sansControle}
             classe="f-bouton pr"
             onClick={() => versLeComptable.mutate()}
           />
@@ -439,7 +445,7 @@ export function CarteDuCircuit({
               fait={t("pme.transmettre.action")}
               enCours={versLeComptable.isPending}
               faitLe={0}
-              incomplet={Boolean(garderIci?.isPending)}
+              incomplet={sansControle || Boolean(garderIci?.isPending)}
               classe="pr"
               onClick={() => versLeComptable.mutate()}
             />

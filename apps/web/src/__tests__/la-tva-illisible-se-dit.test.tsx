@@ -71,4 +71,11 @@ describe("la TVA du mois", () => {
     await laPanneSeDit();
     expect(screen.queryByText(fr["common.loading"])).toBeNull();
   });
+
+  it("aucune règle en vigueur pour le pays : l'écran le dit au lieu de charger sans fin", async () => {
+    simulerLeServeur({ ...SAIN, "referentiel.activePack": null });
+    monterLEcran(Route, { societe: { packId: null } });
+    expect((await screen.findByRole("alert")).textContent).toContain(fr["refus.pays.sans_regles"]);
+    expect(screen.queryByText(fr["common.loading"])).toBeNull();
+  });
 });

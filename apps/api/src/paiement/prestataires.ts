@@ -399,14 +399,19 @@ export const ECRANS_DE_RETOUR = {
   cabinet: (paiementId: string) => `/cabinet/payer/${encodeURIComponent(paiementId)}`,
 } as const;
 
-/** L'adresse où le client revient de la page du prestataire — une règle, pour tous. */
+/**
+ * L'adresse où le client revient de la page du prestataire — une règle, pour tous. `comptabilite` :
+ * celle qui paie, pour rouvrir la sienne à qui en a plusieurs (`?societe=`).
+ */
 export function adresseDeRetour(
   urlPublique: string,
   ecran: keyof typeof ECRANS_DE_RETOUR,
   paiementId: string,
+  comptabilite: string | null = null,
 ): string {
   const adresse = new URL(`${urlPublique}${ECRANS_DE_RETOUR[ecran](paiementId)}`);
   adresse.searchParams.set("paiement", paiementId);
+  if (comptabilite) adresse.searchParams.set("societe", comptabilite);
   return adresse.toString();
 }
 

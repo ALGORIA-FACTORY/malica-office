@@ -2554,7 +2554,8 @@ function PieceScreen() {
     jugement,
   );
   const transmissionSeule = !auProprietaire && !(g.recu && g.statut);
-  const decision: DecisionDeLaPiece =
+  // Sans date, la date se demande d'abord ; un contrôle en échec se dit avec elle, jamais après.
+  const decisionDeLaDate = decisionSelonLeJugement(
     !priseEnCharge && dateAbsente
       ? {
           ton: "am",
@@ -2567,6 +2568,12 @@ function PieceScreen() {
             },
           ],
         }
+      : null,
+    jugement,
+  );
+  const decision: DecisionDeLaPiece =
+    !priseEnCharge && dateAbsente && decisionDeLaDate
+      ? decisionDeLaDate
       : !priseEnCharge && demandeDeRappel === "demandee"
         ? {
             /*
@@ -3348,6 +3355,7 @@ function PieceScreen() {
             <CarteDuCircuit
               g={g}
               dejaDemandee={transmissionSeule && !retourEnCours && decision === carteDuCircuit}
+              jugement={jugement}
             />
 
             {/*

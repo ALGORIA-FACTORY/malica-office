@@ -2,7 +2,9 @@
  * La vérification des matricules a un plafond par cabinet et par jour, et ne dit pas le nom d'une
  * société qui n'est pas sa cliente.
  *
- *   - les portes (à la frappe, par liste, proposer un mandat, ouvrir un dossier) partagent le compteur ;
+ *   - les portes (à la frappe, par liste, proposer un mandat, ouvrir, modifier un dossier, corriger un
+ *     matricule) partagent le compteur du cabinet ;
+ *   - sans cabinet (créer, définir ou corriger sa propre société), le compteur est celui de la personne ;
  *   - un matricule mal formé, un client du cabinet ou un matricule revu le même jour ne comptent pas ;
  *   - l'appel qui dépasserait un plafond est refusé en entier, avant toute réponse ;
  *   - la tour voit le dépassement et le règle par une décision datée.
@@ -221,6 +223,110 @@ describe("la vérification des matricules a un plafond", { skip: !BASE_CONFIGURE
     assert.equal((await proposer(une)).status, "propose", "celle déjà comptée se propose encore");
     assert.equal((await aTraiter()).length, 1, "la tour le voit");
     await regler(null, null);
+  });
+
+  const personne = async (u: Utilisateur) =>
+    (
+      await admin.query<{ total: number; decouvertes: number }>(
+        `select count(*)::int as total, count(*) filter (where decouverte)::int as decouvertes
+           from plateforme.matricules_verifies where personne_id = $1`,
+        [u.id],
+      )
+    ).rows[0]!;
+
+  it("modifier un dossier et corriger son matricule comptent pour le cabinet", async () => {
+    const mf = matriculeDEssai();
+    const { id } = await ouvrir(mf);
+    const corriger = (matricule: string) =>
+      sousIdentite(expert.id, (db) =>
+        identite.corrigerMatricule(db, { tenantId: id, matricule, pieceId: null }),
+      );
+    const modifier = (legalId: string) =>
+      sousIdentite(expert.id, (db) =>
+        identite.modifierDossier(db, {
+          cabinetId: cabinet,
+          pmeId: id,
+          nom: `Ouverte ${marque}`,
+          legalId,
+          adresse: null,
+        }),
+      );
+    const avant = await comptes();
+    await modifier(mf);
+    await corriger(mf);
+    assert.deepEqual(await comptes(), avant, "son propre client ne compte pas");
+    const [une, autre, tierce] = [
+      await inscrite("Lue"),
+      await inscrite("Relue"),
+      await inscrite("Tue"),
+    ];
+    await assert.rejects(corriger(une), /refus\.dossier\.matricule_existant$/);
+    await assert.rejects(modifier(autre), /refus\.dossier\.matricule_existant$/);
+    assert.equal((await comptes()).decouvertes, avant.decouvertes + 2);
+    await regler(avant.total + 100, avant.decouvertes + 2);
+    await assert.rejects(corriger(tierce), PLAFOND);
+    await assert.rejects(modifier(tierce), PLAFOND);
+    assert.equal((await aTraiter()).length, 1, "la tour le voit");
+    assert.equal((await personne(expert)).total, 0, "rien au compte de la personne");
+    await regler(null, null);
+  });
+
+  it("sans cabinet, créer, définir et corriger comptent pour la personne", async () => {
+    const patron = await compte("patron");
+    const creer = (legalId: string) =>
+      sousIdentite(patron.id, (db) =>
+        identite.createOrganization(db, {
+          kind: "pme",
+          name: `Neuve ${marque}`,
+          validationMode: "autonome",
+          legalId,
+          jurisdiction: "TN",
+          currency: "TND",
+          telephone: { pays: "TN", saisie: "71234567" },
+        }),
+      );
+    const prises: string[] = [];
+    for (const nom of ["Prise", "Tenue", "Gardée"]) prises.push(await inscrite(nom));
+    await assert.rejects(creer(prises[0]!), /refus\.societe\.matricule_existant$/);
+    assert.deepEqual(await personne(patron), { total: 1, decouvertes: 1 });
+    const mf = matriculeDEssai();
+    const id = await creer(mf);
+    organisationsCreees.push(id);
+    assert.equal(await creer(mf), id, "reprendre son inscription ne compte pas");
+    const corriger = (matricule: string) =>
+      sousIdentite(patron.id, (db) =>
+        identite.corrigerMatricule(db, { tenantId: id, matricule, pieceId: null }),
+      );
+    await corriger(mf);
+    assert.equal((await personne(patron)).total, 2);
+    await assert.rejects(corriger(prises[1]!), /refus\.societe\.matricule_existant$/);
+    const sansMatricule = await organisation(await compte("vide"), "pme", `Vide ${marque}`, null);
+    const { rows } = await admin.query<{ user_id: string }>(
+      "select user_id from identity.memberships where tenant_id = $1",
+      [sansMatricule],
+    );
+    const vide = { ...patron, id: rows[0]!.user_id };
+    await assert.rejects(
+      sousIdentite(vide.id, (db) =>
+        identite.definirOrganisation(db, {
+          tenantId: sansMatricule,
+          name: `Vide ${marque}`,
+          legalId: prises[1]!,
+          jurisdiction: "TN",
+        }),
+      ),
+      /refus\.societe\.matricule_existant$/,
+    );
+    assert.deepEqual(await personne(vide), { total: 1, decouvertes: 1 });
+    // Le plafond livré, atteint : la porte ne dit plus rien, et la tour n'a pas de cabinet à régler.
+    await admin.query(
+      `insert into plateforme.matricules_verifies (personne_id, jour, empreinte, decouverte)
+       select $1, plateforme.jour_de_la_plateforme(), int4send(n), true
+         from app.plafonds_de_verification(null) p, generate_series(1, p.decouvertes_par_jour) n`,
+      [patron.id],
+    );
+    await assert.rejects(corriger(prises[2]!), PLAFOND);
+    await corriger(mf);
   });
 
   it("le compteur ne garde ni le matricule ni le nom", async () => {

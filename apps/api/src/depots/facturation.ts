@@ -1226,6 +1226,7 @@ export const facturation = {
         env.urlPublique,
         p.payeur_tenant_id ? "cabinet" : "societe",
         paiementId,
+        p.payeur_tenant_id,
       ),
       notification: adresseDeNotification(env.urlPublique),
     });

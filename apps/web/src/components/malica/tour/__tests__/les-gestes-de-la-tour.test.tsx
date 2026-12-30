@@ -458,6 +458,17 @@ describe("ce que la tour donne à lire", () => {
     expect(container.textContent).not.toContain("2027-02-01");
   });
 
+  it("Grille : le détail d'un trou ne montre qu'une date, dans la phrase de l'écran", async () => {
+    porte("grilleEnVigueur").mockResolvedValue({ offres: [], recharges: [] });
+    porte("annoncesDePrix").mockResolvedValue([]);
+    porte("trousDeLaGrille").mockResolvedValue([
+      { code: "preavis_insuffisant", detail: "2027-02-01" },
+    ]);
+    const { container } = monter(LaGrille);
+    fireEvent.click(await screen.findByText(dit("tour.grille.verifier")));
+    await waitFor(() => expect(nu(container.textContent)).toContain("01/02/2027."));
+  });
+
   it("Grille : la publication dit sa date en clair", async () => {
     porte("grilleEnVigueur").mockResolvedValue({ offres: [], recharges: [] });
     porte("annoncesDePrix").mockResolvedValue([]);

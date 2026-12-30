@@ -2298,6 +2298,7 @@ export const fr = {
   "cab.malica.agent.retours.n#one": "{count} ouverte",
   "cab.malica.agent.retours.n#other": "{count} ouvertes",
   "cab.malica.agent.retours.zero": "aucune",
+  "cab.malica.agent.nonLu": "non lu",
   "cab.pil.affecter.rediger": "Rédiger le briefing avec Malica",
   "cab.pil.affecter.redige":
     "Briefing rédigé depuis les faits du dossier : relisez, complétez, puis affectez.",
@@ -3260,6 +3261,8 @@ export const fr = {
   "refus.piece.archivee": "Le client a retiré cette pièce : elle est archivée.",
   "refus.introuvable": "Introuvable, ou vous n’y avez pas accès.",
   "refus.introuvable.piece": "Pièce introuvable, ou vous n’y avez pas accès.",
+  "refus.pays.sans_regles":
+    "Aucune règle n’est en vigueur pour le pays de votre société : Malica ne peut rien calculer ici.",
   "refus.inattendu": "Ce geste n’a pas abouti. Réessayez ; si cela se répète, signalez-le.",
   "refus.introuvable.cabinet": "Comptabilité introuvable, ou vous n’y avez pas accès.",
   "refus.introuvable.dossier": "Dossier introuvable, ou vous n’y avez pas accès.",
@@ -5146,6 +5149,9 @@ export const fr = {
   "portal.invitations.texte": "{cabinet} vous attend comme {role}.",
   "portal.invitations.rejoindre": "Rejoindre",
   "portal.invitations.decliner": "Décliner",
+  "portal.invitations.decliner.question": "Décliner l’invitation de {cabinet} ?",
+  "portal.invitations.decliner.effet":
+    "L’invitation disparaît. Pour changer d’avis, il faudra une nouvelle invitation de {cabinet}.",
   "portal.invitations.rejoint": "Vous faites partie de {cabinet}.",
   "portal.invitations.decline": "Invitation déclinée.",
   "portal.invitations.erreur": "Je n’ai pas pu enregistrer votre réponse.",
@@ -6506,7 +6512,8 @@ export const fr = {
   "tour.trou.paliers_non_croissants": "Les paliers ne montent pas : {detail}",
   "tour.trou.gros_palier_moins_avantageux":
     "Le plus gros palier n'est pas le plus avantageux : {detail}",
-  "tour.trou.preavis_insuffisant": "Un changement de prix se dit un mois avant : {detail}",
+  "tour.trou.preavis_insuffisant":
+    "Un changement de prix s'annonce à l'avance. Date d'effet possible à partir du {detail}.",
   "tour.trou.preavis_non_regle": "Aucun préavis n’est réglé pour un changement de grille.",
   "tour.trou.date_deja_publiee": "Une grille est déjà publiée pour cette date : {detail}",
   "tour.factures.avoir": "Émettre un avoir",
@@ -8625,6 +8632,7 @@ export const fr = {
   "pme.accompagne.agrandir.recu": "Agrandir le reçu",
   "pme.accompagne.agrandir.photo": "Agrandir la photo",
   "pme.accompagne.toucher": "Toucher pour agrandir",
+  "pme.accompagne.sansApercu": "Le document ne s’affiche pas ici. Touchez pour l’ouvrir.",
   "pme.accompagne.photoDu": "Photo du {date} · toucher pour agrandir",
   "pme.accompagne.tampon": "Annulé",
   "pme.accompagne.nouveauRecu": "Produire un nouveau reçu",

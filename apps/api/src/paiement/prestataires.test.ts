@@ -119,6 +119,11 @@ describe("les prestataires de paiement", () => {
       adresseDeRetour("https://staging.exemple.tn", "cabinet", "p-1"),
       "https://staging.exemple.tn/cabinet/payer/p-1?paiement=p-1",
     );
+    // Celle qui paie est nommée : qui tient deux comptabilités revient dans la bonne.
+    assert.equal(
+      adresseDeRetour("https://staging.exemple.tn", "cabinet", "p-1", "c-2"),
+      "https://staging.exemple.tn/cabinet/payer/p-1?paiement=p-1&societe=c-2",
+    );
     const sim = prestataireDuReglage(
       {
         prestataire: "simulateur",
