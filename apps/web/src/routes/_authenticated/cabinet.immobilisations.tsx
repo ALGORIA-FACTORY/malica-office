@@ -1099,6 +1099,7 @@ function CabinetImmobilisations() {
                         >
                           <InkTable
                             caption={t("cab.immo.plan")}
+                            className="cab-table-serre"
                             head={[
                               t("cab.immo.exercice"),
                               t("cab.immo.months"),

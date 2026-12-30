@@ -228,6 +228,12 @@
   vertical-align: middle;
   font-size: 13px;
 }
+/* Sept colonnes de montants dans un volet : la marge cède avant le dernier geste. */
+@media (min-width: 1181px) {
+  .cabinet-workspace .cab-table.cab-table-serre :is(th, td) {
+    padding-inline: 10px;
+  }
+}
 .cabinet-workspace .cab-table tbody tr:hover {
   background: #fafbfd;
 }

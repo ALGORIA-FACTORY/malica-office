@@ -51,6 +51,19 @@ etat_de_l_appareil() {
   echo "::endgroup::"
 }
 
+# Maestro n'affiche que « Failed » quand le flux tombe avant sa première étape : la
+# raison n'est que dans son rapport et dans son journal, qui partent avec la machine.
+raison_de_maestro() {
+  echo "::group::${1} : ce que Maestro en dit"
+  grep -A 20 "<failure" "maestro-${1}.xml" 2>/dev/null | head -40 || true
+  dernier=$(ls -td "$HOME"/.maestro/tests/*/ 2>/dev/null | head -1)
+  if [ -n "$dernier" ]; then
+    grep -vF -- "$MALICA_MOT_DE_PASSE" "${dernier}maestro.log" 2>/dev/null \
+      | grep -E "ERROR|WARN|Exception|Caused by|^[[:space:]]+at " | tail -60 | cut -c1-400 || true
+  fi
+  echo "::endgroup::"
+}
+
 APPLICATION="com.algoriafactory.malica.emulateur"
 REUSSIS="maestro-reussis.txt"
 ECHECS="maestro-echecs.txt"
@@ -109,6 +122,7 @@ for flux in android/maestro/*.yaml; do
       break
     fi
     echo "::error::${nom} : échec (code ${code})."
+    raison_de_maestro "$nom"
     etat_de_l_appareil "$nom"
     echo "$nom" >> "$ECHECS"
     break
