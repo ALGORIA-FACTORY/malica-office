@@ -197,6 +197,7 @@ function versLEcran(f: FinMesuree): FinDeLaReponse {
     chiffresRetires: f.chiffresRetires,
     sansCitations: f.sansCitations,
     auCabinet: f.auCabinet,
+    partageable: f.partageable,
   };
 }
 
@@ -1541,6 +1542,7 @@ async function converser(
     chiffresRetires: retenue ? 0 : garde.retirees().length,
     sansCitations: false,
     auCabinet: deposee,
+    partageable: sePartageAvecLaComptabilite(domaine, contexte),
     mesure: {
       modele: modeleRendu,
       repli: remplacant?.genre ?? null,
@@ -1630,6 +1632,8 @@ async function repondreParLeRepli(
     chiffresRetires: garde.retirees().length,
     sansCitations: !retenue,
     auCabinet: r.auCabinet === true,
+    // L'ancienne conversation ne dit pas de quel domaine elle parle : le doute penche du côté privé.
+    partageable: r.auCabinet === true,
     mesure: {
       modele: r.model,
       repli: "deepseek",
@@ -1680,6 +1684,7 @@ async function sArreter(
     chiffresRetires: 0,
     sansCitations: false,
     auCabinet: false,
+    partageable: false,
     mesure: {
       modele: null,
       repli: "arret",

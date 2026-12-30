@@ -1424,6 +1424,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
     assert.equal(r.fin.reponse, RELECTURE);
     assert.equal(r.range?.contenu, RELECTURE, "le fil garde le message de relecture");
     assert.equal(r.file.length, 1, "la file du cabinet reçoit la réponse");
+    assert.equal(r.fin.partageable, true);
     const remise = r.file[0]!;
     assert.equal(remise["reponse"], REPONSE_DOSSIER);
     assert.equal(remise["statut"], "en_attente");
@@ -1505,6 +1506,7 @@ describe("la file du cabinet reçoit ce que l'assistant retient", () => {
       });
       assert.ok(r.textes.startsWith(REPONSE_DOSSIER), String(domaine));
       assert.equal(r.file.length, 0, String(domaine));
+      assert.equal(r.fin.partageable, false, "l'écran n'offre pas « Demander l'avis »");
     }
   });
 

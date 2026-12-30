@@ -547,6 +547,7 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
       "id",
       "latencyMs",
       "model",
+      "partageable",
       "propositions",
       "raisonnement",
       "role",

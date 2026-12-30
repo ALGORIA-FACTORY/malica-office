@@ -44,6 +44,8 @@ export interface TourDeMalica {
    * seulement quand le serveur l'a dit à la fin du flux ; un fil rouvert ne le sait pas.
    */
   auCabinet?: boolean | undefined;
+  /** Le sujet regarde la comptabilité ; faux, la réponse reste entre la personne et Malica. */
+  partageable?: boolean | undefined;
 }
 
 /** Entre deux relectures du fil, et jusqu'à quand : la plus longue réponse de droit mesurée tient dedans. */
@@ -166,6 +168,7 @@ export function useConversationMalica(
               messageId: ev.fin.messageId,
               // Un serveur plus ancien ne dit rien : rien ne se ferme.
               auCabinet: ev.fin.auCabinet === true,
+              partageable: ev.fin.partageable,
               enCours: false,
               outil: null,
             }));
@@ -214,6 +217,7 @@ export function useConversationMalica(
               propositions: retrouvee.propositions ?? undefined,
               blocs: retrouvee.blocs ?? undefined,
               messageId: retrouvee.id,
+              partageable: retrouvee.partageable,
               enCours: false,
               outil: null,
             }));
@@ -243,6 +247,7 @@ export function useConversationMalica(
         sources?: SourceDeLAssistant[] | null | undefined;
         propositions?: PropositionDAction[] | null | undefined;
         blocs?: BlocDeReponse[] | null | undefined;
+        partageable?: boolean | undefined;
       }>,
     ) => {
       arret.current?.abort();
@@ -254,6 +259,7 @@ export function useConversationMalica(
           sources: m.sources ?? undefined,
           propositions: m.propositions ?? undefined,
           blocs: m.blocs ?? undefined,
+          partageable: m.partageable,
         })),
       );
     },

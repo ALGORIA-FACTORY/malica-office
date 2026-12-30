@@ -43,6 +43,8 @@ vi.mock("@/hooks/use-revenir", () => ({ useRevenir: () => vi.fn() }));
 
 /** Ce que la fin du flux dit de la réponse : déposée chez la comptabilité, ou non. */
 let auCabinet: boolean | undefined = true;
+/** Le domaine de la réponse peut aller à la comptabilité. */
+let partageable = true;
 const demanderLAvis = vi.fn<(q: Record<string, unknown>) => Promise<unknown>>();
 
 vi.mock("@/verticals/malica-office/composition", () => ({
@@ -80,6 +82,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
             chiffresRetires: 0,
             sansCitations: false,
             ...(auCabinet === undefined ? {} : { auCabinet }),
+            partageable,
           },
         });
         return undefined;
@@ -131,6 +134,7 @@ beforeEach(() => {
   demanderLAvis.mockReset();
   demanderLAvis.mockResolvedValue({ etat: "envoye", deja: false });
   auCabinet = true;
+  partageable = true;
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 });
 
@@ -174,6 +178,17 @@ describe("« Demander l'avis » une fois la réponse déposée chez la comptabil
     auCabinet = undefined;
     await afficherEtPoser("fr");
     expect(bouton()!.disabled).toBe(false);
+  });
+
+  it("une réponse qui ne regarde pas la comptabilité n'offre pas le geste", async () => {
+    const d = await afficherEtPoser("fr");
+    auCabinet = false;
+    partageable = false;
+    const champ = screen.getByLabelText(d["pme.malica.composer"]);
+    fireEvent.change(champ, { target: { value: "Quel temps fait-il ?" } });
+    fireEvent.submit(champ.closest("form")!);
+    await waitFor(() => expect(screen.getAllByText("La retenue est de 1,5 %.")).toHaveLength(2));
+    await waitFor(() => expect(bouton()).toBeNull());
   });
 
   it("une question nouvelle, dont la réponse n'est pas déposée, rouvre le bouton", async () => {
