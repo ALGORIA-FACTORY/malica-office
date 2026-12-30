@@ -11,6 +11,7 @@
  * Le rendu passe par le Chromium de Playwright, déjà là pour les parcours e2e.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +19,8 @@ import { chromium } from "playwright";
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SIGLE = join(RACINE, "apps/web/src/assets/rg-mark.svg");
-const POLICES = join(RACINE, "node_modules/@fontsource/inter/files");
+const require = createRequire(import.meta.url);
+const POLICES = dirname(require.resolve("@fontsource/inter/files/inter-latin-400-normal.woff2"));
 const SORTIE = join(RACINE, "android/play/feature_graphic/feature_graphic_1024x500.png");
 
 // Les couleurs de l'application (styles.css) : papier, encre, signal « ok ».

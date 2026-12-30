@@ -18,6 +18,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, CircleCheck, NotebookText } from "lucide-react";
 
+import { BandeauDeLAdresse } from "@/components/malica/adresse-du-compte";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
 import { MiseEnRouteDuJour } from "@/components/malica/mise-en-route-du-jour";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
@@ -207,6 +208,7 @@ function CabinetToday() {
   const nombreDuTitre = jour === "aujourdhui" ? duJour.length : aFaire.length - duJour.length;
   return (
     <div className="cb-page">
+      <BandeauDeLAdresse />
       <header>
         <p className="cb-surtitre">{t("cab.jour.surtitre", { date: today })}</p>
         <h1 className="cb-titre cb-titre-du-jour">

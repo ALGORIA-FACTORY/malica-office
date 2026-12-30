@@ -19,6 +19,7 @@ import { lettreDeControle, normaliserMatricule } from "@malica/socle/matricule";
 import { moteurDisponible } from "@malica/sudoku";
 import type { PageToken } from "@malica/socle/ports/malica";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { porteDEnvoi } from "./envoi-externe.ts";
 import { executerRpc } from "../../rpc.ts";
 import { lireParLesMotifs } from "./hors-facture/lecture-par-motifs.ts";
@@ -102,7 +103,7 @@ describe(
     let regimes: RegimeDisponible[];
     let complet: string;
     before(async () => {
-      pool = new pg.Pool({ connectionString: BASE });
+      pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
       const c = await pool.connect();
       try {
         const appeler = <T>(depot: string, methode: string, args: unknown[]) =>

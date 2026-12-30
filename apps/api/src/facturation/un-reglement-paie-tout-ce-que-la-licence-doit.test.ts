@@ -17,16 +17,20 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { facturation } from "../depots/facturation.ts";
+
 import {
   ADMIN,
   pool,
   aBlanc,
+  demander,
   enPersonne,
   socle,
   regler,
   unePme,
   jourDe,
   licencier,
+  offreEnCours,
   payerLesDus,
   resteDu,
 } from "./decor-d-avance.ts";
@@ -75,6 +79,30 @@ async function uneRecharge(db: pg.PoolClient, p: Pme): Promise<Paiement> {
   );
   await db.query("reset role");
   return rows[0]!.p;
+}
+
+/** Les recharges de la licence telles que le titulaire les lit dans ses réglages. */
+async function mesRecharges(db: pg.PoolClient, p: Pme) {
+  await enPersonne(db, p.titulaire);
+  const miennes = (await facturation.mesRecharges(db, p.tenant)) as {
+    lectures: number;
+    restantes: number;
+    payee: boolean;
+    utilisable: boolean;
+  }[];
+  await db.query("reset role");
+  return miennes;
+}
+
+/** Des recharges payées servent : chacune se lit payée, et toutes ses lectures sont disponibles. */
+async function jugerLesRechargesPayees(db: pg.PoolClient, p: Pme, nombre: number): Promise<void> {
+  const miennes = await mesRecharges(db, p);
+  assert.equal(miennes.length, nombre);
+  assert.deepEqual(
+    miennes.map((r) => [r.payee, r.utilisable, r.restantes]),
+    miennes.map((r) => [true, true, r.lectures]),
+    "chaque recharge réglée est payée et ses lectures sont disponibles",
+  );
 }
 
 interface ReglementAPayer {
@@ -521,6 +549,48 @@ describe("un règlement paie tout ce que la licence doit, sur une facture", { sk
         await refus(db, () => preparer(db, q.titulaire, q.licence)),
         "refus.reglement.rien_a_regler",
       );
+    });
+  });
+
+  it("les recharges d'un règlement servent dès qu'il est payé, comme une recharge payée seule", async () => {
+    await aBlanc(async (db) => {
+      // Le témoin : une recharge payée seule donne ses lectures.
+      const temoin = await unePmeAJour(db);
+      const seule = await uneRecharge(db, temoin);
+      await payerEnLigne(db, temoin.titulaire, seule.paiement_id, "REF-SEULE");
+      await db.query("reset role");
+      await jugerLesRechargesPayees(db, temoin, 1);
+
+      const p = await unePmeAJour(db);
+      await uneRecharge(db, p);
+      await uneRecharge(db, p);
+      assert.ok(
+        (await mesRecharges(db, p)).every((r) => !r.utilisable),
+        "avant le paiement, aucune ne sert",
+      );
+      const r = await preparer(db, p.titulaire, p.licence);
+      assert.equal(r.groupe, true);
+      await payerEnLigne(db, p.titulaire, r.paiement_id, "REF-DEUX");
+      await db.query("reset role");
+      assert.equal((await lu(db, r.paiement_id)).etat, "paye");
+      await jugerLesRechargesPayees(db, p, 2);
+    });
+  });
+
+  it("une montée réglée avec des recharges ouvre l'offre et donne les lectures des recharges", async () => {
+    await aBlanc(async (db) => {
+      const p = await unePmeAJour(db);
+      await uneRecharge(db, p);
+      await uneRecharge(db, p);
+      assert.ok((await demander(db, p, "team")).paiement, "la montée se paie");
+      const r = await preparer(db, p.titulaire, p.licence);
+      assert.equal(r.groupe, true);
+      await payerEnLigne(db, p.titulaire, r.paiement_id, "REF-MONTEE");
+      await db.query("reset role");
+      await db.query("set constraints all immediate");
+      assert.equal(await offreEnCours(db, p), "team", "l'offre payée est ouverte");
+      assert.deepEqual(await aPayer(db, p.titulaire), [], "plus rien à régler");
+      await jugerLesRechargesPayees(db, p, 2);
     });
   });
 });

@@ -18,23 +18,50 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
+import { useNomDeLaPeriode } from "@/hooks/use-nom-de-la-piece";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useI18n, type MessageKey } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
+import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   EnteteDeFacture,
   FactureDeLaTour,
   SaisieDesFactures,
 } from "@malica/socle/ports/repositories";
+import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  OU,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  ltr,
+  montantTape,
+  useRetour,
+} from "./commun";
+import { LaFactureCorrigee } from "./facture-corrigee";
+import {
+  SANS_CORRECTION,
+  correctionLue,
+  useRemplacement,
+  type SaisieDeCorrection,
+} from "./remplacement";
 
-const VIDE: SaisieDesFactures = {
+/** La saisie en cours : le nombre de chiffres du numéro manque tant que personne ne l'a donné. */
+type SaisieEnCours = Omit<SaisieDesFactures, "chiffres"> & { chiffres: number | null };
+
+const VIDE: SaisieEnCours = {
   serie: "",
-  chiffres: 6,
+  chiffres: null,
   adresse: null,
   rne: null,
   site_web: null,
@@ -69,7 +96,7 @@ const texte = (v: string | number | null): string => (v === null ? "" : String(v
 const ouNul = (v: string): string | null => (v.trim() === "" ? null : v);
 
 /** L'en-tête lu, revu par la saisie : ce que l'aperçu imprime. */
-function enteteRevu(e: EnteteDeFacture, s: SaisieDesFactures): EnteteDeFacture {
+function enteteRevu(e: EnteteDeFacture, s: SaisieEnCours): EnteteDeFacture {
   return {
     ...e,
     emetteur: e.emetteur
@@ -108,7 +135,7 @@ export function ReglerLesFactures() {
     queryKey: ["tour-factures-emises"],
     queryFn: () => office().tour.facturesEmises(),
   });
-  const [saisie, setSaisie] = useState<SaisieDesFactures>(VIDE);
+  const [saisie, setSaisie] = useState<SaisieEnCours>(VIDE);
   const [depuis, setDepuis] = useState(new Date().toISOString().slice(0, 10));
   const [motif, setMotif] = useState("");
   const { telecharger, erreur } = useTelechargerLaFacture();
@@ -120,12 +147,13 @@ export function ReglerLesFactures() {
     setSaisie(
       Object.fromEntries(
         (Object.keys(VIDE) as (keyof SaisieDesFactures)[]).map((k) => [k, v[k]]),
-      ) as unknown as SaisieDesFactures,
+      ) as unknown as SaisieEnCours,
     );
   }, [reglage.data]);
 
   const regler = useGesteUnique({
-    mutationFn: () => office().tour.reglerFactures(saisie, depuis, motif.trim()),
+    mutationFn: (choisie: SaisieDesFactures) =>
+      office().tour.reglerFactures(choisie, depuis, motif.trim()),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
@@ -137,17 +165,18 @@ export function ReglerLesFactures() {
   const poser = (cle: keyof SaisieDesFactures, valeur: string) =>
     setSaisie((s) => ({
       ...s,
-      [cle]: cle === "chiffres" ? Number(valeur) : cle === "serie" ? valeur : ouNul(valeur),
+      [cle]: cle === "serie" ? valeur : ouNul(valeur),
     }));
+  const { chiffres } = saisie;
   const date = (iso: string) =>
     new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
       new Date(`${iso}T00:00:00Z`),
     );
   const v = reglage.data?.en_vigueur ?? null;
-  const exemple = `${saisie.serie.trim().toUpperCase()}-${depuis.slice(0, 4)}-${"1".padStart(
-    Math.max(1, saisie.chiffres),
-    "0",
-  )}`;
+  const exemple =
+    chiffres === null
+      ? null
+      : `${saisie.serie.trim().toUpperCase()}-${depuis.slice(0, 4)}-${"1".padStart(chiffres, "0")}`;
   const derniere = emises.data?.[0] ?? null;
 
   const ligne = (cle: keyof SaisieDesFactures, libelle: MessageKey) => (
@@ -167,6 +196,7 @@ export function ReglerLesFactures() {
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.factures")}</h2>
       <p className={TEXTE}>{t("tour.factures.aide")}</p>
+      <LectureEnEchec lectures={[reglage, emises]} ou={`${OU}/factures`} />
       {v ? (
         <p className={TEXTE}>
           {t("tour.factures.en_vigueur", { date: date(v.valide_des), serie: v.serie })}
@@ -187,15 +217,23 @@ export function ReglerLesFactures() {
             type="number"
             min={4}
             max={9}
-            value={saisie.chiffres}
-            onChange={(ev) => poser("chiffres", ev.target.value)}
+            value={chiffres ?? ""}
+            onChange={(ev) =>
+              setSaisie((s) => ({
+                ...s,
+                chiffres: ev.target.value === "" ? null : Number(ev.target.value),
+              }))
+            }
             aria-label={t("tour.factures.chiffres")}
             className={CHAMP}
           />
         </label>
-        <p className={TEXTE}>
-          {t("tour.factures.exemple")} <span className="font-mono text-foreground">{exemple}</span>
-        </p>
+        {exemple === null ? null : (
+          <p className={TEXTE}>
+            {t("tour.factures.exemple")}{" "}
+            <span className="font-mono text-foreground">{exemple}</span>
+          </p>
+        )}
 
         <label className={`${TEXTE} flex flex-col gap-1`}>
           {t("tour.factures.adresse")}
@@ -240,8 +278,10 @@ export function ReglerLesFactures() {
           <button
             type="button"
             className={BOUTON}
-            disabled={regler.isPending || motif.trim() === "" || !reglage.isSuccess}
-            onClick={() => regler.mutate()}
+            disabled={
+              regler.isPending || motif.trim() === "" || !reglage.isSuccess || chiffres === null
+            }
+            onClick={() => chiffres !== null && regler.mutate({ ...saisie, chiffres })}
           >
             {t("tour.enregistrer")}
           </button>
@@ -265,7 +305,7 @@ export function ReglerLesFactures() {
         ) : null}
       </div>
       {retour ? (
-        <p className={classe} role={role} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -289,11 +329,27 @@ interface DemandeAvoir {
   facture: FactureDeLaTour;
   raison: string;
   montant: string;
+  /** À qui est l'erreur, et ce que devient l'abonnement : vides tant que personne n'a répondu. */
+  erreur: "" | "oui" | "non";
+  suite: "" | "geste" | "arret" | "remplacee";
+  arretLe: string;
+  /** Ce que la facture neuve compte autrement, si l'abonnement continue sur une facture corrigée. */
+  correction: SaisieDeCorrection;
 }
+
+/** Ce que l'avoir attend encore : la raison, à qui est l'erreur, et la suite d'une période en cours. */
+const avoirComplet = (d: DemandeAvoir): boolean =>
+  d.raison.trim() !== "" &&
+  d.erreur !== "" &&
+  (d.facture.en_cours_du === null ||
+    d.suite === "geste" ||
+    d.suite === "remplacee" ||
+    (d.suite === "arret" && d.arretLe !== ""));
 
 export function LesFacturesEmises() {
   const { t, locale } = useI18n();
-  const { retour, setRetour, echec } = useRetour();
+  const qc = useQueryClient();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const emises = useQuery({
     queryKey: ["tour-factures-emises"],
     queryFn: () => office().tour.facturesEmises(),
@@ -304,16 +360,49 @@ export function LesFacturesEmises() {
 
   const emettre = useMutation({
     mutationFn: (d: DemandeAvoir) => {
-      const ht = d.montant.trim() === "" ? null : Number(d.montant.replace(",", "."));
-      return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht);
+      // Un champ vide dit « tout ce qui reste » ; un texte qui ne se lit pas ne part jamais.
+      // Une facture remplacée s'annule en entier : son montant ne se saisit pas.
+      const saisi = d.suite === "remplacee" ? "" : d.montant.trim();
+      const ht = saisi === "" ? null : saisieDecimale(saisi);
+      if (ht === null && saisi !== "") throw new Error("refus.saisie.mal_formee");
+      return office().tour.emettreAvoir(d.facture.facture_id, d.raison.trim(), ht, {
+        erreur_de_notre_part: d.erreur === "oui",
+        suite: d.suite || null,
+        arret_le: d.suite === "arret" ? d.arretLe : null,
+        ...(d.suite === "remplacee" ? { correction: correctionLue(d.correction) } : {}),
+      });
     },
-    onSuccess: (r) => {
+    onSuccess: async (r, d) => {
       setAvoir(null);
+      const aussi = r.a_crediter_aussi;
       setRetour(
         r.en_attente
           ? t("tour.factures.avoir.attente")
-          : t("tour.factures.avoir.emis", { numero: r.numero ?? "" }),
+          : r.a_regler
+            ? t("tour.factures.avoir.a_regler", {
+                montant: montantEtDevise(montant(r.a_regler, locale), d.facture.devise),
+              })
+            : [
+                r.nouvelle
+                  ? t("tour.factures.avoir.remplacee", {
+                      numero: ltr(r.numero ?? ""),
+                      nouvelle: ltr(r.nouvelle.numero),
+                    })
+                  : t("tour.factures.avoir.emis", { numero: ltr(r.numero ?? "") }),
+                aussi
+                  ? t("tour.factures.avoir.aussi", {
+                      montant: montantEtDevise(montant(aussi.montant_ht, locale), d.facture.devise),
+                      numero: ltr(aussi.numero),
+                    })
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" "),
       );
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["tour-factures-emises"] }),
+        qc.invalidateQueries({ queryKey: ["tour-soldes-crediteurs"] }),
+      ]);
     },
     onError: echec,
   });
@@ -334,10 +423,31 @@ export function LesFacturesEmises() {
   });
 
   const factures = emises.data ?? [];
+  const arret = avoir?.suite === "arret" && avoir.arretLe !== "" ? avoir : null;
+  // Le montant se lit avant d'émettre : un avoir émis ne se reprend pas.
+  const nonServis = useQuery({
+    queryKey: ["tour-credit-a-l-arret", arret?.facture.facture_id, arret?.arretLe],
+    queryFn: () => office().tour.creditALArret(arret!.facture.facture_id, arret!.arretLe),
+    enabled: arret !== null,
+    retry: false,
+  });
+  const remplacement = useRemplacement(
+    avoir?.suite === "remplacee" && avoir.erreur !== ""
+      ? {
+          factureId: avoir.facture.facture_id,
+          erreur: avoir.erreur === "oui",
+          correction: avoir.correction,
+        }
+      : null,
+  );
+  const libelleDuMontant: MessageKey =
+    avoir?.suite === "arret" ? "tour.factures.avoir.montant.arret" : "tour.factures.avoir.montant";
+  const refusDuMontant = avoir ? phraseDuRefus(avoir.montant, avoir.facture.decimales) : null;
   return (
     <div className={CARTE}>
       <h2 className={TITRE}>{t("tour.factures.emises")}</h2>
       <p className={TEXTE}>{t("tour.factures.emises.aide")}</p>
+      <LectureEnEchec lectures={[emises]} ou={`${OU}/factures`} />
       {emises.isSuccess && factures.length === 0 ? (
         <p className={TEXTE}>{t("tour.factures.emises.aucune")}</p>
       ) : null}
@@ -376,22 +486,36 @@ export function LesFacturesEmises() {
               >
                 {t("tour.factures.telecharger")}
               </button>
-              {f.payeur_type === "titulaire" ? (
+              {f.payeur_type === "titulaire" && !f.avoir_de && f.etat !== "annulee" ? (
                 <button
                   type="button"
                   className={SECONDAIRE}
                   disabled={renvoyer.isPending}
-                  onClick={() => setRenvoi({ facture: f, motif: "" })}
+                  onClick={() => {
+                    setRenvoi({ facture: f, motif: "" });
+                    setRetour(null);
+                  }}
                 >
                   {t("tour.factures.renvoyer")}
                 </button>
               ) : null}
-              {f.avoir_de ? null : (
+              {f.avoir_de || f.etat === "annulee" ? null : (
                 <button
                   type="button"
                   className={SECONDAIRE}
                   disabled={emettre.isPending}
-                  onClick={() => setAvoir({ facture: f, raison: "", montant: "" })}
+                  onClick={() => {
+                    setAvoir({
+                      facture: f,
+                      raison: "",
+                      montant: "",
+                      erreur: "",
+                      suite: "",
+                      arretLe: "",
+                      correction: SANS_CORRECTION,
+                    });
+                    setRetour(null);
+                  }}
                 >
                   {t("tour.factures.avoir")}
                 </button>
@@ -444,20 +568,108 @@ export function LesFacturesEmises() {
             aria-label={t("tour.factures.avoir.raison")}
             className={CHAMP}
           />
-          <input
-            value={avoir.montant}
-            inputMode="decimal"
-            dir="ltr"
-            onChange={(ev) => setAvoir({ ...avoir, montant: ev.target.value })}
-            placeholder={t("tour.factures.avoir.montant")}
-            aria-label={t("tour.factures.avoir.montant")}
-            className={CHAMP}
-          />
+          <label className={TEXTE}>
+            {t("tour.factures.avoir.erreur")}
+            <select
+              value={avoir.erreur}
+              onChange={(ev) =>
+                setAvoir({ ...avoir, erreur: ev.target.value as DemandeAvoir["erreur"] })
+              }
+              className={`${CHAMP} mt-1 w-full`}
+            >
+              <option value="">—</option>
+              <option value="oui">{t("tour.factures.avoir.erreur.oui")}</option>
+              <option value="non">{t("tour.factures.avoir.erreur.non")}</option>
+            </select>
+          </label>
+          {avoir.facture.en_cours_du && avoir.facture.en_cours_au ? (
+            <label className={TEXTE}>
+              {t("tour.factures.avoir.suite")}
+              <select
+                value={avoir.suite}
+                onChange={(ev) =>
+                  setAvoir({ ...avoir, suite: ev.target.value as DemandeAvoir["suite"] })
+                }
+                className={`${CHAMP} mt-1 w-full`}
+              >
+                <option value="">—</option>
+                <option value="geste">{t("tour.factures.avoir.suite.geste")}</option>
+                <option value="arret">{t("tour.factures.avoir.suite.arret")}</option>
+                <option value="remplacee">{t("tour.factures.avoir.suite.remplacee")}</option>
+              </select>
+            </label>
+          ) : null}
+          {avoir.suite === "arret" ? (
+            <label className={TEXTE}>
+              {t("tour.factures.avoir.arret_le")}
+              <input
+                type="date"
+                value={avoir.arretLe}
+                min={avoir.facture.en_cours_du ?? undefined}
+                max={avoir.facture.en_cours_au ?? undefined}
+                onChange={(ev) => setAvoir({ ...avoir, arretLe: ev.target.value })}
+                className={`${CHAMP} mt-1 w-full`}
+              />
+            </label>
+          ) : null}
+          {avoir.suite === "remplacee" ? (
+            <LaFactureCorrigee
+              saisie={avoir.correction}
+              onSaisie={(correction) => setAvoir({ ...avoir, correction })}
+              lu={remplacement}
+            />
+          ) : (
+            <>
+              <input
+                value={avoir.montant}
+                inputMode="decimal"
+                dir="ltr"
+                onChange={(ev) => setAvoir({ ...avoir, montant: ev.target.value })}
+                placeholder={t(libelleDuMontant)}
+                aria-label={t(libelleDuMontant)}
+                className={CHAMP}
+              />
+              {refusDuMontant ? (
+                <p className={ALERTE} role="alert">
+                  {t(refusDuMontant)}
+                </p>
+              ) : arret && nonServis.isError ? (
+                <p className={ALERTE} role="alert">
+                  {texteDeLErreur(nonServis.error, OU, t("common.error"))}
+                </p>
+              ) : arret ? (
+                nonServis.data ? (
+                  <p className={TEXTE} aria-live="polite">
+                    {t("tour.factures.avoir.jours_non_servis", {
+                      montant: montantEtDevise(
+                        montant(nonServis.data, locale),
+                        avoir.facture.devise,
+                      ),
+                    })}
+                  </p>
+                ) : null
+              ) : avoir.facture.reste_a_crediter ? (
+                <p className={TEXTE}>
+                  {t("tour.factures.avoir.reste", {
+                    montant: montantEtDevise(
+                      montant(avoir.facture.reste_a_crediter, locale),
+                      avoir.facture.devise,
+                    ),
+                  })}
+                </p>
+              ) : null}
+            </>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={BOUTON}
-              disabled={emettre.isPending || avoir.raison.trim() === ""}
+              disabled={
+                emettre.isPending ||
+                !avoirComplet(avoir) ||
+                (avoir.suite === "remplacee" ? !remplacement.pret : refusDuMontant !== null) ||
+                (arret !== null && !nonServis.isSuccess)
+              }
               onClick={() => emettre.mutate(avoir)}
             >
               {t("tour.factures.avoir")}
@@ -474,7 +686,7 @@ export function LesFacturesEmises() {
         </div>
       ) : null}
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
@@ -489,13 +701,14 @@ export function LesFacturesEmises() {
 
 /**
  * L'argent qui attend : reçu, pas encore imputé à une facture (un acompte d'avant D7, un
- * paiement plus grand que sa facture, un lien payé deux fois). Il s'applique de lui-même à
+ * paiement plus grand que sa facture, un lien payé deux fois, une facture payée puis corrigée par
+ * un avoir). Il s'applique de lui-même à
  * la facture suivante de la licence ; la tour le voit, et le rembourse au besoin (lot B).
  */
 export function LesSoldesCrediteurs() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const soldes = useQuery({
     queryKey: ["tour-soldes-crediteurs"],
     queryFn: () => office().tour.soldesCrediteurs(),
@@ -517,12 +730,24 @@ export function LesSoldesCrediteurs() {
     },
     onError: echec,
   });
+  const phrase = retour ? (
+    <p className={classe} role={role}>
+      {retour}
+    </p>
+  ) : null;
+  /** Une ligne s'ouvre toujours vide : rien ne passe d'un client à l'autre. */
+  const ouvrir = (cle: string | null) => {
+    setOuvert(cle);
+    setReference("");
+    setMotif("");
+    setRetour(null);
+  };
   const lignes = soldes.data ?? [];
   return (
     <div className={CARTE} data-soldes-crediteurs>
       <h2 className={TITRE}>{t("tour.soldes.titre")}</h2>
       <p className={TEXTE}>{t("tour.soldes.aide")}</p>
-      {soldes.isError ? <p className={ALERTE}>{t("common.error")}</p> : null}
+      <LectureEnEchec lectures={[soldes]} ou={`${OU}/factures`} />
       {soldes.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE}>{t("tour.soldes.aucun")}</p>
       ) : null}
@@ -538,6 +763,9 @@ export function LesSoldesCrediteurs() {
                     {[
                       l.titulaire,
                       l.doubles > 0 ? t("tour.soldes.doubles", { count: l.doubles }) : "",
+                      l.avoirs.length > 0
+                        ? t("tour.soldes.avoirs", { numeros: l.avoirs.map(ltr).join(", ") })
+                        : "",
                       l.depuis
                         ? t("tour.soldes.depuis", {
                             date: jourOuInstant(l.depuis, locale, {
@@ -559,7 +787,7 @@ export function LesSoldesCrediteurs() {
                   type="button"
                   className={BOUTON}
                   aria-expanded={ouvert === cle}
-                  onClick={() => setOuvert(ouvert === cle ? null : cle)}
+                  onClick={() => ouvrir(ouvert === cle ? null : cle)}
                 >
                   {t("tour.soldes.rembourser")}
                 </button>
@@ -591,17 +819,14 @@ export function LesSoldesCrediteurs() {
                   >
                     {t("tour.soldes.inscrire")}
                   </button>
+                  {phrase}
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {ouvert === null ? phrase : null}
     </div>
   );
 }
@@ -614,7 +839,8 @@ export function LesSoldesCrediteurs() {
 export function LesRelevesAEncaisser() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const nomDeLaPeriode = useNomDeLaPeriode();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const releves = useQuery({
     queryKey: ["tour-releves"],
     queryFn: () => office().tour.relevesAEncaisser(),
@@ -624,8 +850,8 @@ export function LesRelevesAEncaisser() {
   const [le, setLe] = useState("");
   const [reference, setReference] = useState("");
   const encaisser = useMutation({
-    mutationFn: (releveId: string) =>
-      office().tour.encaisserVirement(releveId, montantRecu.trim(), le, reference.trim()),
+    mutationFn: (v: { releveId: string; montant: string }) =>
+      office().tour.encaisserVirement(v.releveId, v.montant, le, reference.trim()),
     onSuccess: async (r) => {
       setRetour(t("tour.releves.fait", { numero: r.numero }));
       setOuvert(null);
@@ -639,15 +865,29 @@ export function LesRelevesAEncaisser() {
     },
     onError: echec,
   });
+  const phrase = retour ? (
+    <p className={classe} role={role}>
+      {retour}
+    </p>
+  ) : null;
+  /** Une ligne s'ouvre toujours vide : rien ne passe d'un relevé à l'autre. */
+  const ouvrir = (releveId: string | null) => {
+    setOuvert(releveId);
+    setMontantRecu("");
+    setLe("");
+    setReference("");
+    setRetour(null);
+  };
   const jour = (iso: string) =>
     jourOuInstant(iso, locale, { day: "2-digit", month: "2-digit", year: "numeric" });
   const aujourdHui = new Date().toISOString().slice(0, 10);
+  const montantLu = montantTape(montantRecu, 3);
   const lignes = releves.data ?? [];
   return (
     <div className={CARTE} data-releves>
       <h2 className={TITRE}>{t("tour.releves.titre")}</h2>
       <p className={TEXTE}>{t("tour.releves.aide")}</p>
-      {releves.isError ? <p className={ALERTE}>{t("common.error")}</p> : null}
+      <LectureEnEchec lectures={[releves]} ou={`${OU}/factures`} />
       {releves.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE}>{t("tour.releves.aucun")}</p>
       ) : null}
@@ -660,7 +900,7 @@ export function LesRelevesAEncaisser() {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="min-w-[200px] flex-1">
                   <span className="block text-foreground">
-                    {r.cabinet} · <span className="num">{r.periode.slice(0, 7)}</span>
+                    {r.cabinet} · <span>{nomDeLaPeriode(r.periode.slice(0, 7))}</span>
                   </span>
                   <span
                     className={`${TEXTE} block ${suspendu ? "text-signal-stop" : bloque ? "text-signal-warn" : ""}`}
@@ -680,7 +920,7 @@ export function LesRelevesAEncaisser() {
                   type="button"
                   className={BOUTON}
                   aria-expanded={ouvert === r.releve_id}
-                  onClick={() => setOuvert(ouvert === r.releve_id ? null : r.releve_id)}
+                  onClick={() => ouvrir(ouvert === r.releve_id ? null : r.releve_id)}
                 >
                   {t("tour.releves.virement")}
                 </button>
@@ -720,25 +960,25 @@ export function LesRelevesAEncaisser() {
                     className={BOUTON}
                     disabled={
                       encaisser.isPending ||
-                      !/^\d+([.,]\d+)?$/.test(montantRecu.trim()) ||
+                      montantLu === null ||
                       le === "" ||
                       reference.trim() === ""
                     }
-                    onClick={() => encaisser.mutate(r.releve_id)}
+                    onClick={() =>
+                      montantLu !== null &&
+                      encaisser.mutate({ releveId: r.releve_id, montant: montantLu })
+                    }
                   >
                     {t("tour.releves.encaisser")}
                   </button>
+                  {phrase}
                 </div>
               ) : null}
             </li>
           );
         })}
       </ul>
-      {retour ? (
-        <p className={TEXTE} aria-live="polite">
-          {retour}
-        </p>
-      ) : null}
+      {ouvert === null ? phrase : null}
     </div>
   );
 }

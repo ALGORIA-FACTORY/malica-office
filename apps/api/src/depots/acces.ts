@@ -47,12 +47,17 @@ export const acces = {
            join ref.types_d_organisation t on t.code = o.kind
           where o.id = $1 and o.id in (select app.member_orgs())
        ), d as (
-         select code, sort_order from ref.droits where reglable
+         select code, sort_order from app.droits_du_moment() where reglable
        ), derniere as (
-         select distinct on (r.role, r.membre, r.droit) r.role, r.membre, r.droit, r.accorde
+         select distinct on (r.role, r.droit) r.role, r.droit, r.accorde
            from identity.droits_regles r
+          where r.tenant_id = $1 and r.role is not null
+          order by r.role, r.droit, r.decide_le desc
+       ), du_membre as (
+         select distinct on (r.membre, r.droit) r.membre, r.droit, r.accorde
+           from identity.decisions_des_membres_v r
           where r.tenant_id = $1
-          order by r.role, r.membre, r.droit, r.decide_le desc
+          order by r.membre, r.droit, r.decide_le desc
        )
        select jsonb_build_object(
          'droits', coalesce((select jsonb_agg(code order by sort_order) from d), '[]'),
@@ -70,9 +75,9 @@ export const acces = {
          'membres', coalesce((
            select jsonb_agg(jsonb_build_object(
                     'userId', m.membre,
-                    'droits', (select jsonb_object_agg(x.droit, x.accorde) from derniere x
+                    'droits', (select jsonb_object_agg(x.droit, x.accorde) from du_membre x
                                 where x.membre = m.membre)))
-             from (select distinct membre from derniere where membre is not null) m), '[]')
+             from (select distinct membre from du_membre) m), '[]')
        ) as r
        from o`,
       [cabinetId],

@@ -12,13 +12,14 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { mesurerLaPiece, type PieceDuBanc } from "./banc-sans-ia.ts";
 import type { PageToken } from "./token-plan.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 
 describe("banc sans IA — la preuve anticipée du tableau", { skip: !ADMIN }, () => {
-  const pool = new pg.Pool({ connectionString: ADMIN });
+  const pool = new pg.Pool({ Client: ClientEnFile, connectionString: ADMIN });
   after(() => pool.end());
 
   it("la preuve jouée avant le relevé atteint le moteur", async () => {

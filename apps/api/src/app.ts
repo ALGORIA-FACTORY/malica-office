@@ -25,10 +25,18 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 
 import {
-  adresseConfirmee,
+  adresseDeLaReprise,
+  arreterLesRappels,
+  changerDAdresse,
   confirmerAdresse,
-  creerCompte,
   demanderConfirmationAdresse,
+  emettreUneReprise,
+  etatDeLAdresse,
+  reprendre,
+} from "./adresse-du-compte.ts";
+import {
+  adressePrise,
+  creerCompte,
   demanderReinitialisation,
   emettreJeton,
   emettreJetonDeRafraichissement,
@@ -41,9 +49,9 @@ import {
   reinitialiser,
   revoquerJetonDeRafraichissement,
   sessionEnVigueur,
+  titulaireDuCompte,
   verifierCompte,
   type Utilisateur,
-  fermerToutesLesSessionsDans,
 } from "./auth.ts";
 import {
   compteParGoogle,
@@ -51,8 +59,21 @@ import {
   verifierLeJetonGoogle,
 } from "./connexion-google.ts";
 import { configurationCourriel } from "./courriel/brevo.ts";
-import { envoyerConfirmationAdresse, envoyerReinitialisation } from "./courriel/liens-du-compte.ts";
+import {
+  envoyerConfirmationAdresse,
+  envoyerLAccesExistant,
+  envoyerLEssaiManque,
+  envoyerReinitialisation,
+} from "./courriel/liens-du-compte.ts";
 import { executerSousCle, exigerPorteeDepot, ouParCleApi, PorteeInsuffisante } from "./cles-api.ts";
+import {
+  naissancePermise,
+  permettreUnEssai,
+  porteurDe,
+  reconnaitreLAppareil,
+  type EssaiPermis,
+} from "./essais-de-connexion.ts";
+import { garderUnInstant } from "./garder-un-instant.ts";
 import { entierDeLEnvironnement, limiteParAppelant } from "./limite-par-appelant.ts";
 import { laSauvegardeEstALHeure, sonderLaBase, sousIdentite } from "./db.ts";
 import { detailTechnique, introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
@@ -91,6 +112,7 @@ import {
   servirUnExport,
   sonderLeStockage,
 } from "./stockage.ts";
+import { refuserUnCorpsTropProfond } from "./profondeur-du-corps.ts";
 
 /** Le journal d'atelier, en fichier — relisible après coup, en développement seulement. */
 const JOURNAL_ATELIER = new URL("../journal-atelier.log", import.meta.url);
@@ -177,22 +199,50 @@ app.use(presenterLeClient);
  */
 const exigerAppelant = ouParCleApi(exigerIdentite);
 
+/*
+ * Les limites par appelant des routes qui ne passent pas par `/rpc`, posées après l'identité. Elles
+ * bornent un script, pas un écran :
+ *   - lire (originaux, miniatures, photos, logos, exports) : l'archive d'un dossier demande jusqu'à
+ *     2 000 originaux d'affilée, quatre à la fois, et une lecture refusée l'arrêterait. La borne en
+ *     laisse trois par minute ;
+ *   - déposer : la file en envoie un à la fois, chacun après un appel à `/rpc`. Même borne que lui ;
+ *   - composer un PDF ou un export : un geste de la personne à chaque fois.
+ */
+const limiteDeLecture = limiteParAppelant({
+  porte: "lecture",
+  parMinute: entierDeLEnvironnement("LECTURES_PAR_MINUTE", 6000),
+});
+const limiteDeDepot = limiteParAppelant({
+  porte: "depot",
+  parMinute: entierDeLEnvironnement("DEPOTS_PAR_MINUTE", 1200),
+});
+const limiteDeComposition = limiteParAppelant({
+  porte: "composition",
+  parMinute: entierDeLEnvironnement("COMPOSITIONS_PAR_MINUTE", 60),
+});
+
 /**
  * Les octets d'une pièce.
  *
  * Ces deux routes sont montées AVANT `express.json` : un dépôt se lit comme un
  * flux, et un intergiciel qui aurait déjà consommé le corps le rendrait vide.
  */
-app.post("/pieces/:id/contenu", exigerAppelant, exigerPorteeDepot, (req, res, next) => {
-  deposerContenu(req, res).catch(next);
-});
+app.post(
+  "/pieces/:id/contenu",
+  exigerAppelant,
+  exigerPorteeDepot,
+  limiteDeDepot,
+  (req, res, next) => {
+    deposerContenu(req, res).catch(next);
+  },
+);
 
-app.get("/pieces/:id/contenu", exigerIdentite, (req, res, next) => {
+app.get("/pieces/:id/contenu", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirContenu(req, res).catch(next);
 });
 
 /** Sa miniature, pour les listes — voir `miniature.ts`. Même garde, même RLS. */
-app.get("/pieces/:id/miniature", exigerIdentite, (req, res, next) => {
+app.get("/pieces/:id/miniature", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirMiniature(req, res).catch(next);
 });
 
@@ -201,37 +251,37 @@ app.get("/pieces/:id/miniature", exigerIdentite, (req, res, next) => {
  * base me laisse voir se lit — voir `photo-de-profil.ts`. Montées avant
  * `express.json`, comme les pièces : un dépôt se lit comme un flux.
  */
-app.put("/moi/photo", exigerIdentite, (req, res, next) => {
+app.put("/moi/photo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   poserMaPhoto(req, res).catch(next);
 });
-app.delete("/moi/photo", exigerIdentite, (req, res, next) => {
+app.delete("/moi/photo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   oterMaPhoto(req, res).catch(next);
 });
-app.get("/moi/photos/:id", exigerIdentite, (req, res, next) => {
+app.get("/moi/photos/:id", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirUnePhoto(req, res).catch(next);
 });
 
 /** Le logo d'une organisation : même discipline que la photo — voir `logo-de-l-organisation.ts`. */
-app.put("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+app.put("/organisations/:id/logo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   poserLeLogo(req, res).catch(next);
 });
-app.delete("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+app.delete("/organisations/:id/logo", exigerIdentite, limiteDeDepot, (req, res, next) => {
   oterLeLogo(req, res).catch(next);
 });
-app.get("/organisations/:id/logo", exigerIdentite, (req, res, next) => {
+app.get("/organisations/:id/logo", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirLeLogo(req, res).catch(next);
 });
 
 /** Une capture du guide d'export d'un logiciel, déposée hors du dépôt — voir `captures-du-guide.ts`. */
-app.get("/guides/:logiciel/:image", exigerIdentite, (req, res, next) => {
+app.get("/guides/:logiciel/:image", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirUneCapture(req, res).catch(next);
 });
-app.put("/guides/:logiciel/:image", exigerIdentite, (req, res, next) => {
+app.put("/guides/:logiciel/:image", exigerIdentite, limiteDeDepot, (req, res, next) => {
   deposerUneCapture(req, res).catch(next);
 });
 
 /** Un export numéroté du journal du jour, gardé — voir `stockage.ts`. Même garde, même RLS. */
-app.get("/exports/:id/contenu", exigerIdentite, (req, res, next) => {
+app.get("/exports/:id/contenu", exigerIdentite, limiteDeLecture, (req, res, next) => {
   servirUnExport(req, res).catch(next);
 });
 
@@ -257,15 +307,21 @@ app.post(
 );
 
 app.use(express.json({ limit: "1mb" }));
+app.use(refuserUnCorpsTropProfond);
 
 /**
  * La note justificative : Malica compose et scelle la pièce d'une écriture sans justificatif
  * externe. Après `express.json` : la demande est un objet, pas un flux — voir
  * `note-justificative.ts`.
  */
-app.post("/pieces/:id/note-justificative", exigerIdentite, (req, res, next) => {
-  etablirLaNote(req, res).catch(next);
-});
+app.post(
+  "/pieces/:id/note-justificative",
+  exigerIdentite,
+  limiteDeComposition,
+  (req, res, next) => {
+    etablirLaNote(req, res).catch(next);
+  },
+);
 
 /*
  * Malica — tout ce qui fait parler un modèle. Hors de `/rpc`, parce que
@@ -299,26 +355,6 @@ const limiteAuth = rateLimit({
 });
 
 /**
- * Dix mots de passe faux par quart d'heure et par COMPTE (audit du 23 novembre
- * 2026, F4) : la limite par adresse IP se contourne en changeant d'adresse, pas
- * celle-ci. Une connexion réussie ne compte pas. La clé est l'adresse saisie,
- * en minuscules — elle ne dit pas si le compte existe : une adresse inconnue
- * s'épuise de la même façon.
- */
-const limiteParCompte = rateLimit({
-  windowMs: 15 * 60_000,
-  limit: Number(process.env["AUTH_ECHECS_PAR_COMPTE"] ?? 10),
-  skipSuccessfulRequests: true,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    const email = (req.body as { email?: unknown } | undefined)?.email;
-    return typeof email === "string" ? `compte:${email.trim().toLowerCase()}` : "compte:?";
-  },
-  message: { erreur: "trop d'essais pour ce compte : réessayez dans un quart d'heure" },
-});
-
-/**
  * Les portes qui envoient un courriel (inscription, mot de passe oublié, renvoi du lien) sont limitées
  * PAR ADRESSE, en plus de l'adresse IP (audit F-07) : changer d'adresse IP ne suffit plus à inonder
  * la boîte d'un tiers ni à consommer le quota d'envoi. La clé est l'adresse saisie, en minuscules ; elle
@@ -345,7 +381,7 @@ const limiteInscriptionParAdresse = limiteDeCourrielParAdresse("inscription", ad
 const limiteOubliParAdresse = limiteDeCourrielParAdresse("oubli", adresseSaisie);
 
 /**
- * La saisie se valide AVANT les limiteurs par adresse et par compte (recette du 3 décembre 2026,
+ * La saisie se valide AVANT que l'adresse ou le compte soit compté (recette du 3 décembre 2026,
  * A-02). Un mot de passe trop court consommait un des cinq essais de l'heure : au sixième, un mot de
  * passe valable était refusé. Un refus de saisie ne vérifie aucun mot de passe et n'envoie aucun
  * courriel — il n'apprend rien à qui force, et ne coûte rien. La limite par adresse IP reste devant :
@@ -371,14 +407,35 @@ const avantInscription = [
   saisieValide(Identifiants, premierProbleme),
   limiteInscriptionParAdresse,
 ];
-const avantConnexion = [limiteAuth, saisieValide(Identifiants), limiteParCompte];
+const avantConnexion = [limiteAuth, saisieValide(Identifiants)];
 const avantOubli = [limiteAuth, saisieValide(AdresseSeule), limiteOubliParAdresse];
 /** Le jeton d'identité que Google a remis au navigateur, et la langue de l'écran. */
 const JetonGoogle = z.object({
   jeton: z.string().min(20).max(8192),
   langue: z.enum(LOCALES).optional(),
 });
-const limiteRenvoiParCompte = limiteDeCourrielParAdresse("renvoi", (req) => req.utilisateur!.id);
+const parCompte = (req: Request): string => req.utilisateur!.id;
+const limiteRenvoiParCompte = limiteDeCourrielParAdresse("renvoi", parCompte);
+
+const MotDePasseChoisi = Identifiants.shape.motDePasse;
+const NouvelleAdresse = z.object({
+  email: z.string().email(),
+  motDePasse: z.string().max(200).optional(),
+});
+const avantChangementDAdresse = [
+  limiteAuth,
+  exigerIdentite,
+  saisieValide(NouvelleAdresse),
+  limiteDeCourrielParAdresse("changement-compte", parCompte),
+  limiteDeCourrielParAdresse("changement", adresseSaisie),
+];
+const SecretRecu = z.object({ secret: z.string().min(16).max(200) });
+const Reprise = z.object({
+  jeton: z.string().min(20).max(4096),
+  choix: z.enum(["neuf", "mien"]),
+  motDePasse: MotDePasseChoisi.optional(),
+  langue: z.enum(LOCALES).optional(),
+});
 
 /**
  * Le jeton de rafraîchissement, pour la coque seulement.
@@ -407,27 +464,75 @@ function poserCookie(res: Response, jeton: string): void {
   });
 }
 
+/** Ouvre la session, et rend tout ce que l'écran ou la coque doit en garder. */
+async function rendreLaSession(
+  req: Request,
+  res: Response,
+  utilisateur: Utilisateur,
+  /** L'adresse par laquelle la personne entre : celle du compte, ou celle qu'il avait déclarée. */
+  adresse: string,
+  avec: { nouveau?: boolean; emisLe?: Date; essai?: EssaiPermis } = {},
+): Promise<void> {
+  const jeton = avec.emisLe
+    ? emettreJeton(utilisateur, avec.emisLe)
+    : await ouvrirUneSession(utilisateur);
+  poserCookie(res, jeton);
+  res.status(avec.nouveau ? 201 : 200).json({
+    utilisateur,
+    jeton,
+    ...(avec.nouveau === undefined ? {} : { nouveau: avec.nouveau }),
+    ...(await jetonPourLaCoque(req, utilisateur)),
+    ...(await reconnaitreLAppareil(req, res, utilisateur, adresse, avec.essai)),
+  });
+}
+
+/** Un compte attend sur l'adresse que la personne vient de prouver : à elle de choisir. */
+function proposerLaReprise(res: Response, preuve: Parameters<typeof emettreUneReprise>[0]): void {
+  res.status(409).json({
+    erreur: "refus.adresse.reprise",
+    reprise: { jeton: emettreUneReprise(preuve), adresse: preuve.adresse, google: !!preuve.google },
+  });
+}
+
+/**
+ * On entre aussitôt : le compte s'ouvre, et un courriel de bienvenue prouvera l'adresse quand la
+ * personne touchera son bouton. D'ici là, ce qui touche les autres attend (`refus.adresse.a_prouver`).
+ *
+ * L'adresse a déjà un compte : le bon mot de passe l'ouvre, compté comme une connexion ; sinon la
+ * personne lit qu'elle a déjà un accès, et le titulaire reçoit un courriel.
+ */
 app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
   try {
     const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
-    const utilisateur = await creerCompte(
-      saisie.email,
-      saisie.motDePasse,
-      saisie.nom,
-      saisie.langue,
-    );
-    if (!utilisateur) {
-      // Même réponse que pour un mot de passe faux : dire « cette adresse
-      // existe » livrerait la liste de vos clients à qui la demande.
-      res.status(409).json({ erreur: "inscription impossible" });
+    const courrier = courrierConfigure("inscription") !== null;
+    if (!(await adressePrise(saisie.email))) {
+      if (courrier && !(await naissancePermise(req))) {
+        res.status(429).json({ erreur: "refus.inscription.trop_de_comptes" });
+        return;
+      }
+      const utilisateur = await creerCompte(
+        saisie.email,
+        saisie.motDePasse,
+        saisie.nom,
+        saisie.langue,
+        courrier,
+      );
+      if (utilisateur) {
+        await rendreLaSession(req, res, utilisateur, saisie.email, { nouveau: true });
+        // Après la réponse : personne n'attend un courriel pour entrer.
+        void envoyerLaConfirmation(utilisateur.id);
+        return;
+      }
+    }
+    const essai = await permettreUnEssai(req, res, saisie.email);
+    if (!essai) return;
+    const existant = await verifierCompte(saisie.email, saisie.motDePasse);
+    if (existant) {
+      await rendreLaSession(req, res, existant, saisie.email, { nouveau: false, essai });
       return;
     }
-    const jeton = await ouvrirUneSession(utilisateur);
-    poserCookie(res, jeton);
-    // L'adresse est déclarée, pas prouvée : le lien de confirmation part tout de
-    // suite. Elle n'ouvre aucune invitation avant d'être prouvée.
-    await envoyerLaConfirmation(utilisateur.id);
-    res.status(201).json({ utilisateur, jeton, ...(await jetonPourLaCoque(req, utilisateur)) });
+    res.status(409).json({ erreur: "refus.inscription.adresse_prise" });
+    void ecrireAuTitulaire("inscription", saisie.email, envoyerLAccesExistant);
   } catch (erreur) {
     next(erreur);
   }
@@ -436,14 +541,16 @@ app.post("/auth/inscription", ...avantInscription, async (req, res, next) => {
 app.post("/auth/connexion", ...avantConnexion, async (req, res, next) => {
   try {
     const saisie = res.locals["saisie"] as z.infer<typeof Identifiants>;
+    const essai = await permettreUnEssai(req, res, saisie.email);
+    if (!essai) return;
     const utilisateur = await verifierCompte(saisie.email, saisie.motDePasse);
     if (!utilisateur) {
       res.status(401).json({ erreur: "identifiants invalides" });
+      // Après la réponse, et sans la retenir : sa durée ne dit pas si un titulaire existe.
+      if (essai.avertir) void ecrireAuTitulaire("essais", saisie.email, envoyerLEssaiManque);
       return;
     }
-    const jeton = await ouvrirUneSession(utilisateur);
-    poserCookie(res, jeton);
-    res.json({ utilisateur, jeton, ...(await jetonPourLaCoque(req, utilisateur)) });
+    await rendreLaSession(req, res, utilisateur, saisie.email, { essai });
   } catch (erreur) {
     next(erreur);
   }
@@ -476,16 +583,54 @@ app.post("/auth/google", limiteAuth, saisieValide(JetonGoogle), async (req, res,
       res.status(401).json({ erreur: "identifiants invalides" });
       return;
     }
-    const { utilisateur, nouveau } = await compteParGoogle(
-      profil,
-      saisie.langue,
-      fermerToutesLesSessionsDans,
-    );
-    const jeton = await ouvrirUneSession(utilisateur);
-    poserCookie(res, jeton);
-    res
-      .status(nouveau ? 201 : 200)
-      .json({ utilisateur, jeton, nouveau, ...(await jetonPourLaCoque(req, utilisateur)) });
+    const acces = await compteParGoogle(profil, saisie.langue, {
+      courrier: courrierConfigure("confirmation") !== null,
+      porteur: await porteurDe(req),
+    });
+    if (acces.issue === "mot_de_passe") {
+      // Google vient de montrer que l'adresse est la sienne : l'écran la remplit pour elle.
+      res.status(409).json({ erreur: "refus.inscription.adresse_prise", adresse: profil.email });
+      return;
+    }
+    if (acces.issue === "reprise") {
+      const { sujet, nom, email } = profil;
+      proposerLaReprise(res, { compte: acces.compte, adresse: email, google: { sujet, nom } });
+      return;
+    }
+    await rendreLaSession(req, res, acces.utilisateur, acces.utilisateur.email ?? profil.email, {
+      nouveau: acces.nouveau,
+    });
+    if (acces.nouveau && !profil.faitAutorite) void envoyerLaConfirmation(acces.utilisateur.id);
+  } catch (erreur) {
+    next(erreur);
+  }
+});
+
+/**
+ * Le choix de qui vient de prouver une adresse qu'un autre compte avait déclarée : « c'est le mien »
+ * avec son mot de passe, ou un espace neuf. Les essais de mot de passe se comptent comme une connexion.
+ */
+app.post("/auth/reprise", limiteAuth, saisieValide(Reprise), async (req, res, next) => {
+  try {
+    const { jeton, choix, motDePasse, langue } = res.locals["saisie"] as z.infer<typeof Reprise>;
+    const adresse = adresseDeLaReprise(jeton);
+    const essai =
+      adresse && choix === "mien" ? await permettreUnEssai(req, res, adresse) : undefined;
+    if (essai === null) return;
+    const repris = await reprendre(jeton, choix, motDePasse, langue);
+    if (repris.issue === "perime") {
+      res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
+      return;
+    }
+    if (repris.issue === "mot_de_passe") {
+      res.status(401).json({ erreur: "identifiants invalides" });
+      return;
+    }
+    const { utilisateur, nouveau } = repris;
+    await rendreLaSession(req, res, utilisateur, adresse!, {
+      nouveau,
+      ...(essai ? { essai } : {}),
+    });
   } catch (erreur) {
     next(erreur);
   }
@@ -542,16 +687,9 @@ app.post("/auth/mot-de-passe-oublie", ...avantOubli, async (_req, res, next) => 
   try {
     const { email } = res.locals["saisie"] as z.infer<typeof AdresseSeule>;
     const demande = await demanderReinitialisation(email);
-    if (demande) {
-      let config: ReturnType<typeof configurationCourriel> = null;
-      try {
-        config = configurationCourriel(process.env);
-      } catch (e) {
-        console.error(`[reinitialisation] ${(e as Error).message}`);
-      }
-      await envoyerReinitialisation(demande, config);
-    }
     res.status(202).json({ demande: "reçue" });
+    // Après la réponse : la durée de l'envoi dirait qu'un compte existe. L'envoi ne lève jamais.
+    if (demande) void envoyerReinitialisation(demande, courrierConfigure("reinitialisation"));
   } catch (erreur) {
     next(erreur);
   }
@@ -563,28 +701,57 @@ app.post("/auth/reinitialiser", limiteAuth, async (req, res, next) => {
     const saisie = z
       .object({
         secret: z.string().min(16).max(200),
-        motDePasse: z
-          .string()
-          .min(LONGUEUR_MIN_DU_MOT_DE_PASSE, `${LONGUEUR_MIN_DU_MOT_DE_PASSE} caractères minimum`),
+        motDePasse: MotDePasseChoisi,
       })
       .safeParse(req.body);
     if (!saisie.success) {
       res.status(400).json({ erreur: saisie.error.issues[0]?.message ?? "saisie invalide" });
       return;
     }
-    const ouvert = await reinitialiser(saisie.data.secret, saisie.data.motDePasse);
-    if (!ouvert) {
+    const demande = await reinitialiser(
+      saisie.data.secret,
+      saisie.data.motDePasse,
+      await porteurDe(req),
+    );
+    if (demande.issue === "perime") {
       res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
       return;
     }
-    const { emisLe, ...utilisateur } = ouvert;
-    const jeton = emettreJeton(utilisateur, emisLe);
-    poserCookie(res, jeton);
-    res.json({ utilisateur, jeton, ...(await jetonPourLaCoque(req, utilisateur)) });
+    if (demande.issue === "reprise") {
+      proposerLaReprise(res, { compte: demande.compte, adresse: demande.adresse });
+      return;
+    }
+    await rendreLaSession(req, res, demande.utilisateur, demande.adresse, {
+      emisLe: demande.emisLe,
+    });
   } catch (erreur) {
     next(erreur);
   }
 });
+
+/** La configuration du courrier, ou `null` : une configuration incomplète se dit au journal du serveur. */
+function courrierConfigure(famille: string): ReturnType<typeof configurationCourriel> {
+  try {
+    return configurationCourriel(process.env);
+  } catch (e) {
+    console.error(`[${famille}] ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/** Écrit au titulaire d'une adresse, s'il existe, un courriel sans secret. Ne lève jamais. */
+async function ecrireAuTitulaire(
+  famille: string,
+  email: string,
+  envoyer: typeof envoyerLEssaiManque,
+): Promise<void> {
+  try {
+    const titulaire = await titulaireDuCompte(email);
+    if (titulaire) await envoyer(titulaire, courrierConfigure(famille));
+  } catch (e) {
+    console.error(`[${famille}] ${(e as Error).name} ${(e as Error).message}`);
+  }
+}
 
 /**
  * Envoie le lien de confirmation d'une adresse encore déclarée. Ne lève jamais.
@@ -595,13 +762,9 @@ async function envoyerLaConfirmation(userId: string): Promise<boolean> {
   try {
     const demande = await demanderConfirmationAdresse(userId);
     if (!demande) return false;
-    let config: ReturnType<typeof configurationCourriel> = null;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[confirmation] ${(e as Error).message}`);
-    }
-    return (await envoyerConfirmationAdresse(demande, config)) === "envoye";
+    return (
+      (await envoyerConfirmationAdresse(demande, courrierConfigure("confirmation"))) === "envoye"
+    );
   } catch (e) {
     console.error(`[confirmation] ${(e as Error).name} ${(e as Error).message}`);
     return false;
@@ -649,13 +812,10 @@ app.post("/integrite/verdict", exigerIdentite, saisieValide(JetonPlay), async (r
   res.json({ etat: "observe" });
 });
 
-/**
- * L'adresse du compte : prouvée ou seulement déclarée (audit du 23 novembre
- * 2026, B4). Une adresse déclarée n'ouvre aucune invitation.
- */
+/** Où en est l'adresse du compte : prouvée, attendue, ou à redonner (`adresse-du-compte.ts`). */
 app.get("/auth/adresse", exigerIdentite, async (req, res, next) => {
   try {
-    res.json({ confirmee: await adresseConfirmee(req.utilisateur!.id) });
+    res.json(await etatDeLAdresse(req.utilisateur!.id));
   } catch (erreur) {
     next(erreur);
   }
@@ -677,19 +837,59 @@ app.post(
   },
 );
 
-/** Confirme l'adresse contre le secret du lien. 410 pour un lien inconnu, expiré ou déjà utilisé. */
-app.post("/auth/adresse/confirmer", limiteAuth, async (req, res, next) => {
+/**
+ * Prouve l'adresse du compte CONNECTÉ contre le secret reçu. 409 : le lien est celui d'un autre
+ * compte. 410 : inconnu, expiré, ou parti à une adresse que ce compte n'a plus.
+ */
+app.post(
+  "/auth/adresse/confirmer",
+  limiteAuth,
+  exigerIdentite,
+  saisieValide(SecretRecu),
+  async (req, res, next) => {
+    try {
+      const { secret } = res.locals["saisie"] as z.infer<typeof SecretRecu>;
+      const issue = await confirmerAdresse(secret, req.utilisateur!.id);
+      if (issue === "confirmee") res.json({ confirmee: true });
+      else if (issue === "autre_compte")
+        res.status(409).json({ erreur: "refus.adresse.autre_compte" });
+      else res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
+    } catch (erreur) {
+      next(erreur);
+    }
+  },
+);
+
+const REFUS_DU_CHANGEMENT = {
+  mot_de_passe: { statut: 403, erreur: "refus.adresse.mot_de_passe" },
+  prise: { statut: 409, erreur: "refus.adresse.prise" },
+  deja_prouvee: { statut: 409, erreur: "refus.adresse.deja_prouvee" },
+} as const;
+
+/** Corrige une adresse pas encore prouvée, ou en redonne une à un compte qui n'en a plus. */
+app.post("/auth/adresse/changer", ...avantChangementDAdresse, async (req, res, next) => {
   try {
-    const saisie = z.object({ secret: z.string().min(16).max(200) }).safeParse(req.body);
-    if (!saisie.success) {
-      res.status(400).json({ erreur: "saisie invalide" });
+    const { email, motDePasse } = res.locals["saisie"] as z.infer<typeof NouvelleAdresse>;
+    const { id } = req.utilisateur!;
+    const courrier = courrierConfigure("confirmation") !== null;
+    const issue = await changerDAdresse(id, email, motDePasse, courrier);
+    if (issue !== "changee") {
+      const { statut, erreur } = REFUS_DU_CHANGEMENT[issue];
+      res.status(statut).json({ erreur });
       return;
     }
-    if (!(await confirmerAdresse(saisie.data.secret))) {
-      res.status(410).json({ erreur: "lien expiré ou déjà utilisé" });
-      return;
-    }
-    res.json({ confirmee: true });
+    res.json(await etatDeLAdresse(id));
+    void envoyerLaConfirmation(id);
+  } catch (erreur) {
+    next(erreur);
+  }
+});
+
+/** « Ce n'est pas moi » : plus de rappel à cette adresse. Sans session, et sans jamais rien dire. */
+app.post("/auth/adresse/arreter", limiteAuth, saisieValide(SecretRecu), async (_req, res, next) => {
+  try {
+    await arreterLesRappels((res.locals["saisie"] as z.infer<typeof SecretRecu>).secret);
+    res.status(202).json({ demande: "reçue" });
   } catch (erreur) {
     next(erreur);
   }
@@ -729,7 +929,7 @@ app.post("/auth/deconnexion", async (req, res, next) => {
   }
 });
 
-app.get("/moi", exigerIdentite, async (req, res, next) => {
+app.get("/moi", exigerIdentite, limiteDeLecture, async (req, res, next) => {
   try {
     const utilisateur = req.utilisateur!;
     res.json({ utilisateur, organisations: await organisations(utilisateur) });
@@ -745,7 +945,7 @@ app.get("/moi", exigerIdentite, async (req, res, next) => {
  * démonstration : ce que rend cet appel est exactement ce que les politiques
  * RLS autorisent, ni plus ni moins.
  */
-app.get("/pieces", exigerIdentite, async (req, res, next) => {
+app.get("/pieces", exigerIdentite, limiteDeLecture, async (req, res, next) => {
   try {
     const lignes = await sousIdentite(req.utilisateur!.id, async (db) => {
       const { rows } = await db.query(
@@ -899,6 +1099,9 @@ app.post("/rpc", exigerAppelant, limiteRpc, async (req, res, next) => {
         // reste au serveur, et l'étape `rpc` en garde le code.
         res.locals["panne"] = detailTechnique(erreur);
         console.error("[api] refus sans clé", erreur);
+      } else if (erreur instanceof Error && erreur.cause) {
+        // La saisie a fait trébucher le code : le serveur garde où, l'appelant sait quoi corriger.
+        console.warn("[api] saisie refusée", erreur.cause);
       }
       res.status(400).json({ erreur: refus });
       return;
@@ -913,7 +1116,7 @@ app.post("/rpc", exigerAppelant, limiteRpc, async (req, res, next) => {
  * à la demande, jamais gardé — voir `impression.ts`. Hors de `/rpc`, parce
  * qu'il rend des octets et dure plus qu'une transaction.
  */
-app.post("/impressions", exigerIdentite, (req, res, next) => {
+app.post("/impressions", exigerIdentite, limiteDeComposition, (req, res, next) => {
   imprimer(req, res).catch(next);
 });
 
@@ -921,7 +1124,7 @@ app.post("/impressions", exigerIdentite, (req, res, next) => {
  * L'export d'une bibliothèque (un ZIP des originaux, un Excel d'une ligne par
  * pièce), gardé et relu par `/exports/:id/contenu` — voir `export-bibliotheque.ts`.
  */
-app.post("/exports/bibliotheque", exigerIdentite, (req, res, next) => {
+app.post("/exports/bibliotheque", exigerIdentite, limiteDeComposition, (req, res, next) => {
   exporterLaBibliotheque(req, res).catch(next);
 });
 
@@ -937,24 +1140,31 @@ app.get("/sante", (_req, res) => {
  * base injoignable se voient ici, avant la première pièce d'un client. Elle
  * ne révèle rien d'autre que « ok » ou « hs », et la version servie.
  */
-app.get("/sante/profonde", async (_req, res) => {
-  const verdict = {
-    etat: "ok",
-    version: VERSION_LIVREE,
-    base: "ok",
-    stockage: "ok",
-    // Le moteur du second lecteur : dit, jamais exigé (il peut être éteint).
-    ocr: await moteurDuSecondLecteur(),
-  };
-  await sonderLaBase().catch(() => {
-    verdict.base = "hs";
-  });
-  await sonderLeStockage().catch(() => {
-    verdict.stockage = "hs";
-  });
-  const sain = verdict.base === "ok" && verdict.stockage === "ok";
-  verdict.etat = sain ? "ok" : "degrade";
-  res.status(sain ? 200 : 503).json(verdict);
+const sonderEnProfondeur = garderUnInstant(
+  async () => {
+    const verdict = {
+      etat: "ok",
+      version: VERSION_LIVREE,
+      base: "ok",
+      stockage: "ok",
+      // Le moteur du second lecteur : dit, jamais exigé (il peut être éteint).
+      ocr: await moteurDuSecondLecteur(),
+    };
+    await sonderLaBase().catch(() => {
+      verdict.base = "hs";
+    });
+    await sonderLeStockage().catch(() => {
+      verdict.stockage = "hs";
+    });
+    if (verdict.base !== "ok" || verdict.stockage !== "ok") verdict.etat = "degrade";
+    return verdict;
+  },
+  entierDeLEnvironnement("SANTE_GARDEE_MS", 5_000),
+);
+app.get("/sante/profonde", (_req, res, next) => {
+  sonderEnProfondeur()
+    .then((verdict) => res.status(verdict.etat === "ok" ? 200 : 503).json(verdict))
+    .catch(next);
 });
 
 /**
@@ -966,7 +1176,11 @@ app.get("/sante/profonde", async (_req, res) => {
  * déploiements attendent : une sauvegarde en retard ne bloque pas un
  * déploiement, elle prévient.
  */
-app.get("/sante/sauvegarde", async (_req, res) => {
+const limiteDeSonde = limiteParAppelant({
+  porte: "sonde",
+  parMinute: entierDeLEnvironnement("SONDES_PAR_MINUTE", 120),
+});
+app.get("/sante/sauvegarde", limiteDeSonde, async (_req, res) => {
   const etat = await laSauvegardeEstALHeure().then(
     (aLHeure) => (aLHeure ? "ok" : "en_retard"),
     () => "hs",

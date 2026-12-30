@@ -129,7 +129,8 @@ describe("une société de plus rejoint la licence de son propriétaire", { skip
       const { rows } = await db.query<{ offre: string; total: string }>(
         `select prix_offre_ht::text as offre, prix_total_ht::text as total
            from facturation.periodes_v
-          where licence_id = $1 and du <= current_date and (au_exclu is null or au_exclu > current_date)`,
+          where licence_id = $1 and du <= plateforme.jour_de_la_plateforme()
+            and (au_exclu is null or au_exclu > plateforme.jour_de_la_plateforme())`,
         [l[0]!.id],
       );
       assert.equal(

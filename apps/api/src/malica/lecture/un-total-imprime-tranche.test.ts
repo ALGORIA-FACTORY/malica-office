@@ -11,6 +11,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import { deviseDEssai } from "../../scan/devise-d-essai.ts";
 import {
   champsLusAInscrire,
@@ -58,7 +59,7 @@ describe("un total imprimé sous son libellé tranche", { skip: !(MOTEUR && BASE
   let contexte: ContexteDuSudoku;
 
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     const { rows } = await pool.query<{ id: string }>(
       `select id from ref_packs_v where jurisdiction = 'TN'
         and effective_from <= $1::date order by effective_from desc limit 1`,

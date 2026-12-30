@@ -21,6 +21,7 @@ import { after, describe, it } from "node:test";
 import { MESSAGES } from "@malica/socle/messages";
 import pg from "pg";
 
+import { ClientEnFile } from "./client-en-file.ts";
 import {
   brouillonDEssai as brouillon,
   enPersonne,
@@ -32,7 +33,7 @@ import {
 } from "./notes-d-honoraires-d-essai.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
-const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
+const pool = ADMIN ? new pg.Pool({ Client: ClientEnFile, connectionString: ADMIN, max: 1 }) : null;
 
 const REFUS = "refus.honoraires.notes_eteintes";
 
@@ -113,6 +114,40 @@ describe("la note d'honoraires s'éteint à la tour", { skip: !pool }, () => {
     });
   });
 
+  it("aucune porte n'écrit une note, un règlement ou un avoir sans demander l'interrupteur", async () => {
+    await aBlanc(async (db) => {
+      // Les tables des notes : toutes celles de `collab` qui en parlent, les mandats exceptés.
+      const { rows: tables } = await db.query<{ nom: string; ecriture: boolean }>(
+        `select c.relname as nom,
+                has_table_privilege('authenticated', c.oid, 'insert, update, delete') as ecriture
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'collab' and c.relkind in ('r', 'p')
+            and (c.relname like '%honoraires%' or c.relname = 'statuts_fiscaux_des_clients')
+            and c.relname not like 'mandats%'`,
+      );
+      assert.ok(tables.length >= 7);
+      assert.deepEqual(
+        tables.filter((x) => x.ecriture).map((x) => x.nom),
+        [],
+        "une table s'écrit sans porte",
+      );
+      const { rows: portes } = await db.query<{ nom: string; garde: boolean }>(
+        String.raw`select p.oid::regprocedure::text as nom,
+                p.prosrc ~ 'app\.notes_d_honoraires_requises\(\)' as garde
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname not in ('pg_catalog', 'information_schema')
+            and has_function_privilege('authenticated', p.oid, 'execute')
+            and p.prosrc ~* ('(insert into|update|delete from)\s+collab\.(' || $1 || ')\M')`,
+        [tables.map((x) => x.nom).join("|")],
+      );
+      assert.ok(portes.length >= 9, `${portes.length} portes`);
+      assert.deepEqual(
+        portes.filter((x) => !x.garde).map((x) => x.nom),
+        [],
+      );
+    });
+  });
+
   it("seul un opérateur règle l'interrupteur, avec un motif, pour une fonction qui existe", async () => {
     await aBlanc(async (db) => {
       const m = await monter(db);
@@ -190,6 +225,27 @@ describe("la note d'honoraires s'éteint à la tour", { skip: !pool }, () => {
           ],
         ],
         ["avoir", [id]],
+        [
+          "calculerReglement",
+          [{ factureId: id, encaisseLe: "2026-11-12", regle: null, retenues: [], locale: "fr" }],
+        ],
+        ["recevoirCertificat", [{ encaissementId: id, reference: "C-1", le: "2026-11-12" }]],
+        [
+          "rendre",
+          [
+            {
+              factureId: id,
+              montant: "10",
+              renduLe: "2026-11-12",
+              moyen: "virement",
+              reference: null,
+            },
+          ],
+        ],
+        [
+          "qualifierLeClient",
+          [{ cabinetTenantId: m.cabinet, clientTenantId: m.client, statut: "particulier" }],
+        ],
       ];
       for (const [methode, args] of gestes) {
         assert.equal(await refuse(db, () => rpc(db, "honoraires", methode, args)), REFUS, methode);

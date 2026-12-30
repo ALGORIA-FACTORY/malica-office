@@ -38,8 +38,10 @@ type EtatChezLePrestataire = "paye" | "refuse" | "en_attente" | "anomalie";
 
 /** Ce que le prestataire doit confirmer pour qu'un « payé » compte. */
 interface Attendu {
-  /** L'identifiant du paiement, rendu tel quel par le prestataire. */
+  /** L'identifiant du paiement, rendu tel quel par un prestataire qui le suit. */
   paiementId: string;
+  /** Le numéro de la commande de ce lien, rendu tel quel par un prestataire qui les numérote. */
+  numero: string;
   /** Le montant TTC dans la plus petite unité de la devise (le millime du dinar). */
   unites: number;
 }
@@ -60,13 +62,18 @@ function entier(v: unknown): number | null {
   return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
-/** Le numéro de commande d'un paiement chez un prestataire limité à 32 caractères. */
-function numeroDeCommande(paiementId: string): string {
-  return paiementId.replace(/-/g, "").slice(0, 32);
+/**
+ * La demande de commande est restée sans réponse lisible, ou son numéro est déjà pris : la commande
+ * existe peut-être. On la cherche par son numéro (`commandePayee`) avant d'en ouvrir une autre.
+ */
+export class CommandeATrancher extends Error {
+  override name = "CommandeATrancher";
 }
 
 interface DemandeDeLien {
   paiementId: string;
+  /** Le numéro neuf de cette commande, pour un prestataire qui les numérote (`commandePayee`). */
+  numero?: string;
   /** Le montant TTC dans la plus petite unité de la devise (le millime du dinar). */
   unites: number;
   /** Le code numérique ISO 4217 de la devise (`ref.devises`). */
@@ -86,7 +93,15 @@ export interface Prestataire {
   simule: boolean;
   creerLien(d: DemandeDeLien): Promise<{ reference: string; lien: string }>;
   etat(reference: string, attendu: Attendu): Promise<Constat>;
+  /**
+   * Présent chez un prestataire qui exige un numéro neuf à chaque commande : lire, par ce numéro, si
+   * une commande restée sans réponse a été payée.
+   */
+  commandePayee?(numero: string): Promise<boolean>;
 }
+
+/** Le code de ClicToPay pour un `orderNumber` déjà enregistré. Son texte change, son code non. */
+const NUMERO_DEJA_PRIS = "1";
 
 /** ClicToPay (SMT) : `register.do` crée la commande, `getOrderStatusExtended.do` la lit. */
 export function clictopay(
@@ -114,17 +129,22 @@ export function clictopay(
     code: config.code,
     simule: false,
     async creerLien(d) {
+      if (!d.numero) throw new Error("clictopay register.do : numéro de commande absent");
       const r = await appel("register.do", {
-        // Le numéro de commande est l'identifiant du paiement : unique par
-        // construction, et relisible des deux côtés.
-        orderNumber: numeroDeCommande(d.paiementId),
+        // Un numéro neuf à chaque commande : une tentative refusée ne se rejoue pas sous le sien.
+        orderNumber: d.numero,
         amount: String(d.unites),
         currency: d.devise,
         language: config.langue,
         returnUrl: d.retour,
         failUrl: d.retour,
         description: d.libelle.slice(0, 99),
+      }).catch((e: Error) => {
+        throw new CommandeATrancher(`${e.name} ${e.message}`);
       });
+      if (String(r["errorCode"]) === NUMERO_DEJA_PRIS) {
+        throw new CommandeATrancher("clictopay register.do : numéro déjà pris");
+      }
       const reference = typeof r["orderId"] === "string" ? r["orderId"] : null;
       const lien = typeof r["formUrl"] === "string" ? r["formUrl"] : null;
       if (!reference || !lien) {
@@ -144,7 +164,7 @@ export function clictopay(
       // anomalie. 3, 4, 6 : annulée ou remboursée. Le reste attend.
       const etat: EtatChezLePrestataire =
         statut === 2
-          ? unites === attendu.unites && commande === numeroDeCommande(attendu.paiementId)
+          ? unites === attendu.unites && commande === attendu.numero
             ? "paye"
             : "anomalie"
           : statut === 3 || statut === 4 || statut === 6
@@ -159,6 +179,13 @@ export function clictopay(
           unites_encaissees: unites,
         },
       };
+    },
+    async commandePayee(numero) {
+      const r = await appel("getOrderStatusExtended.do", {
+        orderNumber: numero,
+        language: config.langue,
+      });
+      return r["orderNumber"] === numero && Number(r["orderStatus"] ?? r["OrderStatus"]) === 2;
     },
   };
 }

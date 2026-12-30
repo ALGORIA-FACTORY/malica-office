@@ -66,13 +66,15 @@ export const en: Dict = {
   "auth.error.weakPassword":
     "Check your e-mail address, and choose a password of at least {n} characters, not reused elsewhere.",
   "auth.error.invalidCredentials": "Wrong email or password.",
-  "auth.error.userExists": "An access already exists for this email. Use “Sign in”.",
   "auth.password.hint": "At least {n} characters, not reused elsewhere.",
   // A-02 / A-08 (QA of 3 December 2026): too many attempts, length checked while typing.
   "auth.error.tooMany":
     "Too many attempts. For your security, access is paused: try again in {delai}.",
   "auth.error.tooMany.sansDelai":
     "Too many attempts. For your security, access is paused: try again a little later.",
+  "refus.connexion.trop_d_essais":
+    "Too many attempts. Try again in {duree}, or reset your password.",
+  "refus.connexion.reinitialiser": "To protect this account, reset the password by email.",
   "auth.error.passwordTooShort": "The password must be at least {n} characters long.",
   "auth.password.remaining#one": "{count} more character.",
   "auth.password.remaining#other": "{count} more characters.",
@@ -95,18 +97,62 @@ export const en: Dict = {
   "auth.forgot.sent":
     "If an account exists for this address, a link has just been sent to it. It is valid for one hour.",
   "auth.reset.title": "New password",
-  "adresse.titre": "Address to confirm",
-  "adresse.texte":
-    "Your account's address is not confirmed yet. Until it is, no invitation from an accounting team or a company opens here. The confirmation link opens from the e-mail received at sign-up; you can send it again.",
-  "adresse.renvoyer": "Resend the link",
-  "adresse.renvoye": "Link sent again. Check your spam folder too.",
+  "acces.deja.titre": "You already have an access",
+  "acces.deja.sous": "Sign in with this address, or choose a new password.",
+  "adresse.modifier": "Edit",
+  "adresse.indiquer": "Enter my address",
+  "adresse.renvoyer": "Resend the e-mail",
+  "adresse.renvoye": "E-mail sent again. Check your spam folder too.",
   "adresse.nonEnvoye":
     "No e-mail was sent: sending is not available right now. Try again later or contact support.",
-  "adresse.page.titre": "Confirm the address",
-  "adresse.page.confirmee": "Your address is confirmed. Your invitations can now open.",
-  "adresse.page.expiree":
-    "This link has expired or has already been used. Sign in to receive a new one.",
+  "adresse.geste.titre": "One step before we write on your behalf",
+  "adresse.geste.texte":
+    "Open the e-mail sent to {adresse} and tap “Open Malica”. This page carries on by itself.",
+  "adresse.geste.sansAdresse":
+    "Enter your e-mail address: we send a message there to secure your access.",
+  "adresse.bandeau": "Open our e-mail to secure your access.",
+  "adresse.bandeau.rendue":
+    "The address {adresse} belongs to someone else, who confirmed it. Your data is intact: enter your own address to keep your access.",
+  "adresse.changer.titre": "Your e-mail address",
+  "adresse.changer.sous": "We send a message there to secure your access.",
+  "adresse.changer.motDePasse": "Your password",
+  "adresse.page.connexion": "Sign in to this address's account: that is what proves it is yours.",
+  "adresse.page.expiree": "This link has expired or has already been used.",
+  "adresse.page.changerDeCompte": "Switch account",
   "adresse.page.continuer": "Continue to Malica Office",
+  "adresse.arret.titre": "Not you?",
+  "adresse.arret.texte":
+    "Someone opened an account with your address. One tap, and we stop writing to you about it.",
+  "adresse.arret.bouton": "It is not me",
+  "adresse.arret.fait": "Noted",
+  "adresse.arret.fait.texte": "You will not receive any more reminders for this account.",
+  "adresse.reprise.titre": "A space already exists",
+  "adresse.reprise.sous": "It was opened with this address, and nobody has confirmed it.",
+  "adresse.reprise.note": "You will see nothing of that space, and it will see nothing of yours.",
+  "adresse.reprise.note.lien":
+    "You will see nothing of that space, and it will see nothing of yours. If it is yours, do not continue here: open the e-mail you received on the device where you use it.",
+  "adresse.reprise.neuf": "It is not me: start my own",
+  "adresse.reprise.mien": "It is mine",
+  "adresse.reprise.mien.sous": "That space's password shows it is yours.",
+  "refus.adresse.a_prouver":
+    "First open the e-mail we sent you and tap “Open Malica”: your address must be confirmed before we write on your behalf.",
+  "refus.adresse.autre_compte":
+    "This link belongs to another account. Sign in to that account to use it.",
+  "refus.adresse.mot_de_passe": "This password is not correct.",
+  "refus.adresse.prise":
+    "Another account already uses this address. If it is yours, sign in with it.",
+  "refus.adresse.deja_prouvee":
+    "Your address is already confirmed: it can no longer be changed here.",
+  "refus.adresse.reprise": "A space already exists with this address, and nobody has confirmed it.",
+  "refus.adresse.reglage":
+    "Give at most five reminder days, in increasing order, from 1, and at least one account a day.",
+  "refus.inscription.adresse_prise":
+    "You already have an access with this address. Sign in, or choose a new password.",
+  "refus.inscription.trop_de_comptes":
+    "Too many accounts were opened from this connection today. Try again tomorrow, or continue with Google.",
+  "refus.courriel.adresse_rendue":
+    "The address was confirmed by someone else: the e-mail was not sent.",
+  "refus.courriel.adresse_changee": "The address changed before sending: the e-mail was not sent.",
   "auth.reset.new": "New password",
   "auth.reset.confirm": "Confirm password",
   "auth.reset.submit": "Save and sign in",
@@ -115,7 +161,7 @@ export const en: Dict = {
     "This link has expired or has already been used. Request a new one from the sign-in page.",
   "auth.reset.back": "Back to sign in",
 
-  "onboarding.kind": "Nature",
+
   "onboarding.name": "Legal name",
   "plan.nct.empty": "No account for this search.",
   "plan.classe.1": "1 · Equity",
@@ -422,14 +468,17 @@ export const en: Dict = {
   "pme.inviterCompta.externe.adresse": "Email address of your chartered accountant",
   "pme.inviterCompta.interne": "In-house",
   "pme.inviterCompta.envoyer": "Send the invitation",
-  "pme.inviterCompta.suivi": "Invitation sent to {email} on {jour}",
+  "pme.inviterCompta.suivi": "Invitation pending: {email}, since {jour}",
   "pme.inviterCompta.relancer": "Send again",
+  "pme.inviterCompta.relancerInterne": "Invite the in-house accountant again",
+  "pme.inviterCompta.nonPartie":
+    "Invitation recorded for {email}, but no email was sent. Pass the link on to them.",
   "pme.inviterCompta.copier": "Copy the link",
   "pme.inviterCompta.copie": "Link copied",
   "pme.membres.role.comptable": "In-house accountant",
   "pme.reglages.org.comptableInterne": "In-house accountant:",
   "pme.reglages.org.comptableInterne.aucun": "none",
-  "pme.reglages.org.comptableInterne.attend": "invitation sent to {email} on {jour}",
+  "pme.reglages.org.comptableInterne.attend": "invitation pending for {email}, since {jour}",
   "pme.comptableInterne.adresse": "Email address of your salaried accountant",
   "pme.comptableInterne.place": "A place included in your plan: it takes no paid place.",
   "pme.membres.role.collaborateur": "User",
@@ -512,6 +561,8 @@ export const en: Dict = {
     "An amount on the document could not be read, so its arithmetic (net amount, VAT, duties) could not be checked. Fill it in with the pencil, or check the total on the document.",
   "pme.verif.alerte.total_non_verifie":
     "No calculation can check this total. Compare it with the document.",
+  "pme.verif.alerte.non_controlee":
+    "The automatic check could not run. Compare each value with the document before sending.",
   "pme.verif.alerte.avoir":
     "This document is a credit note: it is not booked like a purchase. Check it with your accountant.",
   "pme.verif.alerte.autre_societe":
@@ -530,6 +581,7 @@ export const en: Dict = {
   "cab.file.alerte.total_en_ecart": "Total does not match",
   "cab.file.alerte.calcul_incomplet": "Calculation incomplete",
   "cab.file.alerte.total_non_verifie": "Total unchecked",
+  "cab.file.alerte.non_controlee": "Not checked",
   "cab.file.alerte.avoir": "Credit note",
   "cab.file.alerte.autre_societe": "Other company",
   "pme.verif.direLeType": "Choose the type",
@@ -721,6 +773,8 @@ export const en: Dict = {
   "pme.paiement.rienARegler":
     "The total read on this document is zero or negative: there is no payment to record on it. If that total is wrong, retake the photo.",
   "pme.paiement.avantFacture": "Before the invoice date: a deposit?",
+  "pme.paiement.amendeEspeces":
+    "Paying {seuil} or more in cash on one invoice risks a fine: {amende} here ({reference}).",
   "pme.type.titre": "What is it?",
   "pme.photo.avis.too_small":
     "The page is small in the photo: the reading may be incomplete. You can retake it closer.",
@@ -1341,6 +1395,7 @@ export const en: Dict = {
   "cab.banque.newaccount.code": "Ledger account",
   "cab.banque.newaccount.iban": "IBAN (optional)",
   "cab.banque.newaccount.create": "Open",
+  "cab.banque.compte.corriger": "Correct the ledger account",
   "cab.banque.line": "Statement line",
   "cab.banque.book": "Entry",
   "cab.banque.match": "Match",
@@ -1384,6 +1439,7 @@ export const en: Dict = {
   "cab.banque.lus.compte.designe": "Designated by the RIB read.",
   "cab.banque.lus.compte.confirmer":
     "No RIB decides: you confirm this statement belongs to this account.",
+  "cab.banque.lus.compte.nouveau": "The account opens with this statement.",
   "cab.banque.lus.soldeInitial": "Opening balance",
   "cab.banque.lus.mouvements": "Movements",
   "cab.banque.lus.soldeFinal": "Closing balance",
@@ -1399,11 +1455,26 @@ export const en: Dict = {
   "cab.banque.lus.importe#other": "{count} lines imported into {compte}, {skipped} already there.",
   "cab.banque.import": "Import a statement",
   "cab.banque.csvhint": "One line per operation: date;label;amount;reference",
+  "cab.banque.csvhint.format":
+    "Date: 2026-10-31 or 31/10/2026. Amount: -1 200,500, money out as negative.",
   "cab.banque.importrun": "Import",
   "cab.banque.geste.aclasser": "To classify",
   "cab.banque.geste.alettrer": "To match",
   "cab.banque.rapprocher": "Reconcile",
   "cab.banque.imported": "Lines imported: {added} · duplicates ignored: {skipped}",
+  "cab.banque.import.refusees":
+    "{count} lines could not be read. Correct them above, then import them.",
+  "cab.banque.import.refusees#one":
+    "{count} line could not be read. Correct it above, then import it.",
+  "cab.banque.import.refusees#other":
+    "{count} lines could not be read. Correct them above, then import them.",
+  "cab.banque.import.refus.colonnes": "the date, label or amount is missing.",
+  "cab.banque.import.refus.date": "the date is not readable.",
+  "cab.banque.import.refus.montant": "the amount is not readable.",
+  "cab.banque.import.refus.montant_ambigu": "the amount can be read two ways.",
+  "cab.banque.import.refus.montant_nul": "the amount is zero: there is nothing to match.",
+  "cab.banque.import.autrement":
+    "Already on the account under another label, so not imported. If one is a different operation, import that whole day's statement:",
   "cab.banque.unmatch": "Unmatch",
   "cab.banque.motif": "Reason",
   "cab.banque.note": "Note",
@@ -1414,6 +1485,7 @@ export const en: Dict = {
   "cab.banque.action.delettre": "Unmatched",
   "cab.banque.openpiece": "Open document",
   "cab.banque.reglement.propose": "Settles invoice {facture}",
+  "cab.banque.reglement.rembourse": "Refunds credit note {avoir}",
   "cab.banque.reglement.ouvrir": "Open the invoice",
   "cab.banque.ecriture": "Entry · Bank journal",
   "cab.banque.avec_tva": "with its VAT of {montant}",
@@ -1469,10 +1541,27 @@ export const en: Dict = {
   "cab.banque.tva_de": "VAT on this fee",
   "cab.banque.factures": "Which invoices?",
   "cab.banque.factures.declare": "payment declared",
+  "cab.banque.factures.avoir": "credit note to refund",
   "cab.banque.factures.juste": "The amounts match",
+  "cab.banque.factures.deja":
+    "An open invoice already carries this expense. Tick it: the line settles it, and the expense is not counted twice.",
+  "cab.banque.delettrer.reglement":
+    "The payment created from this line is cancelled too: the invoice is due again.",
   "cab.banque.historique": "History",
   "cab.banque.historique.inscrite": "{famille}: posted and matched",
   "cab.banque.historique.annulee": "{famille}: reversed",
+  "cab.banque.groupe.ignorees": "Ignored",
+  "cab.banque.ignorer.pourquoi": "Why ignore this line?",
+  "cab.banque.ignoree.motif": "Reason: {motif}",
+  "cab.banque.ignoree.sans_motif": "Ignored without a reason.",
+  "cab.banque.journal.choisir": "Already in the journal?",
+  "cab.banque.ecart.expliquer": "Where does the difference of {montant} come from?",
+  "cab.banque.sans_facture": "This line pays no invoice",
+  "cab.banque.sans_facture.effet": "The expense is posted in addition to the open invoice.",
+  "cab.banque.pourquoi.ambigue": "Several journal entries match. Which one?",
+  "cab.banque.pourquoi.au_journal":
+    "An entry of the same amount is in the journal, on another date.",
+  "cab.banque.pourquoi.ecart": "Difference of {montant} to explain",
   "cab.banque.a_traiter": "To do",
   "cab.banque.reste": "Left to reconcile",
   "cab.banque.status.ouverte": "To do",
@@ -2138,6 +2227,8 @@ export const en: Dict = {
   "cab.code.totalContredit": "Two printed totals disagree:",
   "cab.code.lettresContredites": "The amount in words disagrees with the total:",
   "cab.code.lignesEnEcart": "The lines read do not add up to the net total:",
+  "cab.code.lignesNonLues": "No item line was read, for a net total of:",
+  "cab.code.nonControlee": "The automatic check could not run.",
   "cab.code.montantNonRepris": "Amount below the total, not taken up:",
   "cab.code.autre": "Reading flag.",
   "cab.notif.kind.piece.demande": "Your client is asking for a document back",
@@ -2153,11 +2244,27 @@ export const en: Dict = {
     "A subscription downgrade was requested from the client: they must answer.",
   "cab.notif.kind.acces.repris": "The client's subscription is back at their own charge.",
   "cab.notif.kind.acces.refuse": "The client declined the take-over of its subscription.",
+  "cab.notif.kind.abonnement.resiliation_programmee":
+    "The client is cancelling its subscription. Its file stays open until the planned date.",
+  "cab.notif.kind.abonnement.resiliation_annulee":
+    "The client keeps its subscription: the cancellation is undone.",
+  "cab.notif.kind.abonnement.resilie":
+    "The client's subscription is cancelled: its file is closed.",
   "cab.notif.kind.piece.recue_du_siege": "A document was received from a user of the company.",
   "cab.notif.kind.piece.retournee_par_le_proprietaire":
     "The owner of the file returned a document.",
   "cab.notif.kind.piece.supprimee_par_le_proprietaire": "The owner of the file removed a document.",
   "cab.notif.kind.facture.emise": "A platform invoice has been issued.",
+  "cab.notif.kind.facture.emise.cabinet": "The invoice for your subscriptions has been issued.",
+  "cab.notif.kind.facture.reglee.cabinet": "The invoice for your subscriptions is paid.",
+  "cab.notif.kind.paiement.recu.cabinet": "Your payment has been received.",
+  "cab.notif.kind.releve.cabinet": "Your statement for the month is due.",
+  "cab.notif.kind.releve.bloque": "Unpaid statement: you can no longer assign new subscriptions.",
+  "cab.notif.kind.releve.suspension_proche":
+    "Unpaid statement: your clients' subscriptions will be suspended soon.",
+  "cab.notif.kind.releve.suspendu":
+    "Unpaid statement: your clients' subscriptions are suspended. Payment reopens them.",
+  "cab.notif.kind.grille.changement": "Malica Office prices are about to change.",
   "cab.file.demande.rappel": "Recall requested",
   "cab.file.demande.suppression": "Deletion requested",
   "cab.file.doublon": "Probable duplicate",
@@ -2641,6 +2748,7 @@ export const en: Dict = {
   "cab.nav.journal": "Daily journal",
   "cab.journal.ecriture.forcee": "The accountant forced the entry.",
   "cab.journal.piece.type_etabli": "Document type set by the accountant.",
+  "cab.journal.piece.controlee": "Document checked by the accountant.",
   "cab.journal.piece.type_corrige": "The client corrected the document type.",
   "cab.journal.piece.date_corrigee": "The client corrected the document date.",
   "cab.journal.piece.nom_corrige": "The client corrected the issuer’s name.",
@@ -3151,6 +3259,8 @@ export const en: Dict = {
     "The payment changed since this entry was proposed. Propose the entry again.",
   "refus.ecriture.deja_inscrite":
     "This document already has a recorded entry: a second one would count it twice.",
+  "refus.ecriture.piece_non_controlee":
+    "The automatic check could not run on this document. Compare each value with it, then say “I have checked this document.”",
   "cab.ecriture.malica_propose": "Malica suggests",
   "cab.ecriture.inscrite": "Recorded entry",
   "cab.ecriture.preuves": "Checks passed",
@@ -3417,6 +3527,8 @@ export const en: Dict = {
   "refus.invitation.adresse": "This does not look like an e-mail address.",
   "refus.invitation.deja_membre": "This person is already a member of this organisation.",
   "refus.invitation.revocation": "Only a pending invitation can be revoked.",
+  "refus.invitation.autre_role":
+    "This person already has an invitation from the company, for another role. Only the company can change it.",
   "refus.invitation.expiree": "This invitation is no longer valid.",
   "refus.organisation.type_inconnu": "This type of organisation does not exist.",
   "refus.organisation.offre_multisociete_requise": "Your plan covers a single company.",
@@ -3500,6 +3612,8 @@ export const en: Dict = {
   "refus.forfait.sans_trou":
     "A plan period resumes on the day the previous one ends ({fin}), not on {debut}.",
   "refus.forfait.empeche": "This plan change is not possible for this company.",
+  "refus.forfait.facture_a_corriger":
+    "An invoice of this subscription is being corrected: first pay what is left, then change plan.",
   "refus.resiliation.deja_effective":
     "The cancellation has already taken effect: reactivate the subscription to resume it.",
   "refus.resiliation.pas_resiliee":
@@ -3507,6 +3621,7 @@ export const en: Dict = {
   "refus.annuel.ferme": "The yearly subscription is not open for this company.",
   "refus.annuel.resiliation_programmee":
     "A cancellation is scheduled: cancel it before subscribing yearly.",
+  "refus.annuel.rien_a_repartir": "There is no current year to extend.",
   "refus.recharge.palier_inconnu": "This top-up tier does not exist.",
   "refus.recharge.offre_sans_recharge": "This company’s plan does not include read top-ups.",
   "refus.grille.trous": "The price list leaves gaps: {trous}.",
@@ -3520,6 +3635,13 @@ export const en: Dict = {
     "The credit note amount must be strictly positive, with the currency’s decimals.",
   "refus.avoir.depasse_le_reste":
     "The credit note exceeds what is left to credit on this invoice: {reste} {devise} excl. VAT at most.",
+  "refus.avoir.erreur_non_dite": "Say whose mistake it is: ours or not.",
+  "refus.avoir.suite_non_choisie":
+    "The period of this invoice is still running: say whether the subscription continues, stops or continues on a corrected invoice.",
+  "refus.avoir.arret_hors_periode": "Choose a day between {du} and {au}.",
+  "refus.avoir.depasse_les_jours_non_servis":
+    "The days already served stay invoiced: {max} {devise} excl. VAT at most.",
+  "refus.avoir.periode_terminee": "The period of this invoice is over: there is nothing to stop.",
   "refus.avoir.creation_directe":
     "A credit note is only created through the control tower’s door: no direct creation, no automatic credit note.",
   "refus.avoir.societe_introuvable":
@@ -3528,6 +3650,25 @@ export const en: Dict = {
   "refus.avoir.demande_deja_validee": "This credit note request is already validated.",
   "refus.avoir.validation_par_un_autre":
     "Double validation needs a second person: you cannot validate your own request.",
+  "refus.remplacement.sans_periode":
+    "This invoice covers no subscription period: a credit note alone corrects it.",
+  "refus.remplacement.deja_fait": "This invoice is already replaced by invoice {numero}.",
+  "refus.remplacement.deja_montee":
+    "A plan change already follows this invoice: correct invoice {numero} instead.",
+  "refus.remplacement.periode_terminee":
+    "The period of this invoice is over: there are no days left to invoice again. Issue a credit note alone.",
+  "refus.remplacement.deja_credite":
+    "A credit note already corrects this invoice: it can no longer be replaced as a whole.",
+  "refus.remplacement.recharges":
+    "This invoice also carries purchased readings: a partial credit note corrects it.",
+  "refus.remplacement.titulaire_change":
+    "The subscription has changed holder since this invoice: a credit note alone corrects it.",
+  "refus.remplacement.hors_offre": "This plan does not allow this number of seats or companies.",
+  "refus.remplacement.nulle": "The corrected invoice would be zero: issue a credit note alone.",
+  "refus.remplacement.rien_a_corriger":
+    "The corrected invoice would be identical. First correct the customer’s file, the plan, the seats or the companies.",
+  "refus.avoir.correction_en_attente":
+    "A corrected invoice is already waiting for the customer’s payment: withdraw that request before issuing another credit note.",
   "refus.annonce.introuvable": "This price change notice cannot be found.",
   "refus.lecture.relectures_du_jour":
     "Read several times today without result: take the photo again, or try again tomorrow.",
@@ -3603,6 +3744,8 @@ export const en: Dict = {
   "refus.catalogue.confiance_inconnue":
     "This confidence level does not exist: choose confirmed, to be confirmed or not found.",
   "refus.facturation.devise_inconnue": "This currency does not exist in the reference data.",
+  "refus.facturation.renvoi_annulee":
+    "Nothing to re-send: this invoice was cancelled by a credit note, or it is a credit note.",
   "refus.facturation.renvoi_pme_seulement": "Only a company’s invoice can be re-sent by email.",
   "refus.paiement.encaissement_requis": "A payment method is activated with its collection method.",
   "refus.paiement.adresse_de_retour": "An open payment has a return address.",
@@ -3636,6 +3779,26 @@ export const en: Dict = {
   "refus.honoraires.deja_emise": "This invoice is already issued.",
   "refus.honoraires.sans_ligne": "An invoice without lines cannot be issued.",
   "refus.honoraires.total_positif": "The total excluding tax must be positive to issue.",
+  "refus.honoraires.ligne_sans_intitule": "Write the label of line {ligne}.",
+  "refus.honoraires.ligne_nombres":
+    "Line {ligne}: the quantity and the unit price must be numbers.",
+  "refus.honoraires.mandat_nombres": "The retainer and the hourly rate must be positive numbers.",
+  "refus.honoraires.matricule_emetteur": "Add your accounting team’s tax ID before issuing.",
+  "refus.honoraires.matricule_client":
+    "Add the client’s tax ID, or say that the client is a private individual or a foreign client.",
+  "refus.honoraires.identite_client": "Add the client’s name.",
+  "refus.honoraires.adresse_client": "Add the client’s address.",
+  "refus.honoraires.tva_non_assujetti":
+    "Your tax profile says “not subject to VAT”: the note cannot carry VAT.",
+  "refus.honoraires.date_encaissement": "The date must fall between {du} and {au}.",
+  "refus.honoraires.retenue_inconnue":
+    "This withholding does not apply to this invoice on the payment date.",
+  "refus.honoraires.assiette": "The withholding base must be positive and not exceed {reste}.",
+  "refus.honoraires.retenue_trop_forte": "The withholding exceeds the amount settled.",
+  "refus.honoraires.certificat_sans_objet": "This payment is not waiting for a certificate.",
+  "refus.honoraires.certificat_incomplet":
+    "Enter the certificate reference and its date, today at the latest.",
+  "refus.honoraires.trop_rendu": "The refund ({montant}) exceeds the amount to return ({reste}).",
   "refus.immo.rien_a_constater": "No movement to record.",
   "refus.immo.dotation_positive": "The depreciation charge must be positive.",
   "refus.immo.dotation_deja": "This year’s depreciation is already recorded.",
@@ -3720,6 +3883,24 @@ export const en: Dict = {
   "refus.banque.releve_non_ferme":
     "This statement does not fully balance as read, so its lines cannot be imported. Correct the reading or import the bank's file.",
   "refus.banque.releve_autre_compte": "The RIB read on this statement is not this account's.",
+  "refus.banque.compte_hors_tresorerie":
+    "This number is not a bank account in the chart of accounts.",
+  "refus.banque.compte_deja_utilise":
+    "This account already has entries or matched lines: its number can no longer change.",
+  "refus.banque.ecriture_autre_compte": "This entry does not touch this bank account.",
+  "refus.banque.ecriture_autre_sens":
+    "Money comes in on one side and goes out on the other: it is not the same transaction.",
+  "refus.banque.ecart_trop_grand":
+    "The difference between the line and the entry is too large to match them.",
+  "refus.banque.ecart_sans_explication": "Say where the difference comes from before matching.",
+  "refus.banque.cours_a_saisir":
+    "First enter the {devise} rate for {date}: this line is in a currency other than that of the books.",
+  "refus.banque.facture_ouverte":
+    "An open invoice may already carry this transaction: {facture}. Pay it from the line, or say that the line pays no invoice.",
+  "refus.banque.reprise_reservee":
+    "Undoing this line cancels an entry: ask the expert, or a team member who is allowed to keep these books.",
+  "refus.paiement.passe_en_banque":
+    "Your accountant has already found this payment on the bank statement. Ask them to undo that match, then cancel.",
   "refus.piece.transmise_au_cabinet":
     "This document was sent to your accountant: it only comes back with their agreement.",
   "refus.piece.comptabilisee_dans_la_societe": "A posted document stays in the company.",
@@ -3874,6 +4055,8 @@ export const en: Dict = {
     "A tax code does not exist in the reference data at this date: pick a rate from the reference data, or leave the line without tax.",
   "refus.ecriture.saisie":
     "The entry is incomplete: each line needs an account, a label, a debit and a credit, and the entry a date and a journal. Complete it, then try again.",
+  "refus.proposition.absente":
+    "No entry can be proposed for this document. Open it: the reason is written there.",
   "refus.proposition.changee":
     "The proposal changed since you opened it (new reading or a correction by the client). Review it again, then validate.",
   "refus.ecriture.journal": "Choose the entry’s journal.",
@@ -4296,6 +4479,7 @@ export const en: Dict = {
   "cab.ecriture.saisir": "Enter the entry",
   "cab.ecriture.valider": "Validate and file",
   "cab.ecriture.valider.aAccorder": "Validate · to be granted by the Head",
+  "cab.ecriture.controlee": "I have checked this document.",
   "cab.ecriture.forcer": "Force the entry",
   "cab.ecriture.retourner": "Return to the client…",
   "cab.ecriture.complement": "Ask for more",
@@ -4712,12 +4896,15 @@ export const en: Dict = {
   "cab.journal.engagement.refuse": "Mandate declined by the client",
   "cab.journal.membre.rejoint": "A staff member joined the accounting team",
   "cab.journal.membre.decline": "An invitation was declined",
+  "cab.journal.membre.invitation_annulee": "An invitation was cancelled",
   "cab.onb.2.email": "E-mail address",
   "cab.onb.2.email.hint": "The invitation is recorded under this address.",
   "cab.onb.2.role": "Role",
   "cab.onb.2.inviter": "Invite",
-  "cab.onb.2.invitee": "Invitation recorded for {email}.",
-  "cab.onb.2.deja": "An invitation is already waiting for {email}.",
+  "cab.onb.2.envoyee": "Invitation sent to {email}. Role: {role}.",
+  "cab.onb.2.invitee":
+    "Invitation recorded for {email}. Role: {role}. No email was sent: pass the link on to them.",
+  "cab.onb.2.deja": "It replaces the previous one, whose link no longer works.",
   "cab.onb.role.expert": "Chartered accountant",
   "cab.onb.role.collaborateur": "Team member",
   "cab.onb.role.assistant": "Assistant",
@@ -5028,6 +5215,56 @@ export const en: Dict = {
   "cab.journal.honoraires.facture_emise": "Fee invoice issued",
   "cab.journal.honoraires.encaissement": "Payment recorded",
   "cab.journal.honoraires.avoir": "Credit note issued",
+  "cab.hono.emettre.lede":
+    "The invoice for {client} ({total}) takes its number. It can no longer be edited: a mistake is then corrected by a credit note.",
+  "cab.hono.supprimer.lede":
+    "The draft for {client} is deleted with its lines. It cannot be recovered.",
+  "cab.hono.quitter.titre": "Leave without saving",
+  "cab.hono.quitter.lede": "Your entries are not saved. If you leave this page, they are lost.",
+  "cab.hono.quitter.rester": "Keep editing",
+  "cab.hono.avoir.recu":
+    "The client has already paid {montant}: this amount will have to be returned.",
+  "cab.hono.avoir.origine": "Cancels fee note no. {numero} of {date}",
+  "cab.hono.recu": "Received from the client",
+  "cab.hono.aRendre": "To return",
+  "cab.hono.rendre": "Record a refund",
+  "cab.hono.rendre.titre": "Refund — to return {reste}",
+  "cab.hono.rendre.note": "A refund is added, it is not edited.",
+  "cab.hono.remboursements": "Amounts returned to the client",
+  "cab.hono.client.statut": "The client is",
+  "cab.hono.client.statut.professionnel": "A company or a professional",
+  "cab.hono.client.statut.public": "A public body",
+  "cab.hono.client.statut.particulier": "A private individual",
+  "cab.hono.client.statut.non_etabli": "A foreign client",
+  "cab.hono.verif.adresse.manque": "Your accounting team’s address is missing from the note.",
+  "cab.hono.verif.lettre.cabinet":
+    "Check your accounting team’s tax ID: its letter does not match its digits.",
+  "cab.hono.verif.lettre.client":
+    "Check the client’s tax ID: its letter does not match its digits.",
+  "cab.hono.exportation": "Export of services",
+  "cab.hono.retenue": "The client withheld tax",
+  "cab.hono.retenue.lede": "The amount above also counts what the client withheld.",
+  "cab.hono.retenue.source": "Withholding tax",
+  "cab.hono.retenue.tva": "VAT withheld",
+  "cab.hono.retenue.assiette": "Base",
+  "cab.hono.retenue.retenu": "Withheld by the client",
+  "cab.hono.retenue.argent": "Money received",
+  "cab.hono.certificat.reference": "Certificate reference",
+  "cab.hono.certificat.date": "Certificate date",
+  "cab.hono.certificat.attendu": "certificate to come",
+  "cab.hono.certificat.recu": "Certificate {reference} of {date}",
+  "cab.hono.certificat.enregistrer": "Record the certificate",
+  "cab.hono.kpi.avoirs": "{count} credit notes",
+  "cab.hono.kpi.avoirs#one": "{count} credit note",
+  "cab.hono.kpi.avoirs#other": "{count} credit notes",
+  "cab.hono.kpi.retenu": "withheld by clients: {montant}",
+  "cab.hono.taux.annulees": "No invoice of {mois} is in force: they are cancelled.",
+  "cab.hono.aRendre.mois": "To return on {count} cancelled invoices: {montant}.",
+  "cab.hono.aRendre.mois#one": "To return on {count} cancelled invoice: {montant}.",
+  "cab.hono.aRendre.mois#other": "To return on {count} cancelled invoices: {montant}.",
+  "cab.journal.honoraires.client_qualifie": "Client’s tax status set",
+  "cab.journal.honoraires.certificat_recu": "Withholding certificate recorded",
+  "cab.journal.honoraires.remboursement": "Refund recorded",
   "cab.dos.kicker": "Overview as of {date}",
   "cab.dos.sous": "Year end {cloture} · mandate since {depuis} · tax rules {pack}",
   "cab.dos.sous.sansCloture": "Year end not set · mandate since {depuis} · tax rules {pack}",
@@ -5219,6 +5456,12 @@ export const en: Dict = {
     "{count} item is waiting on this device. Open the app with a connection to send it.",
   "pme.file.attend#other":
     "{count} items are waiting on this device. Open the app with a connection to send them.",
+  "pme.file.attend.enLigne":
+    "Sending {count} items. Malica keeps trying on its own while the app is open.",
+  "pme.file.attend.enLigne#one":
+    "Sending {count} item. Malica keeps trying on its own while the app is open.",
+  "pme.file.attend.enLigne#other":
+    "Sending {count} items. Malica keeps trying on its own while the app is open.",
   "pme.file.attend.seul":
     "{count} items are waiting for a connection. They will be sent on their own, even with the app closed.",
   "pme.file.attend.seul#one":
@@ -5620,6 +5863,7 @@ export const en: Dict = {
   "tour.fiche.origine.attribue": "Assigned by its accountant",
   "tour.menu.controle": "Oversight",
   "tour.menu.journal": "Audit log",
+  "tour.menu.integrite": "App integrity",
   "tour.menu.gabarits": "Email templates",
   "tour.menu.operateurs": "Operators",
   "tour.menu.support": "Support",
@@ -5973,9 +6217,36 @@ export const en: Dict = {
     "Credit note on invoice {numero}: say why. An issued invoice does not change, the credit note corrects it.",
   "tour.factures.avoir.raison": "Reason for the credit note",
   "tour.factures.avoir.montant": "Amount excl. VAT (empty: everything left)",
-  "tour.factures.avoir.emis": "Credit note {numero} is issued. Nothing is sent to the customer.",
+  "tour.factures.avoir.reste": "Left to credit: {montant} excl. VAT.",
+  "tour.factures.avoir.montant.arret": "Amount excl. VAT (empty: the days not served)",
+  "tour.factures.avoir.erreur": "Whose mistake is it?",
+  "tour.factures.avoir.erreur.oui": "Ours: if the invoice is cancelled, its stamp duty is returned",
+  "tour.factures.avoir.erreur.non": "Not ours: the stamp duty is not returned",
+  "tour.factures.avoir.suite": "What happens to the subscription?",
+  "tour.factures.avoir.suite.geste": "It continues",
+  "tour.factures.avoir.suite.arret": "It stops",
+  "tour.factures.avoir.arret_le": "First day not served",
+  "tour.factures.avoir.jours_non_servis": "Days not served: {montant} excl. VAT.",
+  "tour.factures.avoir.aussi":
+    "Also credit {montant} excl. VAT on invoice {numero}: this sum had been deducted from it.",
+  "tour.factures.avoir.emis": "Credit note {numero} is issued. The customer is told.",
   "tour.factures.avoir.attente":
     "The credit note request is waiting for a second person to validate it.",
+  "tour.factures.avoir.suite.remplacee": "It continues, on a corrected invoice",
+  "tour.factures.avoir.places": "Seats counted",
+  "tour.factures.avoir.societes": "Companies counted",
+  "tour.factures.avoir.dossier":
+    "The name, tax ID and address come from the customer’s file. If they are wrong, the customer or their accountant first corrects them in the file.",
+  "tour.factures.avoir.avant": "Current invoice: {identite}",
+  "tour.factures.avoir.apres": "Corrected invoice: {identite}",
+  "tour.factures.avoir.corrige": "Amount of the corrected invoice: {montant} incl. VAT.",
+  "tour.factures.avoir.corrige.reste":
+    "The customer still has to pay {montant}. Until then, the current invoice stays valid and the file stays open.",
+  "tour.factures.avoir.corrige.credit": "The customer will have {montant} left in credit.",
+  "tour.factures.avoir.remplacee":
+    "Invoice {nouvelle} replaces the old one, cancelled by credit note {numero}. The customer is told.",
+  "tour.factures.avoir.a_regler":
+    "The customer receives a link to pay {montant}. The credit note and the corrected invoice will be issued on payment.",
   "tour.factures.est_un_avoir": "Credit note",
   "tour.annonces": "Price change notices",
   "tour.annonces.aide":
@@ -6185,6 +6456,7 @@ export const en: Dict = {
   "tour.atraiter.geste.prolonger": "Extend the deadline",
   "tour.atraiter.montant": "Amount received",
   "tour.atraiter.date": "Date received",
+  "tour.atraiter.arret_le": "First day not served",
   "tour.atraiter.jusqu_au": "Last open day",
   "refus.abonnement.releve_impaye":
     "A statement is still unpaid: new assignments are closed until it is paid.",
@@ -6201,6 +6473,7 @@ export const en: Dict = {
   "tour.soldes.aide":
     "Money received and not yet applied to an invoice: a payment larger than its invoice, a link paid twice, an earlier deposit. A company's balance is deducted automatically from its next invoice. A balance nothing is waiting for is refunded at the bank or the provider, then recorded here.",
   "tour.soldes.aucun": "No balance: all money received is on an invoice.",
+  "tour.soldes.avoirs": "credit note {numeros}",
   "tour.soldes.doubles": "{count} links paid twice",
   "tour.soldes.doubles#one": "one link paid twice",
   "tour.soldes.doubles#other": "{count} links paid twice",
@@ -6210,6 +6483,13 @@ export const en: Dict = {
     "It will come with automatic debit. Until then, a top-up is bought and paid in advance, in one click.",
   "pme.reglages.recharges.auto.inoperante":
     "Your automatic top-up is on but cannot be bought: {cause}",
+  "pme.reglages.recharges.retirer": "Remove",
+  "pme.reglages.recharges.retirer.laquelle": "Remove the top-up of {n} readings",
+  "pme.reglages.recharges.retiree": "The top-up is removed.",
+  "refus.recharge.deja_payee":
+    "This top-up is already paid or invoiced: it can no longer be removed.",
+  "refus.recharge.retiree":
+    "This top-up was removed: its payment no longer opens it. The money stays on your balance.",
   "refus.recharge.deja_facturee": "This top-up is already invoiced: it cannot be invoiced again.",
   "refus.introuvable.recharge": "Top-up not found, or you do not have access to it.",
   "refus.recharge.paiement_indisponible":
@@ -6318,6 +6598,7 @@ export const en: Dict = {
     "An extended trial cannot be shortened: it runs to its end.",
   "refus.avantage.rien_a_arreter": "No free period to stop.",
   "refus.avantage.debut_passe": "The first day is already past.",
+  "refus.avantage.mois_passe": "That month is over: choose the current month or a later one.",
   "refus.avantage.fin_avant_debut": "The end comes before the start.",
   "refus.avantage.offre_plus_haute": "Their plan, {offre}, is already higher.",
   "refus.avantage.deja_cette_offre": "Already on {offre}.",
@@ -6332,6 +6613,13 @@ export const en: Dict = {
   "pme.abonnement.pause.place.corps":
     "The plan that included your seat has ended. Nothing is deleted: the principal owner can reopen your access by choosing a plan with more seats.",
   "pme.abonnement.pause.offres": "See the plans",
+  "pme.abonnement.pause.payer": "See what is to be paid",
+  "pme.abonnement.pause.societe_a_payer": "Company waiting for payment",
+  "pme.abonnement.pause.societe_a_payer.corps":
+    "This company goes beyond what your subscription includes. It opens as soon as the principal owner pays for it. Your other companies stay open.",
+  "pme.abonnement.pause.place_a_payer": "Your seat is not open yet",
+  "pme.abonnement.pause.place_a_payer.corps":
+    "The owner of the file must pay for it. You can come in right after.",
   "pme.abonnement.resiliee.titre": "Your subscription is cancelled",
   "pme.abonnement.resiliee.corps":
     "It ended on {date}. Your data and documents are kept: your settings and invoices remain available, but no document can be added or read.",
@@ -6344,6 +6632,10 @@ export const en: Dict = {
   "pme.abonnement.ferme.titre": "Your file is closed",
   "pme.abonnement.ferme.corps":
     "Your renewal was not paid by {date}. Your data and documents are kept, and no invoice or debt was created: a payment of {montant} incl. VAT reopens your file.",
+  "pme.abonnement.retour.offerts":
+    "Your file was open from {du} to {au} without being paid. Those days are free.",
+  "pme.abonnement.retour.periode":
+    "Your file reopens as soon as you pay. Your period will run from {du} to {au}. The days it was closed are not billed.",
   "tour.abonnement.delai": "Days before an unrenewed file closes",
   "tour.abonnement.delai.aide":
     "Nothing is invoiced before payment. After this delay without payment, the company's file is closed, without debt; payment reopens it.",
@@ -6351,6 +6643,25 @@ export const en: Dict = {
   "notif.kind.abonnement.a_payer": "Your subscription is due.",
   "notif.kind.abonnement.fermeture_proche": "Your file closes soon without payment.",
   "notif.kind.abonnement.ferme": "Your file is closed: a payment reopens it.",
+  "notif.kind.abonnement.place_en_attente":
+    "One more seat is waiting for your payment. Your file stays open.",
+  "notif.kind.abonnement.societe_en_attente":
+    "One more company is waiting for your payment. Your file stays open.",
+  "notif.kind.abonnement.place_rappel": "What you added is still waiting for payment.",
+  "notif.kind.place.en_attente":
+    "Your seat is not open yet. The owner of the file must pay for it.",
+  "notif.kind.abonnement.terme": "Your year ends soon. You can go for another year.",
+  "notif.kind.abonnement.terme_au_mois": "Your year ends soon. After that you go monthly.",
+  "notif.kind.abonnement.resiliation_programmee": "Your cancellation is recorded.",
+  "notif.kind.abonnement.resiliation_annulee":
+    "The cancellation is undone: your subscription continues.",
+  "notif.kind.abonnement.resilie": "Your subscription is cancelled.",
+  "notif.kind.grille.changement": "Malica Office prices are about to change.",
+  "pme.reglages.abo.offertJusquau": "{offre} is on us until {au}.",
+  "pme.reglages.abo.offertDuAu": "{offre} is on us from {du} to {au}.",
+  "notif.kind.abonnement.offert": "Your subscription is on us for a while.",
+  "notif.kind.abonnement.offre_offerte": "A higher plan is on us for a while.",
+  "notif.kind.abonnement.lectures_offertes": "Extra readings are on us.",
   "notif.kind.licence.rattachee": "One more company is attached to your subscription.",
   "notif.kind.licence.suspendue_sans_societe":
     "Your subscription is suspended: no active company is attached to it any more.",
@@ -6359,14 +6670,69 @@ export const en: Dict = {
   "tour.abonnement.annuel.offerts.borne": "Between 0 and 11.",
   "tour.pannes": "The failure log",
   "tour.pannes.sous":
-    "What failed for every user, newest first: failures in a company file, and outside any file screen failures, crashes and reports. Nothing is erased: “All settled” hides what came before for that file.",
+    "What failed for every user, newest first: failures in a company file, and outside any file screen failures, crashes and reports. Nothing is erased: “All settled” hides what came before for that file, “Close” removes the line you dealt with.",
   "tour.pannes.aucune": "No failure to review.",
   "tour.pannes.horsDossier": "outside any file",
   "tour.pannes.regler": "All settled for {societe}",
+  "tour.pannes.clore": "Close",
+  "tour.pannes.effet.dossier":
+    "Every failure of {societe} up to now leaves the list. They stay in the database.",
+  "tour.pannes.effet.signalement": "This line leaves the list. It stays in the database.",
+  "tour.pannes.plusAncien": "Older failures",
   "tour.pannes.source.dossier": "Failure",
   "tour.pannes.source.panne": "Screen failure",
   "tour.pannes.source.plantage": "Crash",
   "tour.pannes.source.personne": "Report",
+  "tour.integrite": "Android app integrity",
+  "tour.integrite.sous":
+    "The Play Integrity checks the log still keeps, observe-only: no device is ever refused. At most one check per device per day, after sign-in. Period covered, in days: {jours}.",
+  "tour.integrite.vide": "No check received",
+  "tour.integrite.videAide": "Checks appear here once someone signs in to the Android app.",
+  "tour.integrite.compte.ok": "Passed",
+  "tour.integrite.compte.refus": "Failed",
+  "tour.integrite.compte.erreur": "Errors",
+  "tour.integrite.issue.ok": "Passed",
+  "tour.integrite.issue.refus": "Failed",
+  "tour.integrite.issue.erreur": "Error",
+  "tour.integrite.champ.appareil": "Device",
+  "tour.integrite.champ.application": "App",
+  "tour.integrite.champ.licence": "Licence",
+  "tour.integrite.champ.play_protect": "Play Protect",
+  "tour.integrite.champ.activite": "Recent activity",
+  "tour.integrite.champ.android": "Android API level",
+  "tour.integrite.champ.risque_d_acces": "Access risk",
+  "tour.integrite.champ.motif": "Reason",
+  "tour.integrite.appareil.fort": "strong integrity",
+  "tour.integrite.appareil.certifie": "certified device",
+  "tour.integrite.appareil.basique": "basic integrity",
+  "tour.integrite.appareil.aucun": "unrecognised device",
+  "tour.integrite.motif.defi": "invalid challenge",
+  "tour.integrite.motif.paquet": "another app",
+  "tour.integrite.motif.perime": "expired token",
+  "tour.integrite.application.play_recognized": "recognised by Google Play",
+  "tour.integrite.application.unrecognized_version": "unrecognised version",
+  "tour.integrite.licence.licensed": "installed from Google Play",
+  "tour.integrite.licence.unlicensed": "no Google Play licence",
+  "tour.integrite.activite.level_1": "low",
+  "tour.integrite.activite.level_2": "medium",
+  "tour.integrite.activite.level_3": "high",
+  "tour.integrite.activite.level_4": "very high",
+  "tour.integrite.protect.no_issues": "no issues",
+  "tour.integrite.protect.no_data": "no recent scan",
+  "tour.integrite.protect.possible_risk": "possibly risky app",
+  "tour.integrite.protect.medium_risk": "medium-risk app",
+  "tour.integrite.protect.high_risk": "high-risk app",
+  "tour.integrite.risque.known_installed": "known app installed",
+  "tour.integrite.risque.known_capturing": "known app that can capture the screen",
+  "tour.integrite.risque.known_overlays": "known app that draws over the screen",
+  "tour.integrite.risque.known_controlling": "known app that can control the screen",
+  "tour.integrite.risque.unknown_installed": "other app installed",
+  "tour.integrite.risque.unknown_capturing": "other app that can capture the screen",
+  "tour.integrite.risque.unknown_overlays": "other app that draws over the screen",
+  "tour.integrite.risque.unknown_controlling": "other app that can control the screen",
+  "tour.integrite.nonEvalue": "not evaluated",
+  "tour.integrite.nonDit": "not reported",
+  "tour.integrite.horsDossier": "outside any file",
   "tour.licences": "Licences",
   "tour.licences.ligne":
     "{offre} · {statut} · {lectures}/{droit} reads · seats taken: {sieges} · top-ups {recharges}",
@@ -6415,6 +6781,7 @@ export const en: Dict = {
   "pme.payer.indisponible": "Not available here",
   "pme.payer.securise": "Secure payment by {prestataire}",
   "pme.payer.rienARegler": "This payment is no longer due.",
+  "pme.payer.verifierANouveau": "Check again",
   "pme.payer.carteBientot": "Card payment coming soon.",
   "refus.paiement.moyen_indisponible": "This payment method is not available.",
   "refus.compte.adresse_non_confirmee":
@@ -6449,6 +6816,7 @@ export const en: Dict = {
   "pme.reglages.factures.reste": "Left to pay: {montant} {devise} incl. VAT",
   "pme.reglages.factures.solde":
     "Credit balance: {montant} {devise}. It pays your next period, or is refunded on request.",
+  "pme.reglages.factures.solde.avoirs": "It comes from credit note {numeros}.",
   "pme.reglages.factures.pdf": "PDF",
   "pme.reglages.factures.telecharger": "Download invoice {numero} as PDF",
   "pme.reglages.factures.enregistree": "Invoice saved: {chemin}",
@@ -6501,6 +6869,7 @@ export const en: Dict = {
   "facture.pdf.reglee": "Paid on {date} by {moyen}.",
   "facture.pdf.reglee.ref": "Paid on {date} by {moyen}, ref. {reference}.",
   "facture.pdf.moyen.carte": "bank card",
+  "facture.pdf.moyen.compensation": "offset against a credit note",
   "facture.pdf.moyen.virement": "bank transfer",
   "facture.pdf.moyen.cheque": "cheque",
   "facture.pdf.moyen.especes": "cash",
@@ -6522,10 +6891,21 @@ export const en: Dict = {
   "facture.pdf.encodage_impossible": "The invoice could not be turned into a PDF.",
   "facture.pdf.note.surtitre": "FEE NOTE · ORIGINAL",
   "facture.pdf.note.titre": "Fee note",
+  "facture.pdf.avoir.net": "CREDIT NOTE TOTAL",
+  "facture.pdf.avoir.total": "Credit note total ({devise})",
+  "facture.pdf.avoir.arretee": "This credit note amounts to: {lettres}.",
+  "facture.pdf.avoir.objet": "Corrects invoice {numero} of {date}. Reason: {raison}",
+  "facture.pdf.avoir.mentions": "NOTES",
+  "facture.pdf.avoir.timbre":
+    "Stamp duty paid on declaration: {montant} {devise}, borne by the issuer.",
   "facture.pdf.note.avoir.surtitre": "CREDIT NOTE · ORIGINAL",
   "facture.pdf.note.avoir.titre": "Credit note",
   "facture.pdf.note.objet": "Fees from {du} to {au}.",
   "facture.pdf.note.non_emise": "Only an issued note can be downloaded.",
+  "pme.reglages.factures.etat.avoir": "Credit note",
+  "cab.abo.fac.corrige": "Corrects invoice {numero}",
+  "pme.reglages.factures.corrige": "Corrects invoice {numero} of {date}: {motif}",
+  "pme.reglages.factures.corrigee_par": "Corrected by credit note {numeros}",
   "pme.reglages.factures.etat.a_echoir": "Not yet due",
   "pme.reglages.factures.etat.en_retard": "Overdue",
   "refus.paiement.facture_rien_a_regler": "Nothing is left to pay on this invoice.",
@@ -6726,6 +7106,15 @@ export const en: Dict = {
   "pme.reglages.annuel.ferme.deja_engage": "You are already committed yearly.",
   "pme.reglages.annuel.ferme.paiement_indisponible":
     "Online payment is not yet open for your company.",
+  "pme.reglages.annuel.terme.titre": "The end of your year",
+  "pme.reglages.annuel.terme.choix":
+    "Your {offre} year ends on {fin}. After that you go monthly: {mensuel} {devise} incl. tax. To keep the year at {annuel} {devise} incl. tax, choose Go for another year.",
+  "pme.reglages.annuel.terme.mois":
+    "Your {offre} year ends on {fin}. After that you go monthly: {mensuel} {devise} incl. tax.",
+  "pme.reglages.annuel.terme.choisi":
+    "You go for another year after {fin}: {annuel} {devise} incl. tax, to be paid then. Nothing is charged before. You can change your mind until {fin}.",
+  "pme.reglages.annuel.terme.repartir": "Go for another year",
+  "pme.reglages.annuel.terme.revenir": "Go monthly",
   "pme.reglages.org.voirMandat": "View the mandate",
   "pme.reglages.org.revoquer": "Revoke",
   "pme.reglages.siege.reprendre": "Take the seat back",
@@ -6997,6 +7386,8 @@ export const en: Dict = {
   "pme.vue.role.lignes_total": "Total charges",
   "pme.vue.lignes": "{n} statement lines",
   "pme.vue.lignes.une": "1 statement line",
+  "pme.vue.lignes.manquantes": "{n} charge amounts were not read.",
+  "pme.vue.lignes.manquantes.une": "1 charge amount was not read.",
   "pme.vue.vide.frais": "No charges on this statement.",
   "pme.vue.groupe.titre": "Heading",
   "pme.vue.groupe.sous_titre": "Identification",
@@ -7962,7 +8353,8 @@ export const en: Dict = {
     "This company is already one of your clients, or is awaiting your mandate request.",
   "cab.cli.matricule.lettre":
     "The check letter does not match the digits of this tax ID: make sure it was not mistyped.",
-  "cab.cli.nouveau.mandat.ok": "Mandate request sent to {client}",
+  "cab.cli.nouveau.mandat.ok":
+    "Mandate request sent to the company. Its name appears once it accepts.",
   "cab.cli.champ.mf": "Tax ID",
   "cab.cli.champ.mf.aide": "Seven digits, a letter, then A/M/000 — as on the tax card.",
   "cab.cli.champ.mf.figeDepuis":
@@ -8107,8 +8499,11 @@ export const en: Dict = {
     "Fix the red rows right here, then check again — or continue without them.",
   "cab.cli.import.resultat": "Result",
   "cab.cli.import.r.pret": "Ready",
-  "cab.cli.import.r.existant": "Already in Malica ({nom}) → mandate request",
+  "cab.cli.import.r.existant": "This company is already registered in Malica.",
   "cab.cli.import.r.deja": "Already your client · skipped",
+  "cab.cli.import.restantes": "{count} checks left today.",
+  "cab.cli.import.restantes#one": "{count} check left today.",
+  "cab.cli.import.restantes#other": "{count} checks left today.",
   "cab.cli.import.ligne.fausse": "Row to fix",
   "cab.cli.import.reverifier": "Check again",
   "cab.cli.import.sans": "Continue without them ({count})",
@@ -8138,6 +8533,7 @@ export const en: Dict = {
   "cab.cli.import.fin.mandats": "{count} companies received your mandate request.",
   "cab.cli.import.fin.mandats#one": "{count} company received your mandate request.",
   "cab.cli.import.fin.mandats#other": "{count} companies received your mandate request.",
+  "cab.cli.import.mandatParLExpert": "Mandate to be set by the chartered accountant.",
   "cab.cli.import.fin.suite": "You'll see each switch to “joined” in the list.",
   "cab.cli.import.voir": "See my clients",
   "cab.cli.lot.choisis": "{count} selected",
@@ -8178,6 +8574,12 @@ export const en: Dict = {
   "refus.dossier.dirigeant_attendu": "Seats open once the owner has joined.",
   "refus.import.trop_de_lignes": "A list is checked 500 rows at most: split it.",
   "refus.import.matricule_en_double": "This tax ID already appears higher in the list.",
+  "refus.verification.plafond_du_jour":
+    "Today's check limit is reached. Try again tomorrow, or write to us to raise it.",
+  "refus.verification.decouvertes_depassees":
+    "{cabinet} checked more already registered companies in one day than its limit allows. In force: {decouvertes} registered companies and {par_jour} tax IDs a day.",
+  "refus.verification.par_jour_depasse":
+    "{cabinet} reached its daily limit of checked tax IDs. In force: {par_jour} tax IDs and {decouvertes} registered companies a day.",
   "notif.kind.acces.monte": "Your accounting team upgraded your subscription",
   "notif.kind.acces.arrete":
     "Your accounting team no longer covers your subscription: it continues at your cost",
@@ -8217,6 +8619,11 @@ export const en: Dict = {
   "refus.cgv.mal_formees": "Enter the version date and the https:// address of the terms of sale.",
   "notif.kind.abonnement.descente_refusee":
     "Your plan change could not be made: you stay on your current plan.",
+  "notif.kind.facture.avoir": "A credit note corrects your invoice.",
+  "notif.kind.facture.remplacee": "A corrected invoice replaces the previous one.",
+  "notif.kind.facture.a_remplacer":
+    "Your invoice will be corrected: there is an amount left to pay.",
+  "notif.kind.paiement.rembourse": "Your refund has been made.",
   "notif.kind.paiement.recu": "Your payment has been received.",
   "notif.kind.facture.reglee.pme": "Your subscription invoice is paid.",
   "notif.kind.facture.recharge.pme": "Your top-up is paid; its invoice is ready.",
@@ -8299,6 +8706,8 @@ export const en: Dict = {
   "tour.atraiter.famille.passage_en_erreur": "Licence in error at the daily run",
   "tour.atraiter.famille.lien_non_constate": "Payment link not recorded",
   "tour.atraiter.famille.releve_non_regle": "Unpaid statement",
+  "tour.atraiter.famille.periode_creditee": "Invoice cancelled, subscription still open",
+  "tour.atraiter.famille.facture_a_corriger": "Invoice to correct, payment awaited",
   "tour.atraiter.famille.descente_refusee": "Refused downgrade",
   "tour.atraiter.famille.licence_sans_tarif": "Licence without a price",
   "tour.atraiter.famille.solde_crediteur": "Credit balance",
@@ -8315,8 +8724,16 @@ export const en: Dict = {
   "tour.atraiter.famille.notification_paiement_rejetee": "Rejected payment notifications",
   "tour.atraiter.geste.clore": "Close with a signed decision",
   "tour.atraiter.geste.reprogrammer": "Reschedule the downgrade",
+  "tour.atraiter.geste.garder_l_abonnement": "Keep the subscription",
+  "tour.atraiter.geste.arreter_l_abonnement": "Stop the subscription",
   "tour.atraiter.geste.clore_descente": "Close the downgrade",
   "tour.atraiter.geste.reposter": "Post the email again",
+  "tour.atraiter.famille.verification_depassee": "Tax ID check limit reached",
+  "tour.atraiter.geste.regler_verification": "Set the limit",
+  "tour.atraiter.effet.regler_verification":
+    "The limit applies to this accounting team only, from now on. Entering the values in force settles the alert and changes nothing.",
+  "tour.atraiter.par_jour": "Tax IDs a day",
+  "tour.atraiter.decouvertes": "Already registered companies a day",
   "tour.atraiter.porte_ailleurs":
     "The door is elsewhere: the accounting team sets its time zone, or the operator fixes the key or the clock.",
   "refus.notification.sans_destinataire":
@@ -8402,13 +8819,6 @@ export const en: Dict = {
   "tour.fiscalite.journal.source": "Source: {source}",
   "tour.fiscalite.journal.motif": "Reason: {motif}",
   "pme.capture.etapes": "Adding steps",
-  "arrivee.etapes": "Getting-started steps",
-  "arrivee.etape.acces": "Access",
-  "arrivee.etape.societe": "Company",
-  "arrivee.etape.offre": "Plan",
-  "arrivee.etape.comptabilite": "Accounting",
-  "arrivee.etape.telephone": "Phone",
-  "arrivee.etape.sur": "Step {n} of {total} · {nom}",
   "arrivee.langue.ar": "ع",
   "arrivee.apparence": "Appearance",
   "arrivee.apparence.clair": "Light",
@@ -8423,16 +8833,26 @@ export const en: Dict = {
   "arrivee.connexion.pasEncore": "No account yet?",
   "arrivee.bienvenue.titre": "Welcome, {prenom}",
   "arrivee.bienvenue.titre.seul": "Welcome",
-  "arrivee.bienvenue.cree": "Your account is created.",
-  "arrivee.bienvenue.lien": "Confirmation link sent",
-  "arrivee.reprise.titre": "Welcome back, {prenom}",
-  "arrivee.reprise.titre.seul": "Welcome back",
-  "arrivee.reprise.sous": "Let's pick up where you left off.",
-  "arrivee.reprise.reprendre": "Resume",
   "arrivee.societe.titre": "Your company",
-  "arrivee.societe.pme": "Company",
-  "arrivee.societe.cabinet": "Accounting team",
   "arrivee.societe.juridiction": "{pays} · {devise}",
+  "arrivee.bienvenue.sous": "Take a photo of your tax card. I fill in your company for you.",
+  "arrivee.bienvenue.lecture": "I am reading your card…",
+  "arrivee.bienvenue.photographier": "Photograph my card",
+  "arrivee.bienvenue.sansCarte": "I do not have my card",
+  "arrivee.bienvenue.importer": "Import a file",
+  "arrivee.bienvenue.comptable": "I am an accountant",
+  "arrivee.bienvenue.compte": "Your account:",
+  "arrivee.societe.lue": "Is this you?",
+  "arrivee.societe.lue.sous": "Read from your card. Correct it if needed.",
+  "arrivee.societe.confirmer": "Yes, it is me",
+  "arrivee.payer.facture": "Invoice sent to",
+  "tour.adresse.titre": "Addresses to confirm",
+  "tour.adresse.aide":
+    "A new account gets in right away. These e-mails remind it to confirm its address, then the application takes over.",
+  "tour.adresse.jours": "Reminder days, after the account opens",
+  "tour.adresse.jours.aide": "Increasing days, separated by spaces; empty: no reminder.",
+  "tour.adresse.comptes": "Accounts opened a day from one connection, at most",
+  "tour.adresse.depuis": "In force since {date}",
   "arrivee.offre.titre": "Your plan",
   "arrivee.offre.bulle.essai": "Keep the free trial, or choose a plan.",
   "arrivee.offre.bulle": "Choose your plan.",
@@ -8494,6 +8914,9 @@ export const en: Dict = {
   "tour.atraiter.geste.reactiver_societe": "Reactivate the company",
   "tour.atraiter.effet.retirer_demande": "The payment becomes “replaced”. No invoice changes.",
   "tour.atraiter.effet.suspendre": "Nothing is served any more. Requests stay open.",
+  "tour.atraiter.effet.garder_l_abonnement":
+    "The file stays open until the end of the period. The customer is told.",
+  "tour.atraiter.effet.arreter_l_abonnement": "The file closes on that day. The customer is told.",
   "tour.atraiter.effet.resilier":
     "Ends with the last paid period. Its unpaid requests are withdrawn.",
   "tour.atraiter.effet.reactiver_societe": "The company counts again: the licence is served again.",
@@ -8598,6 +9021,8 @@ export const en: Dict = {
   "cab.roles.retablir": "Restore defaults · {role}",
   "cab.roles.verrouilles":
     "Kept by the head of accounting: the team, subscriptions and the Malica invoice.",
+  "cab.roles.verrouillesHonoraires":
+    "Kept by the head of accounting: the team, subscriptions and the Malica invoice, the fee mandate and credit notes.",
   "cab.roles.modifie": "Changed",
   "cab.droit.dossier.tenir": "Handle their files",
   "cab.droit.dossier.tenir.aide":
@@ -8606,6 +9031,11 @@ export const en: Dict = {
   "cab.droit.cabinet.indicateurs.aide": "Workload and output of the accounting team.",
   "cab.droit.cabinet.parametrer": "Configure",
   "cab.droit.cabinet.parametrer.aide": "Chart of accounts, readers and settings.",
+  "cab.droit.honoraires.facturer": "Invoice fees",
+  "cab.droit.honoraires.facturer.aide":
+    "Prepare, correct and issue the fee notes of the files assigned to them.",
+  "cab.droit.honoraires.encaisser": "Record receipts",
+  "cab.droit.honoraires.encaisser.aide": "Record what the clients assigned to them have paid.",
   "cab.rail.espaceCommun": "Shared space",
   "cab.moi.role": "My role: what I can do",
   "cab.raccourcis.titre": "Keyboard shortcuts",
@@ -8662,6 +9092,13 @@ export const en: Dict = {
   "cab.prio.complement": "Addition requested",
   "cab.prio.demande": "Client request",
   "cab.equipe.inviter": "Invite",
+  "cab.equipe.attente.titre": "Pending invitations",
+  "cab.equipe.attente.jusquau": "until {jour}",
+  "cab.equipe.attente.annuler": "Cancel",
+  "cab.equipe.attente.annuler.nom": "Cancel the invitation of {email}",
+  "cab.equipe.attente.confirmer": "Confirm cancellation",
+  "cab.equipe.attente.garder": "Keep",
+  "cab.equipe.attente.annulee": "The invitation of {email} is cancelled.",
   "cab.equipe.affecter": "Assign",
   "cab.equipe.kpi.ecart.ctx": "files between the busiest and the least busy",
   "cab.equipe.kpi.retour": "Return rate",

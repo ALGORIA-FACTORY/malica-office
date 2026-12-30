@@ -17,6 +17,7 @@
  */
 
 import type {
+  AmendePourEspeces,
   MotifDAnnulation,
   NoteDeLaPiece,
   RangementPrive,
@@ -206,6 +207,21 @@ export function creerCaptureHttp(): CaptureRepository {
     },
     async soldeDUnePiece(pieceId: string) {
       return rpc<SoldeDUnePiece | null>("capture", "soldeDUnePiece", [pieceId]);
+    },
+    async amendePourEspeces(
+      pieceId: string,
+      moyenCode: string,
+      jour: string,
+      montantMineur: number,
+      corrigeId: string | null = null,
+    ) {
+      return rpc<AmendePourEspeces | null>("capture", "amendePourEspeces", [
+        pieceId,
+        moyenCode,
+        jour,
+        montantMineur,
+        corrigeId,
+      ]);
     },
 
     async paiementsDUnePiece(pieceId: string) {
@@ -409,14 +425,14 @@ export function creerCaptureHttp(): CaptureRepository {
     async miniature(pieceId: string) {
       // 204 : le serveur n'en tire pas de ce contenu, par nature — `null`, la
       // feuille esquissée, et c'est définitif.
-      // 404 (pas d'octets ENCORE) et 5xx (fabrication en échec un instant) :
+      // 404 (pas d'octets ENCORE), 429 et 5xx (fabrication en échec un instant) :
       // des erreurs, que l'aperçu sait réessayer — jamais un `null` qui se
       // garderait pour toujours.
       // Recette H-23 : le 404 d'une pièce qui n'existe plus (« pièce
       // introuvable », `apps/api/src/stockage.ts`) est définitif — il porte
       // la clé du refus, que l'aperçu ne réessaie pas.
       const reponse = await transport().appeler(`/pieces/${pieceId}/miniature`);
-      if (reponse.status === 404 || reponse.status >= 500) {
+      if (reponse.status === 404 || reponse.status === 429 || reponse.status >= 500) {
         const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
         if (reponse.status === 404 && corps?.erreur === PIECE_INTROUVABLE_DU_STOCKAGE) {
           throw new ErreurApi(REFUS_PIECE_INTROUVABLE, 404);

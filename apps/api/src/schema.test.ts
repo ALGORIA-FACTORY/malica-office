@@ -625,6 +625,9 @@ describe("le schéma tient ses promesses", { skip: !BASE_CONFIGUREE }, () => {
      * devient une porte du `portier` : sa porte est `facturation.ma_licence`
      * — l'appelant TITULAIRE de la licence, et nul autre —, et la RLS de
      * `forfait_historique` s'applique toujours à elle.
+     *
+     * Le retrait d'une recharge non payée nomme `facturation.titulaire_de` : le dirigeant titulaire
+     * de la licence, la règle que `facturation.peut_payer` applique déjà à une licence.
      */
     const sansPorte = await interroger<{ f: string }>(`
       select n.nspname || '.' || p.proname || '(' ||
@@ -634,7 +637,7 @@ describe("le schéma tient ses promesses", { skip: !BASE_CONFIGUREE }, () => {
        where p.prosecdef
          and has_function_privilege('authenticated', p.oid, 'execute')
          and p.prosrc ~* '(insert into|update|delete from)\\s+facturation\\.'
-         and p.prosrc !~* '(app\\.(is_platform|piece_lisible|member_orgs|engaged_orgs|has_org_role)|facturation\\.(peut_payer|reste_du_payable|ma_licence))'
+         and p.prosrc !~* '(app\\.(is_platform|piece_lisible|member_orgs|engaged_orgs|has_org_role)|facturation\\.(peut_payer|reste_du_payable|ma_licence|titulaire_de))'
        order by 1`);
 
     assert.deepEqual(

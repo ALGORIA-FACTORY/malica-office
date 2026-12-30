@@ -412,6 +412,16 @@ fn passe_d_ombre_des_taux(input_json: &str) -> Option<Sortie> {
     Some(sortie)
 }
 
+/// La somme des lignes que leur équation ferme : une ligne montrée sans elle
+/// (`LigneSortie::non_fermee`) n'écrit aucun total.
+fn somme_des_lignes_fermees(l: &lignes::LignesSortie) -> Option<i64> {
+    l.instances
+        .iter()
+        .filter(|x| !x.non_fermee)
+        .map(|x| x.montant.valeur.parse::<i64>().ok())
+        .sum()
+}
+
 /// La somme des lignes d'une pièce non prouvée dont les lignes lues attendent un total
 /// prouvé (`attend_un_total_prouve`) : sans cellule déduite ni remise globale, chaque montant
 /// lisible. Sinon rien.
@@ -422,14 +432,11 @@ fn lignes_en_attente_d_un_total(s: &Sortie) -> Option<i64> {
         || l.pourquoi != Some("attend_un_total_prouve")
         || l.deduites.is_some()
         || l.remise_globale.is_some()
-        || l.instances.is_empty()
+        || l.instances.iter().all(|x| x.non_fermee)
     {
         return None;
     }
-    l.instances
-        .iter()
-        .map(|x| x.montant.valeur.parse::<i64>().ok())
-        .sum::<Option<i64>>()
+    somme_des_lignes_fermees(l)
 }
 
 /// La passe d'ombre de la réconciliation globale (Lot 6, 14 décembre 2026) : la validation
@@ -598,14 +605,11 @@ fn lignes_en_attente_d_un_total_net(s: &Sortie) -> Option<i64> {
         )
         || l.deduites.is_some()
         || l.remise_globale.is_some()
-        || l.instances.is_empty()
+        || l.instances.iter().all(|x| x.non_fermee)
     {
         return None;
     }
-    l.instances
-        .iter()
-        .map(|x| x.montant.valeur.parse::<i64>().ok())
-        .sum::<Option<i64>>()
+    somme_des_lignes_fermees(l)
 }
 
 /// L'opération des lignes de la grille (`op: lignes`), si elle se traduit.

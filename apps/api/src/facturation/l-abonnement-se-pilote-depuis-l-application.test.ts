@@ -100,7 +100,7 @@ describe("l'abonnement se pilote depuis l'application", { skip: !BASE_CONFIGUREE
         return null;
       },
     );
-    const miennes = (await rpc(principal, "facturation", "mesRecharges")) as Array<{
+    const miennes = (await rpc(principal, "facturation", "mesRecharges", tenant)) as Array<{
       utilisable: boolean;
       payee: boolean;
     }>;
@@ -119,7 +119,7 @@ describe("l'abonnement se pilote depuis l'application", { skip: !BASE_CONFIGUREE
       rpc(principal, "facturation", "reglerRechargeAutomatique", true, premier.code, "15", tenant),
       /refus\.recharge\.automatique_sans_debit/,
     );
-    const auto = (await rpc(principal, "facturation", "maRechargeAutomatique")) as {
+    const auto = (await rpc(principal, "facturation", "maRechargeAutomatique", tenant)) as {
       active: boolean;
       disponible: boolean;
     };

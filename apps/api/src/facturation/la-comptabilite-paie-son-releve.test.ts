@@ -274,6 +274,20 @@ describe("la comptabilité paie son relevé", { skip: !BASE_CONFIGUREE }, () => 
         ],
         "la facture réglée est le reçu : pas de reçu à part",
       );
+      // Le relevé réglé n'attend plus de geste ; la facture, elle, reste à lire.
+      await db.query("set constraints all immediate");
+      const centre = await sous(db, expert.id, async () => {
+        const { rows } = await db.query<{ kind: string; lue: boolean }>(
+          `select kind, read_at is not null as lue from notif.centre(array[$1]::uuid[])
+            where kind in ('releve.cabinet', 'facture.reglee.cabinet') order by kind`,
+          [cabinet],
+        );
+        return rows;
+      });
+      assert.deepEqual(centre, [
+        { kind: "facture.reglee.cabinet", lue: false },
+        { kind: "releve.cabinet", lue: true },
+      ]);
       assert.ok(
         e.every((x) => !(x.corps_rendu ?? "").includes("{{")),
         "jetons rendus",

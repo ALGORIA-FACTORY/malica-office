@@ -107,7 +107,7 @@ describe("la coque n'invite que sur une place incluse", { skip: !BASE_CONFIGUREE
     for (let i = 0; i < incluses; i++) {
       assert.equal((await inviter(`inclus${i}`, COQUE)).status, 200);
     }
-    // La même adresse, déjà invitée, est rendue telle quelle : rien de plus n'est engagé.
+    // La même adresse, déjà invitée, reçoit un lien neuf : rien de plus n'est engagé.
     assert.equal((await inviter("inclus0", COQUE)).status, 200);
 
     const refus = await inviter("de-trop", COQUE);
@@ -115,6 +115,33 @@ describe("la coque n'invite que sur une place incluse", { skip: !BASE_CONFIGUREE
     const { erreur } = (await refus.json()) as { erreur: string };
     assert.equal(erreur, "refus.place.incluses_prises");
     assert.doesNotMatch(erreur, /pay|navigateur|web/i, "le refus n'invite pas à payer ailleurs");
+  });
+
+  it("une invitation de comptable interne ne vaut pas une place payante déjà engagée", async () => {
+    const email = `interne-${marque}@essai.local`;
+    const interne = await fetch(`${base}/rpc`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${jeton}` },
+      body: JSON.stringify({
+        depot: "facturation",
+        methode: "inviterComptableInterne",
+        args: [email, tenant],
+      }),
+    });
+    assert.equal(interne.status, 200);
+    const refus = await inviter("interne", COQUE);
+    assert.equal(refus.status, 400);
+    assert.equal(
+      ((await refus.json()) as { erreur: string }).erreur,
+      "refus.place.incluses_prises",
+    );
+    // Refusée, la nouvelle invitation ne retire pas celle qui attendait.
+    const { rows } = await admin.query<{ role: string }>(
+      `select role from identity.invitations
+        where tenant_id = $1 and email = $2 and revoked_at is null and expires_at > now()`,
+      [tenant, email],
+    );
+    assert.deepEqual(rows, [{ role: "comptable" }]);
   });
 
   it("une adresse déjà assise sur la licence n'engage pas une place de plus", async () => {

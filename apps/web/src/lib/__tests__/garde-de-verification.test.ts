@@ -28,6 +28,7 @@ describe("la garde de « C'est bon »", () => {
       "total_en_ecart",
       "calcul_incomplet",
       "total_non_verifie",
+      "non_controlee",
       "avoir",
       "autre_societe",
     ] as const) {
@@ -44,6 +45,7 @@ describe("la garde de « C'est bon »", () => {
         "avoir",
         "calcul_incomplet",
         "lue_en_partie",
+        "non_controlee",
         "non_lue",
         "total_absent",
         "total_en_ecart",

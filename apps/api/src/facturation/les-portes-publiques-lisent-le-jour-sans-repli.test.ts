@@ -139,7 +139,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       );
       // Chacune lit le jour de la plateforme sans repli propre : des lectures et des gestes qui doivent aussi
       // marcher avant la désignation d'un émetteur (création d'une société, état d'une échéance, calendrier,
-      // pack d'honoraires, référentiels datés des notifications, échéance déclarée faite par le dépôt de
+      // pack d'honoraires, ce qui manque à un brouillon d'honoraires, référentiels datés des notifications, échéance déclarée faite par le dépôt de
       // son document, mois où la comptabilité prend la TVA d'une pièce). Un fait de facturation (facture, relevé,
       // virement, note d'honoraires, avoir) lit le lecteur STRICT : ceux-là ne figurent pas ici. En ajouter une
       // est un choix qui se voit.
@@ -147,6 +147,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
         rows.map((r) => r.fonction),
         [
           "app.depot_recu(uuid)",
+          "app.honoraires_manques(uuid)",
           "app.honoraires_taux_du_pack(uuid,text)",
           "app.honoraires_totaux(uuid)",
           "app.licence_active(uuid)",
@@ -181,6 +182,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "montee_devis(text,uuid,date)",
           "notif.echeances_qui_approchent()",
           "notif.fenetre_de(text)",
+          "notif.preavis_exige(text)",
           "notif.prevenir_les_abonnements()",
           "notif.propositions_traiter()",
           "offres_du_cabinet()",

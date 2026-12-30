@@ -11,7 +11,11 @@
  */
 
 import type { Requete } from "../db.ts";
-import type { GesteDeRetour, SortieDeBibliotheque } from "@malica/socle/ports/repositories";
+import type {
+  GesteDeRetour,
+  SortieDeBibliotheque,
+  UsageDuMotif,
+} from "@malica/socle/ports/repositories";
 import { alerteDeLecture } from "@malica/socle/alerte-de-lecture";
 import { etatDeLaRevue } from "@malica/socle/etat-de-la-revue";
 import { CLE_CONFIANCE_GLOBALE } from "@malica/socle/contracts/extract.v1";
@@ -24,12 +28,13 @@ import {
   tiersDeLaPiece,
 } from "../bibliotheque.ts";
 
-import { lignesDesReleves, relevesDesPieces } from "./banque.ts";
+import { lignesDejaAuCompte, lignesDesReleves, relevesDesPieces } from "./banque.ts";
 import { ventesANatureInconnue } from "../scan/nature-de-vente.ts";
 import { achatsANatureInconnue } from "../scan/proposition.ts";
 import { dec } from "./decimal.ts";
 import { etatDeLaGrille, versEtatDeLaGrille } from "./etat-de-la-grille.ts";
 import { retenirPourLaFile } from "./fenetre-de-la-file.ts";
+import { refusMetier } from "./refus-metier.ts";
 import { COLONNES_DU_SUIVI, EST_JOINTE, statutAuCabinet, versSuivi } from "./suivi.ts";
 
 /** Chaque statut compte, même à zéro : un client sans pièce doit s'afficher. */
@@ -354,6 +359,7 @@ export const supervision = {
               exists (select 1 from capture.precisions q
                        where q.piece_id = p.id and q.champ = 'totals.ttc') as ttc_dit,
               ${etatDeLaGrille("p.id")} as etat_de_la_grille,
+              app.piece_non_controlee(p.id) as non_controlee,
               ${tiersDeLaPiece("p", "cf.payload")} as tiers, ${COLONNES_DU_SUIVI}
          from ${PIECES_DU_CABINET}
          left join organizations_v o on o.id = p.tenant_id
@@ -454,12 +460,12 @@ export const supervision = {
       db,
       releves.map((p) => p["piece_id"] as string),
     );
-    const lus = await relevesDesPieces(
-      db,
-      releves
-        .map((p) => ({ id: p["piece_id"] as string, tenantId: p["tenant_id"] as string }))
-        .filter((p) => !aLaBanque.has(p.id)),
-    );
+    const restants = releves
+      .map((p) => ({ id: p["piece_id"] as string, tenantId: p["tenant_id"] as string }))
+      .filter((p) => !aLaBanque.has(p.id));
+    const lus = await relevesDesPieces(db, restants);
+    for (const [id, lignes] of await lignesDejaAuCompte(db, restants, lus))
+      aLaBanque.set(id, lignes);
 
     /*
      * « Doublon probable » (staging, 30 octobre 2026) : deux pièces du même
@@ -544,6 +550,7 @@ export const supervision = {
                   dateDocument: (p["date_lue"] as string | null) ?? null,
                   totalDitParLaPersonne: p["ttc_dit"] === true,
                   priseEnCharge: suivi?.prise != null,
+                  nonControlee: p["non_controlee"] === true,
                   // Un relevé, une carte, un procès-verbal : la file dit l'état que dit leur fiche.
                   ...(etatTypee ? { typeSansTotal: etatTypee.sansTotal, grille: etatTypee } : {}),
                   jugement:
@@ -679,7 +686,7 @@ export const supervision = {
    */
   async indicateurs(db: Requete, cabinetTenantId: string, fenetre: number) {
     if (!FENETRES_DES_INDICATEURS.includes(fenetre as FenetreDesIndicateurs)) {
-      throw new Error("refus.saisie.mal_formee");
+      throw refusMetier("refus.saisie.mal_formee");
     }
     const pas = fenetre === 365 ? "month" : "day";
     const debut =
@@ -794,10 +801,11 @@ export const supervision = {
   },
 
   /**
-   * Les motifs d'un usage : rendre une pièce au client (`retour`, le défaut)
-   * ou défaire un rapprochement bancaire (`delettrage`, 5 novembre 2026).
+   * Les motifs d'un usage : rendre une pièce au client (`retour`, le défaut),
+   * défaire un rapprochement bancaire (`delettrage`, 5 novembre 2026) ou ignorer
+   * une ligne du relevé (`ligne_ignoree`).
    */
-  async motifs(db: Requete, locale: string, usage: "retour" | "delettrage" = "retour") {
+  async motifs(db: Requete, locale: string, usage: UsageDuMotif = "retour") {
     // Le libellé vient du référentiel, jamais du code (R4). Le repli sur le
     // français est explicite : un motif sans traduction s'affiche, il ne
     // disparaît pas.

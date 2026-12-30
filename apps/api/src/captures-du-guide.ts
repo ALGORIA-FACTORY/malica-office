@@ -5,7 +5,7 @@
  * **Hors du dépôt.** Le dépôt est public, et l'interface d'un logiciel tiers n'y entre pas :
  * les captures se déposent une fois sur le serveur, sous
  * `<STOCKAGE_RACINE>/guides/<logiciel>/<image>`. Sans elles, le guide garde ses étapes en
- * texte : une capture absente répond 404, rien d'autre.
+ * texte : une étape connue sans capture répond 204, un logiciel ou un nom inconnus 404.
  *
  * **Le chemin ne vient jamais du client.** Le logiciel est un code du référentiel, vérifié en
  * base sous l'identité de l'appelant ; le nom de l'image suit un motif fermé (lettres, chiffres,
@@ -45,7 +45,7 @@ function cheminDeLaCapture(logiciel: string, image: string): string {
   return resolu;
 }
 
-/** `GET /guides/:logiciel/:image` : la capture, ou 404. */
+/** `GET /guides/:logiciel/:image` : la capture, 204 si elle n'est pas déposée, 404 si l'adresse n'existe pas. */
 export async function servirUneCapture(req: Request, res: Response): Promise<void> {
   const logiciel = req.params["logiciel"] ?? "";
   const image = req.params["image"] ?? "";
@@ -69,7 +69,8 @@ export async function servirUneCapture(req: Request, res: Response): Promise<voi
     octets = await readFile(cheminDeLaCapture(logiciel, image));
   } catch (erreur) {
     if ((erreur as NodeJS.ErrnoException).code === "ENOENT") {
-      absente();
+      res.setHeader("Cache-Control", "no-store");
+      res.status(204).end();
       return;
     }
     throw erreur;

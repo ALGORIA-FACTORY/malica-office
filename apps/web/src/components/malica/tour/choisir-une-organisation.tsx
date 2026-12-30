@@ -5,11 +5,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
-import { CHAMP } from "./commun";
+import { CHAMP, OU } from "./commun";
 
 export function ChoisirUneOrganisation({
   choisie,
@@ -38,6 +39,7 @@ export function ChoisirUneOrganisation({
         placeholder={t("tour.support.chercher")}
         className={`${CHAMP} min-h-[44px] w-full`}
       />
+      <LectureEnEchec lectures={[trouvees]} ou={`${OU}/choisir-une-organisation`} />
       {choisie === null && (trouvees.data ?? []).length > 0 ? (
         <ul className="divide-y divide-border border border-border">
           {(trouvees.data ?? []).map((o) => (

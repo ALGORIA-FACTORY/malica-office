@@ -20,6 +20,7 @@ import { after, afterEach, describe, it, mock } from "node:test";
 import express from "express";
 import type pg from "pg";
 
+import { facturation } from "../depots/facturation.ts";
 import { tourDeReconciliation } from "../facturation/demarrer-la-reconciliation.ts";
 import { ADMIN, pool, aBlanc } from "../facturation/decor-d-avance.ts";
 import { decor, enPersonne, type Decor } from "../facturation/decor-de-facture.ts";
@@ -32,7 +33,7 @@ const REFERENCE = "FLOUCI-REF-1";
 type Reponse = { success: boolean; result: Record<string, unknown> } | "muet";
 
 /** Le faux Flouci : jamais d'autre hôte que le sien ou le serveur local de l'épreuve. */
-function fauxFlouci(quoi: () => Reponse) {
+function fauxFlouci(quoi: () => Reponse, corps: string[] = []) {
   const vrai = globalThis.fetch;
   const appels: string[] = [];
   mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
@@ -40,6 +41,7 @@ function fauxFlouci(quoi: () => Reponse) {
     if (u.hostname === "127.0.0.1") return vrai(url, init);
     if (u.hostname !== "developers.flouci.com") throw new Error(`réseau interdit : ${u.hostname}`);
     appels.push(u.pathname);
+    if (init?.body) corps.push(String(init.body));
     const r = quoi();
     if (r === "muet") throw new Error("Flouci ne répond pas");
     return new Response(JSON.stringify(r), { status: 200 });
@@ -143,6 +145,38 @@ describe("la réconciliation, de bout en bout, avec un faux Flouci", { skip: !AD
     process.env["FLOUCI_CLE_PUBLIQUE"] = "cle-publique-d-essai";
     process.env["FLOUCI_CLE_PRIVEE"] = CLE;
   };
+
+  it("un lien réglé pour plus longtemps que Flouci ne l'admet : sa page garde la durée la plus longue admise", async () => {
+    cles();
+    await aBlanc(async (db) => {
+      const d = await decor(db, "solo");
+      const { paiement } = await unLienOuvert(db, d);
+      await db.query(
+        `insert into plateforme.reglages_abonnement (report_mois, motif, lien_valide_minutes)
+         select 0, 'essai', session_max_minutes * 3
+           from facturation.prestataires_paiement where code = 'flouci'`,
+      );
+      const { rows } = await db.query<{ secondes: number; cgv: string }>(
+        `select session_max_minutes * 60 as secondes, (plateforme.cgv_en_vigueur()).id as cgv
+           from facturation.prestataires_paiement where code = 'flouci'`,
+      );
+      const corps: string[] = [];
+      let n = 0;
+      fauxFlouci(() => {
+        n += 1;
+        return n === 1
+          ? { success: true, result: { status: "EXPIRED" } }
+          : {
+              success: true,
+              result: { success: true, payment_id: "NEUF", link: "https://checkout.flouci.com/x" },
+            };
+      }, corps);
+      await enPersonne(db, d.titulaire, () =>
+        facturation.payerEnLigne(db, paiement, "visa", rows[0]!.cgv),
+      );
+      assert.equal(JSON.parse(corps[0]!).session_timeout_secs, rows[0]!.secondes);
+    });
+  });
 
   it("un lien payé, non constaté : la tour le liste, la réconciliation le constate, la ligne se ferme", async () => {
     cles();

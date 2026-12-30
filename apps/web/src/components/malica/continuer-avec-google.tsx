@@ -26,6 +26,7 @@ import { coque, estNatif } from "@/capabilities/coque";
 import { useI18n } from "@/i18n";
 import { texteDeLEchecAuth } from "@/lib/echec-d-authentification";
 import { office } from "@/verticals/malica-office/composition";
+import { AdresseAReprendre, EchecAuth, type Reprise } from "@malica/socle/ports/auth";
 
 const SCRIPT_GOOGLE = "https://accounts.google.com/gsi/client";
 
@@ -92,18 +93,22 @@ function LogoGoogle() {
 export function ContinuerAvecGoogle({
   inscription,
   onConnecte,
+  onReprise,
+  onDejaInscrit,
 }: {
   /** À la création d'un accès : Google le sait (`context: "signup"`). */
   inscription: boolean;
   /** La session est ouverte : l'écran mène où il mène après une connexion. */
   onConnecte: (nouveau: boolean) => void;
+  /** Google prouve l'adresse, mais un compte en attente la tenait : la personne choisit. */
+  onReprise: (reprise: Reprise) => void;
+  /** Un compte prouvé tient cette adresse, et ne s'ouvre pas par Google. */
+  onDejaInscrit: (adresse: string) => void;
 }) {
   const { t, locale } = useI18n();
   const cadre = useRef<HTMLDivElement>(null);
   const [client, setClient] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const rappel = useRef(onConnecte);
-  rappel.current = onConnecte;
   // La largeur de la pilule : le bouton de Google, posé dessus, la couvre toute (400 px au
   // plus), et se redessine si elle change (rotation, fenêtre).
   const [largeur, setLargeur] = useState(0);
@@ -140,8 +145,13 @@ export function ContinuerAvecGoogle({
     setErreur(null);
     return office()
       .auth.connexionGoogle(jeton, locale)
-      .then(({ nouveau }) => rappel.current(nouveau))
-      .catch((e: unknown) => setErreur(texteDeLEchecAuth(e, t, locale)));
+      .then(({ nouveau }) => onConnecte(nouveau))
+      .catch((e: unknown) => {
+        if (e instanceof AdresseAReprendre) onReprise(e.reprise);
+        else if (e instanceof EchecAuth && e.motif === "adresse_prise" && e.adresse)
+          onDejaInscrit(e.adresse);
+        else setErreur(texteDeLEchecAuth(e, t, locale));
+      });
   }
 
   /** Dans la coque : le sélecteur de comptes d'Android, puis la même route que le site. */

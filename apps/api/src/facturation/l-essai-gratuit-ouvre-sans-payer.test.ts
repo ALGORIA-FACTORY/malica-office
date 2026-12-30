@@ -19,11 +19,13 @@ import { after, describe, it } from "node:test";
 
 import type pg from "pg";
 
-import { personnesDEssai } from "../personne-d-essai.ts";
+import { facturation } from "../depots/facturation.ts";
+import { inviteeParLaComptabilite, personnesDEssai } from "../personne-d-essai.ts";
 
 import {
   ADMIN,
   aBlanc,
+  auJourDeLaPlateforme,
   demander,
   enPersonne,
   facturesDuTitulaire,
@@ -350,6 +352,79 @@ describe("l'essai gratuit ouvre sans payer", { skip: !ADMIN }, () => {
         /UPDATE interdit/,
       );
       await db.query("rollback to savepoint refus");
+    });
+  });
+
+  it("payer sa demande après la fermeture ne facture aucun jour où le dossier était fermé", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await reglerLEssai(db, s, 7);
+      const p = await uneEntree(db, await jourDe(db, -5));
+      // Pendant l'essai, la société demande son offre ; elle ne paie que douze jours plus tard.
+      const demande = await demander(db, p, "solo");
+      const fermes: string[] = [];
+      let paye = "";
+      for (let n = 0; n <= 12; n++) {
+        paye = await jourDe(db, n);
+        await auJourDeLaPlateforme(db, paye, async () => {
+          await passer(db, paye);
+          if (!(await active(db, p.tenant))) fermes.push(paye);
+          if (n === 12) await payer(db, p, demande.paiement!.paiement_id);
+        });
+      }
+      assert.ok(fermes.length > 5, "l'essai fini sans paiement ferme le dossier");
+      await auJourDeLaPlateforme(db, paye, async () => {
+        assert.equal(await active(db, p.tenant), true, "le paiement rouvre le dossier");
+      });
+      const factures = await facturesDuTitulaire(db, p.licence);
+      assert.equal(factures.length, 1);
+      const { couvre_du, couvre_au } = factures[0]!;
+      assert.deepEqual(
+        fermes.filter((j) => j >= couvre_du && j < couvre_au && j < paye),
+        [],
+        `la facture couvre du ${couvre_du} au ${couvre_au} : aucun jour fermé`,
+      );
+    });
+  });
+
+  it("une prise en charge acceptée pendant l'essai donne, à sa fin, l'offre que la comptabilité paie", async () => {
+    await aBlanc(async (db) => {
+      const s = await socle(db);
+      await regler(db, s, "pme", true);
+      await reglerLEssai(db, s, 7);
+      const [jour, fin] = [await jourDe(db), await jourDe(db, 7)];
+      const p = await uneEntree(db, jour);
+      const expert = randomUUID();
+      await personnesDEssai(db, expert);
+      const cabinet = await uneOrganisation(db, "cabinet", "Cabinet d'essai");
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'expert')",
+        [cabinet, expert],
+      );
+      await db.query(
+        `insert into identity.engagements (pme_org_id, cabinet_org_id, status, starts_on)
+         values ($1, $2, 'actif', $3::date)`,
+        [p.tenant, cabinet, jour],
+      );
+      await inviteeParLaComptabilite(db, p.tenant, expert);
+
+      await enPersonne(db, expert);
+      const { id } = await facturation.proposerAbonnement(db, cabinet, p.tenant, "team");
+      await enPersonne(db, p.titulaire);
+      const reponse = await facturation.repondreAbonnement(db, id, true);
+      assert.equal(reponse.statut, "accepte", "elle attend la fin de l'essai");
+
+      await auJourDeLaPlateforme(db, fin, async () => {
+        await passer(db, fin);
+        await enPersonne(db, p.titulaire);
+        const [pris] = await facturation.abonnementsPourMoi(db, p.tenant);
+        const forfait = await facturation.monForfait(db, p.tenant);
+        await db.query("reset role");
+        assert.deepEqual([pris!.statut, pris!.offre_code], ["actif", "team"], "l'accès dit Team");
+        assert.equal(await active(db, p.tenant), true, "le dossier est ouvert");
+        assert.equal(forfait.offre, "team", "le client a l'offre que sa comptabilité paie");
+      });
     });
   });
 });

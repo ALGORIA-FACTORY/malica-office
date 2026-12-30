@@ -143,13 +143,19 @@ describe("chaque rôle lit sa part du dossier", { skip: !BASE_CONFIGUREE }, () =
       "fr",
       AUJOURDHUI,
     )) as Array<{ tresorerieAccount: string | null }>;
+    // Le compte de la banque sert à plusieurs moyens ; celui de la caisse, aux seules espèces.
+    const tresorerie = moyens.find(
+      (m) =>
+        m.tresorerieAccount &&
+        moyens.filter((x) => x.tresorerieAccount === m.tresorerieAccount).length > 1,
+    )!.tresorerieAccount!;
     const compte = (await s.fait("expert", "banque.createAccount", {
       tenantId: s.pme,
       entityId: null,
       label: "Banque d'essai",
       iban: null,
       devise: "TND",
-      accountCode: moyens.find((m) => m.tresorerieAccount)!.tresorerieAccount,
+      accountCode: tresorerie,
     })) as string;
     await s.fait("expert", "banque.importLines", {
       tenantId: s.pme,

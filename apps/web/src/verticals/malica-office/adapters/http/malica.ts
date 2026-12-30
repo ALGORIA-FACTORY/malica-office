@@ -121,12 +121,12 @@ export function creerMalicaHttp(): MalicaPort {
 
     lireCarte(input: {
       jurisdiction: string;
-      tenantId: string;
+      tenantId?: string;
       fichier: Blob;
     }): Promise<LectureDeCarte> {
       const requete = new URLSearchParams({
         jurisdiction: input.jurisdiction,
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       });
       return appelerRoute(`/carte?${requete.toString()}`, { octets: input.fichier });
     },

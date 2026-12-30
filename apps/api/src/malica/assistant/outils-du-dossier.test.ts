@@ -989,6 +989,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "TVA",
               period: "2026-09",
               dueDate: "2026-10-28",
+              enRetardApres: "2026-10-28",
               status: "a_venir",
             },
             {
@@ -996,6 +997,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "TVA",
               period: "2026-10",
               dueDate: "2026-11-28",
+              enRetardApres: "2026-11-28",
               status: "a_venir",
             },
             {
@@ -1003,6 +1005,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "CNSS",
               period: "2026-T4",
               dueDate: "2027-01-28",
+              enRetardApres: "2027-01-28",
               status: "a_venir",
             },
             {
@@ -1010,6 +1013,7 @@ describe("une comptabilité interroge le dossier d'un client", () => {
               label: "Déposée",
               period: null,
               dueDate: "2026-10-15",
+              enRetardApres: "2026-10-15",
               status: "fait",
             },
           ].filter((e) => ids.includes(e.tenantId)),
@@ -1097,6 +1101,18 @@ describe("une comptabilité interroge le dossier d'un client", () => {
     );
     assert.match(await refus(ctx, "honoraires_de_la_comptabilite"), /pas ouverts au rôle/);
     assert.ok(!appels.some((a) => a.nom.startsWith("honoraires.")));
+  });
+
+  it("les honoraires se lisent aussi par qui l'expert a chargé de facturer", async () => {
+    const { ctx } = contexte(
+      {
+        "acces.monAcces": { role: "essai", droits: ["honoraires.facturer"] },
+        "honoraires.notesOuvertes": false,
+      },
+      { kind: "cabinet" },
+    );
+    // Le droit passe : la réponse suivante vient des notes elles-mêmes, pas du rôle.
+    assert.match(await refus(ctx, "honoraires_de_la_comptabilite"), /ne sont pas ouvertes/);
   });
 
   it("les outils d'une comptabilité ne sont offerts qu'à elle", () => {

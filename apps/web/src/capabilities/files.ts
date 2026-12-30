@@ -185,7 +185,13 @@ async function cadrerLesImages(choisis: readonly PickedFile[]): Promise<PickedFi
  * à un fichier — une carte se lit sur une face, et en accepter dix serait en
  * ignorer neuf en silence.
  */
-function choisir(moyen: "photo" | "images" | "pdf", plusieurs = true): Promise<PickedFile[]> {
+async function choisir(
+  moyen: "photo" | "images" | "pdf" | "fichier",
+  plusieurs = true,
+): Promise<PickedFile[]> {
+  // Une image ou un PDF, sans demander lequel : les octets le disent.
+  if (moyen === "fichier")
+    return preparer(await pick(`${IMAGE_ACCEPT},${PDF_ACCEPT}`, false, plusieurs));
   if (moyen === "pdf") return pickPdfs(plusieurs);
   if (moyen === "images") return scan(IMAGE_ACCEPT, false, plusieurs);
   return scan(IMAGE_ACCEPT, true);
@@ -197,8 +203,11 @@ function choisir(moyen: "photo" | "images" | "pdf", plusieurs = true): Promise<P
  * cadrée et encodée en PDF ; tout autre fichier refuse le lot, nommé, avant qu'une lecture soit
  * consommée — comme un `.txt` renommé en `.pdf` au sélecteur.
  */
-async function deposer(fichiers: readonly File[]): Promise<PickedFile[]> {
-  const lot = fichiers.map(enPiece);
+function deposer(fichiers: readonly File[]): Promise<PickedFile[]> {
+  return preparer(fichiers.map(enPiece));
+}
+
+async function preparer(lot: readonly PickedFile[]): Promise<PickedFile[]> {
   const autres = lot.filter((f) => f.source === "photo" && !f.blob.type.startsWith("image/"));
   if (autres.length > 0) throw new FichierNonPdf(autres.map((f) => f.name));
   await verifierLesPdf(lot.filter((f) => f.source === "pdf"));

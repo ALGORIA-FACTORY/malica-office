@@ -172,6 +172,42 @@ describe("la facture prête à dessiner", () => {
     expect(factureImprimable(DETAIL, t as never, "ar").arretee).toBeNull();
   });
 
+  it("un avoir dit la facture corrigée, sa date, le motif et le timbre de l'émetteur, sans rien demander", () => {
+    const f = factureImprimable(
+      {
+        ...DETAIL,
+        numero: "MO-TN-AV-2026-000001",
+        montant_ht: "-100.000",
+        montant_tva: "-19.000",
+        timbre: "0.000",
+        montant_ttc: "-119.000",
+        etat: null,
+        entete: {
+          ...DETAIL.entete,
+          avoir: {
+            origine_numero: "MO-TN-I11-2026-000001",
+            origine_le: "2026-11-23",
+            raison: "Remise accordée après coup",
+            intitule: "Facture d'avoir",
+            mention: "Avoir établi en rectification de la facture d'origine.",
+            timbre_declare: "1.000",
+          },
+        },
+      },
+      t as never,
+      "fr",
+    );
+    expect(f.titre).toBe("facture.pdf.note.avoir.titre");
+    expect(f.objet.texte).toContain("MO-TN-I11-2026-000001");
+    expect(f.objet.texte).toContain("23/11/2026");
+    expect(f.objet.texte).toContain("Remise accordée après coup");
+    expect(f.conditions.lignes[0]).toBe("Avoir établi en rectification de la facture d'origine.");
+    expect(f.conditions.lignes[1]).toMatch(/^facture\.pdf\.avoir\.timbre 1[,.]000 TND$/);
+    expect(f.arretee).toBe("facture.pdf.avoir.arretee cent dix-neuf dinars");
+    expect(f.banque).toBeNull();
+    expect(JSON.stringify(f)).not.toMatch(/netAPayer|pdf\.net"|echeance|conditions\.echeance/);
+  });
+
   it("réglée par carte : elle le dit, et n'imprime ni RIB ni échéance", () => {
     const f = factureImprimable(
       {

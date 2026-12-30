@@ -23,6 +23,7 @@ import { after, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "./client-en-file.ts";
 import { corpus } from "./depots/corpus.ts";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL_ADMIN"]);
@@ -31,7 +32,10 @@ const CODE = "rs_tva_exclusion_marge";
 const DATES = ["2025-12-31", "2026-01-01", "2026-07-15", "2027-03-01"];
 
 describe("la marge de la retenue de TVA est à confirmer", { skip: !BASE_CONFIGUREE }, () => {
-  const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+  const admin = new pg.Pool({
+    Client: ClientEnFile,
+    connectionString: process.env["DATABASE_URL_ADMIN"],
+  });
   after(() => admin.end());
 
   it("son statut est a_confirmer ; sa valeur, son article et sa citation restent", async () => {

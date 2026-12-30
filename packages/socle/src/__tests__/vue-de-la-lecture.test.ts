@@ -117,6 +117,29 @@ describe("les frais d'un relevé, additionnés depuis ses lignes", () => {
     expect(vues?.every((x) => !("champ" in x))).toBe(true);
   });
 
+  it("une commission au montant non lu rend la somme à vérifier : elle ne se dit pas prouvée", () => {
+    const vues = frais([
+      ...ligne(1, "COMMISSION DE TENUE", "debit", "5000"),
+      champ("ligne_libelle", "COMMISSION VIREMENT", 3),
+      champ("ligne_debit", null, 3, "signale"),
+    ]);
+    const somme = vues?.find((x) => x.role === "lignes_commissions");
+    expect(somme?.valeur).toBe("5.000");
+    expect(somme?.statut).toBe("signale");
+    expect([somme?.lignes, somme?.manquantes]).toEqual([1, 1]);
+  });
+
+  it("quand aucun montant de frais n'est lu, les frais restent à lire", () => {
+    const vues = frais([
+      champ("ligne_libelle", "COMMISSION VIREMENT", 3),
+      champ("ligne_debit", null, 3, "signale"),
+    ]);
+    expect(vues?.map((x) => [x.role, x.valeur, x.manquantes, x.statut])).toEqual([
+      ["lignes_commissions", null, 1, "signale"],
+      ["lignes_total", null, 1, "signale"],
+    ]);
+  });
+
   it("sans aucun frais, ne montre rien : jamais zéro, jamais « non lu »", () => {
     expect(frais(releveQuiSeFerme())).toBeUndefined();
   });

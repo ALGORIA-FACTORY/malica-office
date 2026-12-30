@@ -18,8 +18,10 @@
 import type {
   CoordonneesDeVirement,
   DetailDuPaiement,
+  InvitationEnvoyee,
   ReglementAPayer,
   EtatDeFacture,
+  MonSolde,
   PayeurDuPaiement,
   PlaceComptable,
 } from "@malica/socle/ports/repositories";
@@ -28,6 +30,7 @@ import type { Requete } from "../db.ts";
 import { enUnitesExactes } from "@malica/socle/somme-decimale";
 
 import {
+  CommandeATrancher,
   adaptateurDe,
   adresseDeRetour,
   prestataireDuReglage,
@@ -35,6 +38,8 @@ import {
   type ReglagePaiement,
 } from "../paiement/prestataires.ts";
 import { adresseDeNotification } from "../paiement/notification-flouci.ts";
+import { inviterUnMembre } from "./envoi-d-invitation.ts";
+import { refusMetier } from "./refus-metier.ts";
 import { idsDeSocietes } from "./societes.ts";
 
 /** Un paiement en ligne, tel que `facturation.paiements_en_ligne_v` le rend. */
@@ -115,7 +120,7 @@ async function chezLePrestataire<T>(code: string, appel: () => Promise<T>): Prom
   } catch (e) {
     const err = e as Error;
     console.error(`[paiement] ${code} : ${err.name} ${err.message}`);
-    throw new Error("refus.paiement.prestataire_indisponible");
+    throw refusMetier("refus.paiement.prestataire_indisponible");
   }
 }
 
@@ -143,6 +148,8 @@ interface LienOuvert {
   langue: string | null;
   unites_attendues: string;
   fait_entrer_argent: boolean;
+  /** Le numéro de la commande de ce lien, que le prestataire doit rendre. */
+  numero: string;
 }
 
 /**
@@ -168,7 +175,7 @@ async function constaterLesLiensOuverts(
 ): Promise<{ paye: PaiementLu | null; enAttente: boolean; enPanne: boolean }> {
   const { rows } = await db.query<LienOuvert>(
     `select prestataire, reference, dernier, adaptateur, url_api, langue,
-            unites_attendues::text as unites_attendues, fait_entrer_argent
+            unites_attendues::text as unites_attendues, fait_entrer_argent, numero
        from public.paiement_liens_ouverts($1)`,
     [p.paiement_id],
   );
@@ -198,11 +205,13 @@ async function constaterLesLiensOuverts(
       r = await chezLePrestataire(l.prestataire, () =>
         adaptateur.etat(l.reference, {
           paiementId: p.paiement_id,
+          numero: l.numero,
           unites: Number(l.unites_attendues),
         }),
       );
     } catch {
       sansReponse += 1;
+      await garderLaTransaction(db);
       continue;
     }
     if (r.etat === "paye") {
@@ -237,6 +246,67 @@ async function constaterLesLiensOuverts(
     if (r.etat === "en_attente" && l.dernier) enAttente = true;
   }
   return { paye: null, enAttente, enPanne: sansReponse > 0 };
+}
+
+/**
+ * Une requête entre deux appels au prestataire : la base coupe une transaction restée muette
+ * (`ATTENTE_MAX_EN_TRANSACTION_MS`), et deux appels sans réponse à la suite dépassent ce délai.
+ */
+async function garderLaTransaction(db: Requete): Promise<void> {
+  await db.query("select 1");
+}
+
+/** Combien de commandes un même geste ouvre au plus, quand la précédente est restée sans réponse. */
+const COMMANDES_PAR_GESTE = 2;
+
+/**
+ * Demander un lien. Chez un prestataire qui exige un numéro neuf à chaque commande, la base tire ce
+ * numéro et le garde avec la référence rendue. Une commande sans réponse se cherche d'abord par son
+ * numéro : payée, on n'en ouvre pas d'autre ; sinon personne n'a reçu sa page, et une seconde part, sous
+ * un autre numéro.
+ */
+async function ouvrirLaCommande(
+  db: Requete,
+  prestataire: Prestataire,
+  demande: Omit<Parameters<Prestataire["creerLien"]>[0], "numero">,
+): Promise<{ reference: string; lien: string }> {
+  const { code } = prestataire;
+  if (!prestataire.commandePayee)
+    return chezLePrestataire(code, () => prestataire.creerLien(demande));
+  for (let n = 1; ; n += 1) {
+    const { rows } = await enServiceDeLApi(db, () =>
+      db.query<{ numero: string }>("select public.paiement_commande_ouvrir($1, $2) as numero", [
+        demande.paiementId,
+        code,
+      ]),
+    );
+    const numero = rows[0]!.numero;
+    const rendu = await chezLePrestataire(code, async () => {
+      try {
+        return await prestataire.creerLien({ ...demande, numero });
+      } catch (e) {
+        if (!(e instanceof CommandeATrancher) || n === COMMANDES_PAR_GESTE) throw e;
+        console.error(`[paiement] ${code} : commande ${numero} sans réponse (${e.message})`);
+        return null;
+      }
+    });
+    if (rendu) {
+      await enServiceDeLApi(db, () =>
+        db.query("select public.paiement_commande_rendue($1, $2, $3)", [
+          demande.paiementId,
+          numero,
+          rendu.reference,
+        ]),
+      );
+      return rendu;
+    }
+    await garderLaTransaction(db);
+    await chezLePrestataire(code, async () => {
+      if (await prestataire.commandePayee!(numero)) {
+        throw new Error(`commande ${numero} payée sans que sa page ait été rendue`);
+      }
+    });
+  }
 }
 
 /** Les hôtes d'API autorisés de ces prestataires (`facturation.hotes_par_prestataire`). */
@@ -421,7 +491,7 @@ export const facturation = {
     const { rows } = await db.query(
       `select offre, statut, lectures_droit, lectures_consommees, lectures_restantes,
               organisations, sieges_occupes, sieges_inclus, sieges_max, prix_mensuel_ht,
-              titulaire, pris_en_charge_par,
+              titulaire, pris_en_charge_par, offert,
               public.lectures_basses(lectures_restantes, lectures_droit) as lectures_basses
          from public.mon_forfait($1::uuid)`,
       [tenantId ?? null],
@@ -640,13 +710,8 @@ export const facturation = {
    * La base refuse si la licence est au complet, et si l'appelant n'est pas le
    * dirigeant de l'organisation. Rend l'invitation, comme `collab.inviter`.
    */
-  async inviterSiege(db: Requete, email: string, tenantId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.siege_inviter($1, $2) as r`, [tenantId, email]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  inviterSiege(db: Requete, email: string, tenantId: string): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.siege_inviter($1, $2) as r`, [tenantId, email]);
   },
 
   /**
@@ -654,13 +719,15 @@ export const facturation = {
    * comprise dans l'offre (7.2) : jamais une place payante. La base refuse
    * la place de trop, et l'appelant qui n'est pas le propriétaire.
    */
-  async inviterComptableInterne(db: Requete, email: string, tenantId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.comptable_interne_inviter($1, $2) as r`, [tenantId, email]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  inviterComptableInterne(
+    db: Requete,
+    email: string,
+    tenantId: string,
+  ): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.comptable_interne_inviter($1, $2) as r`, [
+      tenantId,
+      email,
+    ]);
   },
 
   /** La place « comptable » de la société : comprise, prise, attendue. Jamais un prix. */
@@ -766,6 +833,30 @@ export const facturation = {
   },
 
   /**
+   * La fin de l'année en cours : ce qui suit, aux deux prix, et le choix de repartir pour un an.
+   * `null` sans année en cours, ou quand son terme ne demande rien au propriétaire principal.
+   */
+  async monTermeAnnuel(db: Requete, tenantId?: string) {
+    const { rows } = await db.query<{ r: Record<string, unknown> | null }>(
+      `select public.mon_terme_annuel($1) as r`,
+      [tenantId ?? null],
+    );
+    return rows[0]?.r ?? null;
+  },
+
+  /**
+   * Repartir pour un an au terme de l'année en cours, ou revenir sur ce choix. Rien n'est débité :
+   * au terme, la demande porte sur l'année au lieu du mois.
+   */
+  async repartirPourUnAn(db: Requete, oui: boolean, tenantId?: string) {
+    const { rows } = await db.query<{ r: { choisi: boolean; le: string } }>(
+      `select public.annuel_repartir($1, $2) as r`,
+      [tenantId ?? null, oui],
+    );
+    return rows[0]!.r;
+  },
+
+  /**
    * Les lectures reportées du mois dernier sur ce mois, et si la tour a
    * allumé le report. Elles sont déjà comprises dans `lectures_droit`.
    */
@@ -797,21 +888,23 @@ export const facturation = {
     return rows[0]?.r ?? null;
   },
 
-  /** Ce qui est en pause pour l'appelant au terme d'un package offert : la société, sa place, ou rien. */
+  /**
+   * Ce qui est en pause pour l'appelant : la société ou sa place, au terme d'un package offert, ou parce
+   * qu'elle attend d'être payée (`*_a_payer`) ; `null` quand rien ne l'est.
+   */
   async maPause(db: Requete, tenantId: string) {
-    const { rows } = await db.query<{ r: "societe" | "place" | null }>(
-      `select public.ma_pause($1) as r`,
-      [tenantId],
-    );
+    const { rows } = await db.query<{ r: string | null }>(`select public.ma_pause($1) as r`, [
+      tenantId,
+    ]);
     return rows[0]?.r ?? null;
   },
 
   /**
-   * Le solde créditeur de l'appelant : l'argent d'un second paiement, gardé pour la période
+   * Le solde créditeur de l'appelant : l'argent d'un second paiement ou d'un avoir, gardé pour la période
    * suivante (elle naît réglée par lui) ou rendu par la tour. `null` quand il n'y en a pas.
    */
   async monSolde(db: Requete) {
-    const { rows } = await db.query<{ r: unknown }>(`select public.mon_solde() as r`);
+    const { rows } = await db.query<{ r: MonSolde | null }>(`select public.mon_solde() as r`);
     return rows[0]?.r ?? null;
   },
 
@@ -924,13 +1017,15 @@ export const facturation = {
    * (`facturation.encours_v`), sans rien recalculer. Et, pour les envoyer à la
    * lecture comme une charge : la société facturée, la clé de la pièce qu'elles
    * deviennent, et cette pièce si elle est déjà née ; l'offre et l'objet qui
-   * titrent sa carte (20261231660100).
+   * titrent sa carte (20261231660100). Un avoir s'y lit aussi, négatif, avec la facture qu'il
+   * corrige et son motif ; une facture dit les avoirs qui la corrigent.
    */
   async mesFactures(db: Requete) {
     const { rows } = await db.query(
       `select facture_id, numero, periode::text, emise_le::text, echeance_le::text,
               montant_ttc::text, reste_du::text, devise, etat,
-              societe_id, cle_de_lecture, piece_id, offre_code, objet
+              societe_id, cle_de_lecture, piece_id, offre_code, objet,
+              avoir_de, origine_numero, origine_le::text, motif, avoirs
          from public.mes_factures()`,
     );
     return rows;
@@ -1032,6 +1127,18 @@ export const facturation = {
     return lirePaiement(db, rows[0]!.r.paiement_id);
   },
 
+  /**
+   * Le paiement à montrer quand la page de paiement s'ouvre : le même, ou celui qui porte le prix du
+   * jour. Un lien encore ouvert et un paiement réglé ne bougent pas.
+   */
+  async paiementAJour(db: Requete, paiementId: string) {
+    const { rows } = await db.query<{ paiement_id: string }>(
+      `select public.paiement_a_jour($1) as paiement_id`,
+      [paiementId],
+    );
+    return rows[0]!;
+  },
+
   async mesPaiements(db: Requete) {
     const { rows } = await db.query<PaiementLu>(
       `select ${COLONNES_PAIEMENT} from facturation.paiements_en_ligne_v
@@ -1056,7 +1163,7 @@ export const facturation = {
     }
     // Une montée remplacée par un autre changement d'offre ne se paie plus :
     // la facture du mois facture les jours réellement passés (20261117110000).
-    if (p.etat === "remplace") throw new Error("refus.paiement.remplace");
+    if (p.etat === "remplace") throw refusMetier("refus.paiement.remplace");
 
     // Avant toute nouvelle commande, chaque lien encore ouvert est interrogé chez
     // le prestataire qui l'a créé : s'il est payé, on ne fait pas payer deux fois.
@@ -1064,7 +1171,7 @@ export const facturation = {
     if (constat.paye) return { ouvert: true, lien: null, paiement: constat.paye };
     // Un prestataire qui ne répond pas sur un lien ouvert : on ne crée pas une
     // seconde commande à l'aveugle — le client paierait peut-être deux fois.
-    if (constat.enPanne) throw new Error("refus.paiement.prestataire_indisponible");
+    if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
     p = await lirePaiement(db, paiementId);
 
     const env = await prestataireOuvert(db);
@@ -1102,25 +1209,26 @@ export const facturation = {
     await db.query(`select public.paiement_encore_du($1)`, [paiementId]);
 
     // La page du prestataire ferme quand notre lien cesse de valoir (le délai de la tour) :
-    // jamais une page encore payable que l'écran croit close.
-    const { rows: duree } = await db.query<{ s: number }>(
-      `select (public.abonnement_reglage() ->> 'lien_valide_minutes')::integer * 60 as s`,
+    // jamais une page encore payable que l'écran croit close. Le prestataire peut borner cette durée.
+    const { rows: duree } = await db.query<{ s: number | null }>(
+      `select least((public.abonnement_reglage() ->> 'lien_valide_minutes')::integer,
+                    session_max_minutes) * 60 as s
+         from facturation.prestataires_paiement where code = $1`,
+      [env.prestataire.code],
     );
-    const { reference, lien } = await chezLePrestataire(env.prestataire.code, () =>
-      env.prestataire.creerLien({
+    const { reference, lien } = await ouvrirLaCommande(db, env.prestataire, {
+      paiementId,
+      ...(duree[0]?.s ? { dureeSecondes: duree[0].s } : {}),
+      unites: Number(enUnitesExactes(p.montant_ttc, devise.exposant)),
+      devise: devise.iso_numerique,
+      libelle: p.libelle,
+      retour: adresseDeRetour(
+        env.urlPublique,
+        p.payeur_tenant_id ? "cabinet" : "societe",
         paiementId,
-        ...(duree[0]?.s ? { dureeSecondes: duree[0].s } : {}),
-        unites: Number(enUnitesExactes(p.montant_ttc, devise.exposant)),
-        devise: devise.iso_numerique,
-        libelle: p.libelle,
-        retour: adresseDeRetour(
-          env.urlPublique,
-          p.payeur_tenant_id ? "cabinet" : "societe",
-          paiementId,
-        ),
-        notification: adresseDeNotification(env.urlPublique),
-      }),
-    );
+      ),
+      notification: adresseDeNotification(env.urlPublique),
+    });
     const inscrit = await inscrire(
       db,
       paiementId,
@@ -1202,15 +1310,15 @@ export const facturation = {
     // tour en a ouvert un autre depuis.
     const constat = await constaterLesLiensOuverts(db, p);
     if (constat.paye) return constat.paye;
-    if (constat.enPanne) throw new Error("refus.paiement.prestataire_indisponible");
+    if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
     return lirePaiement(db, paiementId);
   },
 
   /** Le simulateur du staging : « payer » ou « refuser », sans carte. */
   async simulerPaiement(db: Requete, paiementId: string, decision: "paye" | "refuse") {
     const env = await prestataireOuvert(db);
-    if (!env || !env.prestataire.simule) throw new Error("paiement.simulateur_ferme");
-    if (decision !== "paye" && decision !== "refuse") throw new Error("paiement.decision_inconnue");
+    if (!env || !env.prestataire.simule) throw refusMetier("refus.paiement.simulateur_ferme");
+    if (decision !== "paye" && decision !== "refuse") throw refusMetier("refus.saisie.mal_formee");
     await verrouiller(db, paiementId);
     const p = await lirePaiement(db, paiementId);
     return inscrire(db, paiementId, decision, env.prestataire, p.reference, null);
@@ -1228,14 +1336,39 @@ export const facturation = {
     return rows;
   },
 
-  /** Les recharges de la licence de l'appelant, et ce qu'il en reste. */
-  async mesRecharges(db: Requete) {
+  /** Les recharges de la licence de cette société, et ce qu'il en reste. */
+  async mesRecharges(db: Requete, tenantId: string) {
     const { rows } = await db.query(
       `select recharge_id, recharge_code, lectures, prix_ht, achetee_le, expire_le,
               origine, restantes, utilisable, gelee, expiree, payee
-         from facturation.recharges_v order by expire_le, achetee_le, recharge_id`,
+         from facturation.recharges_v
+        where not retiree and licence_id = facturation.ma_licence($1)
+        order by expire_le, achetee_le, recharge_id`,
+      [tenantId],
     );
     return rows;
+  },
+
+  /**
+   * Retirer une recharge réservée et jamais payée. Un lien resté ouvert est d'abord interrogé chez son
+   * prestataire : payé entre-temps, il se constate et la recharge reste. Le propriétaire principal seul.
+   */
+  async retirerRecharge(db: Requete, rechargeId: string) {
+    const { rows } = await db.query<{ paiement_id: string }>(
+      `select v.paiement_id
+         from facturation.paiements_en_ligne p
+         join facturation.paiements_en_ligne_v v on v.paiement_id = p.id
+        where p.recharge_id = $1 and v.etat not in ('paye', 'remplace')`,
+      [rechargeId],
+    );
+    for (const { paiement_id } of rows) {
+      await verrouiller(db, paiement_id);
+      const constat = await constaterLesLiensOuverts(db, await lirePaiement(db, paiement_id));
+      if (constat.paye) return { retiree: false };
+      if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
+    }
+    await db.query(`select public.recharge_retirer($1)`, [rechargeId]);
+    return { retiree: true };
   },
 
   /** Acheter une recharge. Propriétaire principal seul ; jamais sur le Basic. */
@@ -1254,8 +1387,8 @@ export const facturation = {
     return { ...r, paiement: p[0]?.p ?? null };
   },
 
-  /** Le dernier réglage de la recharge automatique, ou `null`. */
-  async maRechargeAutomatique(db: Requete) {
+  /** Le dernier réglage de la recharge automatique, pour la licence de cette société. */
+  async maRechargeAutomatique(db: Requete, tenantId: string) {
     // Toujours une réponse : sans réglage, la recharge est inactive ; `disponible` dit si
     // un débit automatique permet de la payer d'avance (D4).
     // `inoperante` : la cause nommée d'une recharge « active » qui ne peut pas s'acheter (S21), sinon null.
@@ -1267,8 +1400,11 @@ export const facturation = {
          from (select 1) un
          left join lateral (
            select active, recharge_code, plafond_mois_ht, decide_le, licence_id
-             from facturation.recharge_automatique order by decide_le desc, id desc limit 1) a
+             from facturation.recharge_automatique
+            where licence_id = facturation.ma_licence($1)
+            order by decide_le desc, id desc limit 1) a
            on true`,
+      [tenantId],
     );
     return rows[0]!;
   },
@@ -1291,13 +1427,11 @@ export const facturation = {
   /* --------------------------------------------- propriétaires, et le principal */
 
   /** Inviter un propriétaire : un dirigeant de plus, sur une place payée. */
-  async inviterProprietaire(db: Requete, email: string, tenantId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.proprietaire_inviter($1, $2) as r`, [tenantId, email]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  inviterProprietaire(db: Requete, email: string, tenantId: string): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.proprietaire_inviter($1, $2) as r`, [
+      tenantId,
+      email,
+    ]);
   },
 
   /** Transmettre le rôle de propriétaire principal à un propriétaire de la société. */
@@ -1453,11 +1587,15 @@ export const facturation = {
     const { rows } = await db.query(
       `select f.id, f.numero, f.periode::text, f.emise_le::text, f.echeance_le::text,
               f.montant_ht::text, f.montant_tva::text, f.timbre::text, f.montant_ttc::text,
-              f.devise, f.organisations, e.reste_du::text, e.etat
+              f.devise, f.organisations, coalesce(e.reste_du, 0)::text as reste_du, e.etat,
+              o.numero as origine_numero,
+              coalesce((select array_agg(a.numero order by a.created_at, a.numero)
+                          from facturation.factures a where a.avoir_de = f.id), '{}') as avoirs
          from facturation.factures f
-         join facturation.encours_v e on e.facture_id = f.id
+         left join facturation.encours_v e on e.facture_id = f.id
+         left join facturation.factures o on o.id = f.avoir_de
         where f.payeur_type = 'cabinet' and f.payeur_tenant_id = $1
-        order by f.periode desc, f.numero desc`,
+        order by f.periode desc, f.created_at desc, f.numero desc`,
       [cabinetId],
     );
     return rows as Array<{
@@ -1473,7 +1611,9 @@ export const facturation = {
       devise: string;
       organisations: number;
       reste_du: string;
-      etat: EtatDeFacture;
+      etat: EtatDeFacture | null;
+      origine_numero: string | null;
+      avoirs: string[];
     }>;
   },
 

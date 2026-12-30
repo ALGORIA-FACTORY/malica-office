@@ -160,9 +160,23 @@ export const DROITS = [
   "cabinet.equipe",
   "cabinet.abonnements",
   "dossier.tenir",
+  "honoraires.mandat",
+  "honoraires.facturer",
+  "honoraires.encaisser",
+  "honoraires.avoir",
 ] as const;
 
 export type Droit = (typeof DROITS)[number];
+
+/**
+ * Un seul de ces droits ouvre les honoraires du cabinet : la page, et la réponse de l'assistant.
+ * Chaque geste demande ensuite le sien, sur les dossiers confiés à la personne.
+ */
+export const DROITS_QUI_OUVRENT_LES_HONORAIRES = [
+  "cabinet.abonnements",
+  "honoraires.facturer",
+  "honoraires.encaisser",
+] as const satisfies readonly Droit[];
 
 /** Les éléments du modèle de lettre au confrère : rien n'est envoyé par Malica. */
 /**
@@ -299,12 +313,19 @@ export interface IdentityRepository {
   }>;
   /**
    * Proposer un mandat à une PME inscrite, par son identifiant fiscal. Le
-   * mandat naît « proposé » ; c'est la PME qui l'active.
+   * mandat naît « proposé » ; c'est la PME qui l'active. `pmeName` : vide tant qu'elle ne l'a pas
+   * fait.
    */
   proposerMandat(
     cabinetTenantId: string,
     legalId: string,
-  ): Promise<{ id: string; pmeTenantId: string; pmeName: string; status: string; deja: boolean }>;
+  ): Promise<{
+    id: string;
+    pmeTenantId: string;
+    pmeName: string;
+    status: string;
+    deja: boolean;
+  }>;
   /**
    * Le cabinet ouvre le dossier d'une PME qui n'existe pas encore : la PME, son
    * établissement principal et un mandat actif. Un matricule qui a déjà un
@@ -329,22 +350,15 @@ export interface IdentityRepository {
     email: string;
     jeton: string;
     expiresAt: string;
-    courriel: "envoye" | "non_configure" | "echec";
+    courriel: StatutCourriel;
     lien: string | null;
   }>;
   /** Les invitations d'un dossier et leur état. Jamais le jeton. */
   invitationsDuDossier(pmeTenantId: string): Promise<InvitationDuDossier[]>;
+  /** L'annuler : par l'expert mandaté pour un dossier, par le responsable pour son équipe. */
   revoquerInvitation(invitationId: string): Promise<{ id: string; statut: "revoquee" }>;
   /** Ce que le lien fait rejoindre ; null pour un jeton inconnu. */
-  lireInvitationParLien(jeton: string): Promise<{
-    pme: string;
-    cabinet: string | null;
-    email: string;
-    statut: StatutInvitation;
-    valable: boolean;
-    /** La société invite sa comptabilité (7.1) : on choisit la comptabilité, on ne rejoint pas. */
-    pourLaComptabilite?: boolean;
-  } | null>;
+  lireInvitationParLien(jeton: string): Promise<InvitationParLien | null>;
   /** Le contact rejoint le dossier ; son compte doit porter l'adresse invitée. */
   accepterInvitationParLien(jeton: string): Promise<{ tenantId: string; role: string }>;
   /**
@@ -360,7 +374,7 @@ export interface IdentityRepository {
     jeton: string;
     expiresAt: string;
     relance: boolean;
-    courriel: "envoye" | "non_configure" | "echec";
+    courriel: StatutCourriel;
     lien: string | null;
   }>;
   /** La dernière invitation de la comptabilité, pour le propriétaire. */
@@ -402,13 +416,11 @@ export interface IdentityRepository {
     cabinetId: string,
     lignes: Array<{ matricule: string; raison_sociale: string; email: string }>,
   ): Promise<LigneVerifiee[]>;
+  /** Les vérifications qui restent aujourd'hui, à partir du reste annoncé ; `null` avant. */
+  verificationsRestantes(cabinetId: string): Promise<number | null>;
   etatDesClients(cabinetId: string): Promise<EtatDuClient[]>;
   /** Donnée si la comptabilité paie l'abonnement, suggérée au propriétaire sinon. */
-  placePourLeClient(
-    cabinetId: string,
-    pmeId: string,
-    email: string,
-  ): Promise<{ mode: "donnee" | "suggeree" }>;
+  placePourLeClient(cabinetId: string, pmeId: string, email: string): Promise<PlacePourLeClient>;
   /** Le prénom salue, le nom complet facture. `null` tant que rien n'est écrit. */
   monProfil(): Promise<MonProfil | null>;
   /**
@@ -448,6 +460,42 @@ export interface MonProfil {
   cote_du_plus: CoteDuPlus;
   /** L'écran d'arrivée a déjà été vu sur ce compte (UX-06 / ONB-30). */
   arrivee_vue: boolean;
+}
+
+/** Ce qu'est devenu le courriel d'une invitation : « envoyée » ne se dit que sur `envoye`. */
+export type StatutCourriel = "envoye" | "non_configure" | "echec";
+
+/**
+ * Une invitation à rejoindre une équipe, telle qu'elle vient d'être émise. Le jeton n'est rendu
+ * qu'ici ; `lien` est absolu quand l'adresse publique est connue. `deja` : elle en remplace une
+ * qui attendait, dont le lien ne sert plus.
+ */
+export interface InvitationEnvoyee {
+  id: string;
+  email: string;
+  role: string;
+  expiresAt: string;
+  deja: boolean;
+  jeton: string;
+  courriel: StatutCourriel;
+  lien: string | null;
+}
+
+/** Une place donnée est une invitation émise, avec le sort de son courriel ; suggérée, un avis. */
+export type PlacePourLeClient = { mode: "suggeree" } | ({ mode: "donnee" } & InvitationEnvoyee);
+
+/** Ce que le lien d'une invitation fait rejoindre. */
+export interface InvitationParLien {
+  pme: string;
+  /** Qui invite : la comptabilité qui a ouvert le dossier, ou la personne qui invite dans son équipe. */
+  cabinet: string | null;
+  email: string;
+  statut: StatutInvitation;
+  valable: boolean;
+  /** La société invite sa comptabilité (7.1) : on choisit la comptabilité, on ne rejoint pas. */
+  pourLaComptabilite?: boolean;
+  /** On rejoint l'équipe de `pme`, comme collègue ou salarié : personne n'ouvre de dossier. */
+  pourUneEquipe?: boolean;
 }
 
 export type StatutInvitation = "en_attente" | "acceptee" | "expiree" | "revoquee";
@@ -544,6 +592,13 @@ export type OrigineDuClient =
   | "interne";
 
 /** Le résultat de la vérification d'une ligne à importer. */
+/** Les vérifications de matricules d'un cabinet, par jour (`plateforme.reglages_verification_matricules`). */
+export interface PlafondsDeVerification {
+  par_jour: number;
+  decouvertes_par_jour: number;
+  reste_annonce: number;
+}
+
 export interface LigneVerifiee {
   ligne: number;
   statut: "pret" | "existant" | "deja_client" | "a_corriger";
@@ -1684,6 +1739,16 @@ export interface ReglementDUneFacture {
   reglements: Array<ReglementAJuger & { payeLe: string | null }>;
 }
 
+/** Ce qu'un achat payé en espèces peut coûter (`app.amende_pour_especes`), dans la devise des livres. */
+export interface AmendePourEspeces {
+  /** Le montant à partir duquel la loi la prévoit. */
+  seuil: string;
+  amende: string;
+  devise: string;
+  /** Le texte qui la prévoit. */
+  reference: string;
+}
+
 /**
  * Ce qui reste dû d'une pièce, tel que la base le compte (`app.solde_de_la_piece`) : la règle qui
  * accepte un règlement et l'écran qui le propose lisent la même chose. En unités mineures.
@@ -2423,6 +2488,17 @@ export interface CaptureRepository {
   /** Ce qui reste dû, avoirs rattachés et retenue imprimée comptés ; `null` si la pièce ne se lit pas. */
   soldeDUnePiece(pieceId: string): Promise<SoldeDUnePiece | null>;
   /**
+   * L'amende à laquelle expose ce règlement d'un achat, avec ceux déjà payés en espèces sur la même
+   * facture, sans celui qu'il corrige ; `null` : rien à dire.
+   */
+  amendePourEspeces(
+    pieceId: string,
+    moyenCode: string,
+    jour: string,
+    montantMineur: number,
+    corrigeId?: string | null,
+  ): Promise<AmendePourEspeces | null>;
+  /**
    * Annuler un paiement — par une ecriture nouvelle, motivee.
    *
    * La table refuse l'UPDATE (R7) : un paiement est un fait declare, date,
@@ -2952,6 +3028,11 @@ export type PropositionDePiece = (
     }
 ) & {
   /**
+   * Le contrôle automatique n'a pas tourné sur la lecture : l'écriture ne s'inscrit qu'après
+   * `confirmerLeControle`, dit par la personne qui a comparé la pièce.
+   */
+  aControler?: boolean;
+  /**
    * Les champs que le contrôle `confiance_lecture` du dernier jugement de la
    * dernière lecture dit réellement à vérifier (`issuer`, `document_date`…) :
    * ceux qu'aucun calcul, recoupement ni source bien lue ne prouve. Un champ
@@ -3079,6 +3160,12 @@ export interface OfficeRepository {
    * `refus.avoir.*` (droits, facture d'un autre dossier ou d'un autre sens).
    */
   rattacherLaFacture(pieceId: string, factureId: string): Promise<PropositionDePiece>;
+  /**
+   * « J'ai contrôlé cette pièce » : lève, pour cette lecture, le refus
+   * `refus.ecriture.piece_non_controlee` (alerte `non_controlee`). Un fait daté, au nom de qui
+   * supervise le dossier ; l'écriture s'inscrit ensuite par le geste habituel.
+   */
+  confirmerLeControle(pieceId: string): Promise<void>;
   /**
    * QUALIFIER LE TIMBRE imprimé sur un avoir (13 décembre 2026) : un code de
    * `ref.qualifications_du_timbre_d_avoir`, un fait daté, puis la proposition relue.
@@ -3299,6 +3386,11 @@ export type GesteDeRetour =
   | "repondre"
   | "demander_suppression"
   | "voir_reglement";
+
+/**
+ * À quoi un motif sert : retourner une pièce, défaire un rapprochement, ignorer une ligne du relevé.
+ */
+export type UsageDuMotif = "retour" | "delettrage" | "ligne_ignoree";
 
 export interface RejetMotif {
   id: string;
@@ -3568,7 +3660,7 @@ export interface SupervisionRepository {
   chercher(cabinetTenantId: string, texte: string): Promise<ResultatsDeRecherche>;
   /** File priorisée : corrigée, reçue, vue d'abord ; retournée ; prise en charge. */
   queue(cabinetTenantId: string, tenantId?: string): Promise<QueueItem[]>;
-  motifs(locale: string, usage?: "retour" | "delettrage"): Promise<RejetMotif[]>;
+  motifs(locale: string, usage?: UsageDuMotif): Promise<RejetMotif[]>;
   review(input: {
     ecritureId: string;
     outcome: ReviewOutcome;
@@ -4059,6 +4151,9 @@ export interface BankStatementLine {
   montant: string;
   reference: string | null;
   status: "ouverte" | "rapprochee" | "ignoree";
+  /** Pourquoi une ligne est ignorée ; absent d'une ligne ignorée avant que le motif soit demandé. */
+  motifId?: string | null;
+  note?: string | null;
 }
 
 /** Écriture comptabilisée candidate au lettrage, avec sa pièce d'origine. */
@@ -4115,7 +4210,9 @@ export interface BanqueRepository {
     accountCode: string;
   }): Promise<string>;
   lines(tenantId: string, compteId: string): Promise<BankStatementLine[]>;
-  /** Import idempotent : la clé empêche tout doublon de relevé. */
+  /** Changer le compte comptable, tant que rien n'est inscrit depuis ce compte bancaire. */
+  corrigerLeCompte(input: { compteId: string; accountCode: string }): Promise<void>;
+  /** Import idempotent : une opération déjà au compte n'y revient pas. */
   importLines(input: {
     tenantId: string;
     compteId: string;
@@ -4125,35 +4222,38 @@ export interface BanqueRepository {
       label: string;
       montant: string;
       reference: string | null;
-      idempotencyKey: string;
     }>;
   }): Promise<number>;
-  /** Lignes comptables du compte bancaire, candidates au lettrage. */
+  /**
+   * Lignes comptables du compte bancaire, dans sa devise. Bornes nulles : toutes les dates.
+   * `aLettrer` : celles seulement qui n'ont pas encore leur ligne de relevé.
+   */
   bookLines(input: {
     tenantId: string;
     accountCode: string;
-    from: string;
-    to: string;
+    from: string | null;
+    to: string | null;
+    aLettrer?: boolean;
   }): Promise<BankBookLine[]>;
   /** État courant des appariements du tenant. */
   etat(tenantId: string): Promise<LettrageEtat[]>;
   /** Journal append-only des décisions d'appariement. */
   lettrages(tenantId: string): Promise<LettrageRow[]>;
-  /** L'appariement retenu vient du Socle ; ici on ne fait que le consigner. */
-  lettrer(input: {
-    ligneId: string;
-    ecritureId: string;
-    score: number;
-    ecartMontant: string;
-    ecartJours: number;
-    referenceExacte: boolean;
-    packVersionId: string;
-  }): Promise<string>;
+  /**
+   * Rapprocher une ligne d'une écriture de sa banque. Le serveur calcule l'écart et le score ; un
+   * écart demande une explication (`note`).
+   */
+  lettrer(input: { ligneId: string; ecritureId: string; note?: string | null }): Promise<string>;
   /** Contre-passation du lettrage : motif gouverné obligatoire. */
   delettrer(input: { ligneId: string; motifId: string; note?: string | null }): Promise<string>;
   /** Journal d'audit des gestes bancaires du tenant. */
   audit(tenantId: string): Promise<AuditEntry[]>;
-  setLineStatus(ligneId: string, status: "ouverte" | "rapprochee" | "ignoree"): Promise<void>;
+  /** Ignorer une ligne demande un motif ; la remettre à traiter, non. */
+  setLineStatus(
+    ligneId: string,
+    status: "ouverte" | "ignoree",
+    motif?: { motifId: string; note?: string | null },
+  ): Promise<void>;
   /**
    * Ce qu'une ligne peut éteindre : les factures inscrites, pour ce qui leur reste dû, et les
    * règlements déclarés sur la banque que personne n'a inscrits.
@@ -4266,6 +4366,11 @@ export interface EcritureAInscrire {
   lignes: LigneDEcritureBancaire[];
   /** Proposer ce choix aux prochaines lignes du même libellé. */
   retenir: boolean;
+  /**
+   * La personne a dit que la ligne ne règle aucune facture ouverte. Sans ce mot, une charge que
+   * porte déjà une facture ouverte est refusée.
+   */
+  sansFacture?: boolean;
 }
 
 /** Une écriture inscrite depuis une ligne du relevé. */
@@ -4433,6 +4538,8 @@ export interface Echeance {
   label: string;
   period: string | null;
   dueDate: string;
+  /** Le dernier jour où elle n'est pas en retard : `dueDate`, ou la date fixe d'une date prudente. */
+  enRetardApres: string;
   /** a_venir | fait | en_retard — le retard se constate, il ne se saisit pas. */
   status: string;
   faitLe: string | null;
@@ -4781,6 +4888,7 @@ export interface CollabRepository {
   }): Promise<PvReunion>;
   /** Fige le PV, le journalise et prévient le client. */
   pvEnvoyer(id: string): Promise<{ id: string; statut: string; envoyeLe: string | null }>;
+  /** Les invitations qui attendent encore : ni acceptées, ni remplacées, ni annulées, ni expirées. */
   invitations(cabinetTenantId: string): Promise<Invitation[]>;
   /** Les invitations adressées à mon adresse, encore valables. */
   invitationsPourMoi(): Promise<InvitationRecue[]>;
@@ -4788,11 +4896,7 @@ export interface CollabRepository {
     id: string,
     accepte: boolean,
   ): Promise<{ id: string; tenantId: string; role: string; rejoint: boolean }>;
-  inviter(input: {
-    tenantId: string;
-    email: string;
-    role: string;
-  }): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviter(input: { tenantId: string; email: string; role: string }): Promise<InvitationEnvoyee>;
   stats(tenantIds: string[]): Promise<ClientStats[]>;
   notifications(tenantIds: string[]): Promise<Notification[]>;
   markRead(id: string): Promise<void>;
@@ -5834,8 +5938,16 @@ export interface FactureHonoraires {
   droitsFixes: string;
   droitsLibelle: string | null;
   totalTtc: string;
-  /** La somme des encaissements, faite en base. */
+  /** La somme des encaissements, faite en base : de l'argent, jamais une retenue. */
   encaisse: string;
+  /** Ce que le client a retenu à la source en réglant. */
+  retenu: string;
+  /** Le total moins l'argent reçu et les retenues. */
+  reste: string;
+  /** L'argent reçu d'une note annulée, moins ce qui a été rendu. */
+  aRendre: string;
+  /** Une retenue est inscrite, son certificat n'est pas encore là. */
+  certificatAttendu: boolean;
   devise: string;
   emiseLe: string | null;
   /** Émission + délai du mandat, figée à l'émission. */
@@ -5862,6 +5974,34 @@ export interface EncaissementDuMois extends EncaissementHonoraires {
   clientName: string;
 }
 
+/** Un encaissement dans le dossier d'une note : avec ce que le client a retenu. */
+export interface EncaissementDeLaNote extends EncaissementHonoraires {
+  /** famille : ir (impôt) | tva */
+  retenues: Array<{ famille: string; taux: string; assiette: string; montant: string }>;
+  certificat: { reference: string; le: string } | null;
+}
+
+/** Le règlement d'une note avant de l'inscrire, calculé en base. */
+export interface ReglementHonoraires {
+  regle: string;
+  argent: string;
+  retenues: Array<{
+    code: string;
+    famille: string;
+    taux: string;
+    assiette: string;
+    montant: string;
+  }>;
+  /** Les retenues que ce client peut opérer au jour du paiement ; vide s'il n'en opère pas. */
+  possibles: Array<{
+    code: string;
+    famille: string;
+    taux: string;
+    libelle: string;
+    parDefaut: boolean;
+  }>;
+}
+
 /** Une mention que le pack exige sur une facture — lue, jamais écrite dans le code. */
 export interface MentionDuPack {
   code: string;
@@ -5871,8 +6011,14 @@ export interface MentionDuPack {
 }
 
 export interface FactureHonorairesDossier extends FactureHonoraires {
-  cabinet: { name: string; legalId: string | null };
-  client: { name: string; legalId: string | null };
+  /** Les deux parties : les fiches du jour pour un brouillon, celles que la note a figées ensuite. */
+  cabinet: { name: string; legalId: string | null; adresse: string | null };
+  /** statut : professionnel | public | particulier | non_etabli */
+  client: { name: string; legalId: string | null; adresse: string | null; statut: string };
+  /** La note que cet avoir annule. */
+  origine: { numero: string; emiseLe: string } | null;
+  /** Ce qui manque au brouillon : une clé du dictionnaire, et si l'émission s'y refuse. */
+  manques: Array<{ cle: string; bloque: boolean }>;
   mandat: {
     mode: string;
     frequence: string;
@@ -5882,7 +6028,15 @@ export interface FactureHonorairesDossier extends FactureHonoraires {
     tauxHoraire: string | null;
   } | null;
   lignes: LigneHonoraires[];
-  encaissements: EncaissementHonoraires[];
+  encaissements: EncaissementDeLaNote[];
+  /** L'argent rendu au client après un avoir. */
+  remboursements: Array<{
+    id: string;
+    montant: string;
+    renduLe: string;
+    moyen: string;
+    reference: string | null;
+  }>;
   mentions: MentionDuPack[];
 }
 
@@ -5892,14 +6046,21 @@ export interface SyntheseHonoraires {
   devise: string;
   factureHt: string;
   factureTtc: string;
+  /** Les notes émises, sans les avoirs. */
   nbFactures: number;
+  nbAvoirs: number;
   encaisse: string;
   nbEncaissements: number;
+  /** Ce que les clients ont retenu à la source dans le mois. */
+  retenu: string;
+  /** L'argent de notes annulées, pas encore rendu, et leur nombre. */
+  aRendre: string;
+  nbARendre: number;
   resteDu: string;
   nbOuvertes: number;
   enRetard: string;
   nbRetard: number;
-  /** Encaissé du mois sur facturé TTC du mois ; rien quand rien n'est facturé. */
+  /** Reçu dans le mois pour les notes du mois, sur leur total ; rien sans note en vigueur. */
   tauxEncaissement: string | null;
   nbBrouillons: number;
 }
@@ -5956,7 +6117,37 @@ export interface HonorairesRepository {
     encaisseLe: string;
     moyen: string;
     reference: string | null;
+    retenues?: Array<{ code: string; assiette: string }>;
+    certificat?: { reference: string; le: string } | null;
   }): Promise<{ id: string; encaisse: string; soldee: boolean }>;
+  /** Ce que le client peut retenir au jour du paiement, et l'argent qui reste à recevoir. */
+  calculerReglement(input: {
+    factureId: string;
+    encaisseLe: string;
+    regle: string | null;
+    retenues: Array<{ code: string; assiette: string | null }>;
+    locale: string;
+  }): Promise<ReglementHonoraires>;
+  /** Le certificat d'une retenue, arrivé après l'encaissement. */
+  recevoirCertificat(input: {
+    encaissementId: string;
+    reference: string;
+    le: string;
+  }): Promise<{ id: string }>;
+  /** L'argent rendu au client d'une note réglée puis annulée. */
+  rendre(input: {
+    factureId: string;
+    montant: string;
+    renduLe: string;
+    moyen: string;
+    reference: string | null;
+  }): Promise<{ id: string; aRendre: string }>;
+  /** Entreprise, organisme public, particulier ou client étranger : daté, en ajout seul. */
+  qualifierLeClient(input: {
+    cabinetTenantId: string;
+    clientTenantId: string;
+    statut: string;
+  }): Promise<{ id: string }>;
   /** Crée l'avoir négatif et annule la facture. */
   avoir(id: string): Promise<{ id: string; numero: string }>;
   synthese(cabinetTenantId: string, mois: string): Promise<SyntheseHonoraires>;
@@ -6266,6 +6457,17 @@ export interface MonForfait {
   titulaire: boolean | null;
   /** Le nom de la comptabilité qui a choisi l'abonnement ; `null` si la société paie seule. */
   pris_en_charge_par: string | null;
+  /** Ce que Malica Office offre en ce moment, ou bientôt ; `null` sinon, et à qui n'est pas propriétaire. */
+  offert?: OffertAuClient | null;
+}
+
+/** Un don de la plateforme : l'offre donnée (`null` : la sienne) et ses dates, comprises. */
+export interface OffertAuClient {
+  offre: string | null;
+  nature: "duree" | "package" | "essai";
+  du: string;
+  au: string;
+  commence: boolean;
 }
 
 /** Un siège occupé — une personne, sur une organisation de la licence. */
@@ -6354,18 +6556,12 @@ export interface FacturationRepository {
   siegesDesSocietes(tenantIds: readonly string[]): Promise<SiegeDeLaLicence[]>;
   /** L'offre et le cabinet de chaque société, en un appel (planche 4). Ni prix ni paiement. */
   fichesDesSocietes(tenantIds: readonly string[]): Promise<FicheDeSociete[]>;
-  inviterSiege(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterSiege(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /**
    * Le propriétaire invite le comptable interne de sa société, sur la place
    * « comptable » comprise dans l'offre (7.2). La base refuse la place de trop.
    */
-  inviterComptableInterne(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterComptableInterne(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /** La place « comptable » de la société, et qui l'occupe ou l'attend. */
   placeComptable(tenantId: string): Promise<PlaceComptable>;
   /** `{ libere: false, motif }` tant qu'il reste des pièces à trancher. */
@@ -6393,10 +6589,13 @@ export interface FacturationRepository {
   /** Ce que la société doit et n'a pas encore payé, ou `null` (D7, D12). */
   monEcheance(tenantId: string): Promise<MonEcheance | null>;
   /**
-   * Ce qui est en pause au terme d'un package offert par la tour : la société au-delà de l'offre, la
-   * place de l'appelant, ou `null`. Tout reste gardé et reprend quand l'offre le comprend.
+   * Ce qui est en pause : la société au-delà de l'offre ou la place de l'appelant, au terme d'un
+   * package offert par la tour, ou parce qu'elle attend d'être payée (`*_a_payer`) ; `null` sinon.
+   * Tout reste gardé et reprend quand l'offre le comprend, ou au paiement.
    */
-  maPause(tenantId: string): Promise<"societe" | "place" | null>;
+  maPause(
+    tenantId: string,
+  ): Promise<"societe" | "place" | "societe_a_payer" | "place_a_payer" | null>;
   /**
    * Le solde créditeur de l'appelant : de l'argent reçu en trop (un second paiement), gardé pour la
    * période suivante ou rendu par la tour ; `null` quand il n'y en a pas.
@@ -6409,6 +6608,10 @@ export interface FacturationRepository {
    * à la souscription : l'année se paie à son début (`du`), avec le renouvellement (D7).
    */
   souscrireAnnuel(tenantId?: string): Promise<{ engagement: string; du: string }>;
+  /** La fin de l'année en cours et le choix qu'elle ouvre ; `null` quand il n'y a rien à choisir. */
+  monTermeAnnuel(tenantId?: string): Promise<MonTermeAnnuel | null>;
+  /** Repartir pour un an au terme de l'année, ou revenir sur ce choix. Rien n'est débité. */
+  repartirPourUnAn(oui: boolean, tenantId?: string): Promise<{ choisi: boolean; le: string }>;
   /**
    * Propriétaire principal seul ; un refus revient en `refus.forfait.empeche?motif=<code>&…`.
    * Une descente pendant une période payée d'avance ne change rien aujourd'hui : elle se
@@ -6451,14 +6654,21 @@ export interface FacturationRepository {
   payeurDuPaiement(paiementId: string): Promise<PayeurDuPaiement>;
 
   paliersDeRecharge(): Promise<PalierDeRecharge[]>;
-  mesRecharges(): Promise<RechargeDeLaLicence[]>;
+  mesRecharges(tenantId: string): Promise<RechargeDeLaLicence[]>;
   acheterRecharge(
     code: string,
     tenantId?: string,
   ): Promise<RechargeDeLaLicence & { paiement: PaiementEnLigne | null }>;
 
+  /**
+   * Retirer une recharge réservée et jamais payée. `retiree: false` : elle venait d'être payée, elle
+   * reste et ses lectures sont là.
+   */
+  retirerRecharge(rechargeId: string): Promise<{ retiree: boolean }>;
   /** Les paiements en ligne de la licence (montées, recharges), et leur état. */
   mesPaiements(): Promise<PaiementEnLigne[]>;
+  /** À l'ouverture de la page de paiement : le même paiement, ou celui qui porte le prix du jour. */
+  paiementAJour(paiementId: string): Promise<{ paiement_id: string }>;
   /**
    * Tout ce que la licence a d'ouvert, payé d'un geste : le paiement à régler (le seul ouvert, ou le
    * règlement qui les porte tous — une facture, un timbre). Le propriétaire principal seul.
@@ -6493,7 +6703,7 @@ export interface FacturationRepository {
   verifierPaiement(paiementId: string): Promise<PaiementEnLigne>;
   /** Le simulateur du staging seulement ; refusé partout ailleurs. */
   simulerPaiement(paiementId: string, decision: "paye" | "refuse"): Promise<PaiementEnLigne>;
-  maRechargeAutomatique(): Promise<RechargeAutomatique>;
+  maRechargeAutomatique(tenantId: string): Promise<RechargeAutomatique>;
   reglerRechargeAutomatique(
     active: boolean,
     code: string | null,
@@ -6502,10 +6712,7 @@ export interface FacturationRepository {
   ): Promise<{ active: boolean; palier: string | null; plafond_mois_ht: string | null } | null>;
 
   /** Un propriétaire : un dirigeant de plus, sur une place payée. */
-  inviterProprietaire(
-    email: string,
-    tenantId: string,
-  ): Promise<{ id: string; email: string; role: string; expiresAt: string; deja: boolean }>;
+  inviterProprietaire(email: string, tenantId: string): Promise<InvitationEnvoyee>;
   /** Le rôle de propriétaire principal passe à un propriétaire de la société. */
   transmettreLicence(tenantId: string, nouveau: string): Promise<{ licence: string | null }>;
 
@@ -6594,7 +6801,12 @@ export interface FactureDuCabinet {
   organisations: number;
   /** Le reste dû et l'état, déduits des encaissements (`facturation.encours_v`). */
   reste_du: string;
-  etat: EtatDeFacture;
+  /** `null` pour un avoir. */
+  etat: EtatDeFacture | null;
+  /** Le numéro de la facture qu'un avoir corrige ; `null` pour une facture. */
+  origine_numero: string | null;
+  /** Les avoirs qui corrigent cette facture. */
+  avoirs: string[];
 }
 
 export interface LigneDeFacture {
@@ -6769,6 +6981,8 @@ export interface MonEssai {
   preavis: boolean;
   /** L'appelant est le propriétaire principal : lui seul passe à l'abonnement. */
   titulaire: boolean;
+  /** L'essai est fini : ce que payer aujourd'hui ouvre. */
+  retour?: RetourDuDossier | null;
 }
 
 /** Ce qui est dû, tel que `public.mon_echeance()` le rend (25 novembre 2026). */
@@ -6785,6 +6999,8 @@ export interface MonEcheance {
   devise: string;
   /** L'appelant est le propriétaire principal : lui seul paie. */
   titulaire: boolean;
+  /** Le dossier est fermé : ce que payer aujourd'hui ouvre. */
+  retour?: RetourDuDossier | null;
   /**
    * Aucune facture du titulaire n'est encore née : c'est son PREMIER paiement, pas un
    * renouvellement (27 novembre 2026, ONB-01).
@@ -6798,6 +7014,8 @@ export interface MonSolde {
   devise: string | null;
   /** Le jour où le plus ancien paiement de ce solde est entré. */
   depuis: string | null;
+  /** Les numéros des avoirs qui l'alimentent. */
+  avoirs: string[];
 }
 
 /** L'année, telle que `public.mon_annuel()` la rend. */
@@ -6822,6 +7040,30 @@ export interface MonAnnuel {
     montant_ht: string;
     ttc: string | null;
   } | null;
+}
+
+/** La fin de l'année en cours, telle que `public.mon_terme_annuel()` la rend. */
+export interface MonTermeAnnuel {
+  /** Le dernier jour de l'année payée. */
+  fin: string;
+  offre: string;
+  /** « Repartir pour un an » est choisi : la demande du terme portera sur l'année. */
+  choisi: boolean;
+  /** La tour propose l'année : sans cela, le mois suit, sans choix. */
+  ouvert: boolean;
+  /** Le préavis réglé en base est atteint. */
+  annoncer: boolean;
+  /** Ce que le terme demandera, TTC, timbre compris. */
+  mensuel: string;
+  annuel: string;
+  devise: string;
+}
+
+/** Ce que payer un dossier fermé ouvre : la période, et les jours servis sans être payés. */
+export interface RetourDuDossier {
+  du: string;
+  au: string;
+  offerts: { nombre: number; du: string; au: string } | null;
 }
 
 /** Le TTC d'un montant HT, tel que `public.prix_ttc()` le rend. */
@@ -6871,8 +7113,8 @@ export interface FactureDuTitulaire {
   montant_ttc: string;
   reste_du: string;
   devise: string;
-  /** L'état déduit des encaissements (`facturation.encours_v`). */
-  etat: EtatDeFacture;
+  /** L'état déduit des encaissements (`facturation.encours_v`) ; `null` pour un avoir. */
+  etat: EtatDeFacture | null;
   /**
    * La société facturée, où la facture entre à la lecture comme une charge ; `null` si
    * l'appelant n'en est pas membre (il ne pourrait pas y déposer).
@@ -6886,6 +7128,13 @@ export interface FactureDuTitulaire {
   offre_code: string | null;
   /** La première ligne figée de la facture : le titre quand l'offre manque. */
   objet: string | null;
+  /** Un avoir (montant négatif) : la facture qu'il corrige, et pourquoi. `null` pour une facture. */
+  avoir_de: string | null;
+  origine_numero: string | null;
+  origine_le: string | null;
+  motif: string | null;
+  /** Une facture : les numéros des avoirs qui la corrigent. */
+  avoirs: string[];
 }
 
 /** Les formes d'un nom compté, pour écrire un montant en lettres (`ref.devises_ecrites`). */
@@ -6898,6 +7147,15 @@ export interface FormesDuNomDeDevise {
 
 /** Ce que la facture imprime au-delà de ses lignes (`facturation.entete_de_facture`). */
 export interface EnteteDeFacture {
+  /** Un avoir dit la facture qu'il corrige, pourquoi, et le timbre que l'émetteur paie pour lui. */
+  avoir?: {
+    origine_numero: string;
+    origine_le: string;
+    raison: string;
+    intitule: string;
+    mention: string;
+    timbre_declare: string;
+  } | null;
   /** L'émetteur en vigueur au jour de l'émission ; `null` si aucun ne l'était. */
   emetteur: {
     nom: string;
@@ -7023,6 +7281,58 @@ export interface FactureDeLaTour {
   etat: EtatDeFacture | null;
   /** La facture d'origine, si cette ligne est un avoir (ses montants sont négatifs). */
   avoir_de: string | null;
+  /** Les décimales de sa devise. */
+  decimales: number;
+  /** Le hors-taxe qu'un avoir peut encore créditer ; `null` pour un avoir. */
+  reste_a_crediter: string | null;
+  /** La période de cette facture court encore : les jours où elle peut s'arrêter ; `null` sinon. */
+  en_cours_du: string | null;
+  en_cours_au: string | null;
+}
+
+/** Les réponses que la tour donne en émettant un avoir. */
+export interface ChoixDeLAvoir {
+  /** L'erreur est la nôtre : le timbre de la facture annulée revient au client. */
+  erreur_de_notre_part: boolean;
+  /** Ce que devient l'abonnement quand la période court encore ; `null` quand elle est finie. */
+  suite: "geste" | "arret" | "remplacee" | null;
+  /** Le premier jour non servi, si l'abonnement s'arrête. */
+  arret_le: string | null;
+  /** `remplacee` : ce que la facture neuve dit autrement ; un champ absent garde la valeur d'avant. */
+  correction?: CorrectionDeFacture | null;
+}
+
+/** Ce qu'une facture mal établie doit compter à la place. L'identité, elle, se relit du dossier. */
+export interface CorrectionDeFacture {
+  offre?: string;
+  places?: number;
+  societes?: number;
+}
+
+/** L'identité qu'une facture imprime. */
+export interface IdentiteFacturee {
+  nom: string | null;
+  matricule: string | null;
+  adresse: string | null;
+  a_l_attention: string | null;
+}
+
+/** La facture neuve telle qu'elle serait, avant d'émettre ; rien n'est écrit. */
+export interface RemplacementLu {
+  offre: string;
+  places: number;
+  societes: number;
+  avant: IdentiteFacturee;
+  apres: IdentiteFacturee;
+  /** Faux : la facture neuve serait identique, il n'y a rien à corriger. */
+  change: boolean;
+  montant_ttc: string;
+  /** Ce que le client doit encore régler ; la facture neuve ne naît qu'après. */
+  reste: string;
+  /** Ce qui lui resterait en crédit. */
+  credit: string;
+  devise: string;
+  offres: { code: string; libelle: string }[];
 }
 
 /**
@@ -7040,6 +7350,12 @@ export interface AvoirEmis {
   mois_tva?: string;
   en_attente: boolean;
   demande_id?: string;
+  /** Ce que la période arrêtée devait à la facture d'avant : à créditer sur celle-là. */
+  a_crediter_aussi?: { numero: string; montant_ht: string } | null;
+  /** `remplacee` : la facture corrigée, née avec l'avoir. */
+  nouvelle?: { facture_id: string; numero: string; montant_ttc: string };
+  /** `remplacee` : ce que le client doit régler d'abord ; ni l'avoir ni la facture neuve n'existent encore. */
+  a_regler?: string;
 }
 
 /** L'annonce d'un changement de prix : ce qui reste à dire aux utilisateurs avant la date d'effet. */
@@ -7489,6 +7805,13 @@ export interface InterventionDeLaTour {
   le: string;
 }
 
+/** Quand rappeler une adresse à prouver, et combien de comptes naissent d'une provenance par jour. */
+export interface ReglageDeLAdresse {
+  rappels_jours: number[];
+  comptes_par_jour: number;
+  decide_le: string;
+}
+
 /** Le réglage de la passe de nuit en vigueur (`plateforme.reglages_relecture_nuit`). */
 export interface ReglageRelectureNuit {
   actif: boolean;
@@ -7561,13 +7884,20 @@ export interface AccesTotalEnVigueur {
   operateur: boolean;
 }
 
+/** La dernière ligne lue d'une liste de la tour, d'où la page suivante reprend : son instant et son identifiant. */
+export interface RepereDeLaTour {
+  le: string;
+  id: string;
+}
+
 /**
  * Une ligne du journal d'audit de la tour (TOU-10) : les gestes de la plateforme (`tour`), les gestes sur une
  * licence (`licence`) et les actes sans tenant (`plateforme`), lus ensemble, du plus récent. En lecture seule.
  */
 export interface LigneDuJournalDeLaTour {
-  /** L'instant, ISO 8601. */
+  /** L'instant, ISO 8601, à la microseconde : la page suivante reprend exactement là. */
   le: string;
+  id: string;
   source: "tour" | "licence" | "plateforme";
   action: string;
   par_email: string | null;
@@ -8028,6 +8358,38 @@ export interface EtatDesZones {
   pannes: Array<{ le: string; modele: string; erreur: string }>;
 }
 
+/**
+ * Un verdict Play Integrity de l'application Android, tel que le journal le garde
+ * (`apps/api/src/integrite-play.ts`) : jamais un jeton, jamais l'acteur.
+ */
+export interface VerdictDIntegriteDeLaTour {
+  id: number;
+  le: string;
+  issue: "ok" | "refus" | "erreur";
+  societe: string | null;
+  version: string | null;
+  /** Une clé absente n'a pas été consignée : un verdict ancien n'en porte que six. */
+  detail: {
+    concorde?: boolean;
+    motif?: string;
+    appareil?: string;
+    application?: string;
+    licence?: string;
+    activite?: string;
+    android?: number;
+    play_protect?: string;
+    risque_d_acces?: string;
+    erreur?: string;
+  };
+}
+
+/** L'intégrité de l'application vue de la tour, sur les jours que le journal conserve. */
+export interface IntegriteDeLaTour {
+  jours: number;
+  compte: { ok: number; refus: number; erreur: number };
+  derniers: VerdictDIntegriteDeLaTour[];
+}
+
 /** Le réglage du conseil cité, tel que la tour le saisit. */
 export interface ReglageDuConseilCite {
   modeleCourant: string;
@@ -8077,13 +8439,16 @@ export interface PanneDeLaTour {
   version: string | null;
   /** La plateforme ou l'appareil. */
   plateforme: string | null;
+  /** L'instant, ISO 8601, à la microseconde : la page suivante reprend exactement là. */
   at: string;
 }
 
 export interface TourRepository {
   suisJePlateforme(): Promise<boolean>;
-  /** Le journal des pannes de tous les utilisateurs, du plus récent (200 au plus). */
-  pannes(): Promise<PanneDeLaTour[]>;
+  /** Le journal des pannes de tous les utilisateurs, du plus récent : `avant`, la dernière ligne lue. */
+  pannes(avant?: RepereDeLaTour | null, limite?: number): Promise<PanneDeLaTour[]>;
+  /** Clore un signalement ou une panne hors dossier : une marque datée, rien n'est effacé. */
+  cloreLeSignalement(id: string): Promise<{ le: string }>;
   /** « Tout est réglé » sur le journal d'un dossier : une marque datée, rien n'est effacé. */
   reglerLesPannes(tenantId: string): Promise<{ le: string }>;
   /** Tous les cabinets et toutes les PME, avec ou sans cabinet : des compteurs et des états. */
@@ -8109,6 +8474,14 @@ export interface TourRepository {
   ): Promise<ResultatDUnAvantage[]>;
   /** Arrêter aujourd'hui une durée offerte, motivé (`plateforme.offert_arreter`). */
   offertArreter(licenceId: string, motif: string): Promise<unknown>;
+  /** Les rappels d'une adresse à prouver, et les comptes qui naissent d'une même provenance. */
+  reglageDeLAdresse(): Promise<ReglageDeLAdresse>;
+  /** `rappelsJours` : les jours après la déclaration de l'adresse, croissants, cinq au plus. */
+  reglerLAdresse(
+    rappelsJours: number[],
+    comptesParJour: number,
+    motif: string,
+  ): Promise<ReglageDeLAdresse>;
   /** La passe de nuit : son réglage et l'état du relecteur, libellé dans la langue demandée. */
   reglageRelectureNuit(
     locale: string,
@@ -8213,9 +8586,9 @@ export interface TourRepository {
   designerEmetteur(organisationId: string, valideDes: string, motif: string): Promise<unknown>;
   /** Les comptes qui ont l'accès total à toutes les organisations (plateforme, lecture). */
   accesTotal(): Promise<AccesTotalEnVigueur[]>;
-  /** Le journal d'audit de la tour, du plus récent : `avant` (ISO) pour la page suivante, `prefixe` pour filtrer. */
+  /** Le journal d'audit de la tour, du plus récent : `avant`, la dernière ligne lue ; `prefixe` pour filtrer. */
   journal(
-    avant: string | null,
+    avant: RepereDeLaTour | null,
     limite: number,
     prefixe: string | null,
   ): Promise<LigneDuJournalDeLaTour[]>;
@@ -8247,6 +8620,13 @@ export interface TourRepository {
     niveau: NiveauDEnvoi | null,
     motif: string,
   ): Promise<NiveauDEnvoi>;
+  /** `cabinetId` nul règle le défaut ; des plafonds nuls rendent un cabinet à ce défaut. */
+  reglerVerifications(
+    cabinetId: string | null,
+    parJour: number | null,
+    decouvertes: number | null,
+    motif: string,
+  ): Promise<PlafondsDeVerification>;
   plafondsPropres(): Promise<PlafondPropre[]>;
   /** Baisser le plafond de dépense d'une organisation, jamais au-dessus du général. */
   reglerPlafondPropre(
@@ -8356,6 +8736,11 @@ export interface TourRepository {
    * désignation, et les fournisseurs d'IA branchés — « plug and play », sans code.
    */
   zones(): Promise<EtatDesZones>;
+  /**
+   * Les contrôles Play Integrity de l'application Android : le compte par issue et les derniers
+   * verdicts, en observation — rien n'est jamais refusé à l'appareil.
+   */
+  integrite(): Promise<IntegriteDeLaTour>;
   /** La tour règle un rang de la chaîne des zones : fournisseur, modèle, période, plafond. */
   reglerZones(
     rang: 1 | 2,
@@ -8490,9 +8875,29 @@ export interface TourRepository {
   /**
    * Émettre un avoir MANUEL sur une facture émise : la raison est obligatoire, le montant HT par
    * défaut est tout ce qui reste à créditer. La base refuse l'avoir sans raison, au-delà du
-   * reste, ou un second pour le même motif. Rien n'est envoyé au client ni à TTN.
+   * reste, ou un second pour le même motif. Le client est prévenu une fois ; rien ne part à TTN.
    */
-  emettreAvoir(factureId: string, raison: string, montantHt?: number | null): Promise<AvoirEmis>;
+  emettreAvoir(
+    factureId: string,
+    raison: string,
+    montantHt: string | number | null,
+    choix: ChoixDeLAvoir,
+  ): Promise<AvoirEmis>;
+  /** La facture corrigée telle qu'elle serait : identité, montant, reste à régler. */
+  remplacementLire(
+    factureId: string,
+    erreurDeNotrePart: boolean,
+    correction: CorrectionDeFacture | null,
+  ): Promise<RemplacementLu>;
+  /** Le hors-taxe des jours non servis si la période de cette facture s'arrête ce jour-là. */
+  creditALArret(factureId: string, arretLe: string): Promise<string>;
+  /** Dire si l'abonnement continue ou s'arrête, pour un avoir émis sans ce choix sur une période en cours. */
+  avoirSuiteDire(
+    avoirId: string,
+    suite: "geste" | "arret",
+    arretLe: string | null,
+    motif: string,
+  ): Promise<unknown>;
   /** Valider la demande d'avoir d'une autre personne (double validation, si elle est ouverte). */
   validerAvoir(demandeId: string): Promise<AvoirEmis>;
   /** Les annonces de changement de prix : celles faites, celles qui restent à faire. */
@@ -8595,6 +9000,8 @@ export interface SoldeCrediteur {
   /** Combien de liens payés deux fois l'alimentent (8.3). */
   doubles: number;
   depuis: string | null;
+  /** Les numéros des avoirs qui l'alimentent. */
+  avoirs: string[];
 }
 
 /* ============================================================================

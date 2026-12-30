@@ -13,6 +13,7 @@ import { after, before, describe, it } from "node:test";
 import { moteurDisponible } from "@malica/sudoku";
 import pg from "pg";
 
+import { ClientEnFile } from "../../../client-en-file.ts";
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
 import type { PageToken } from "../token-plan.ts";
@@ -25,7 +26,7 @@ describe("le relevé se lit par son solveur", { skip: !BASE || !moteurDisponible
   let pool: pg.Pool;
   let contexte: ContexteDuSudoku;
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     contexte = (await contexteDeLaGrille(pool, "releve_bancaire")).contexte;
   });
   after(async () => {

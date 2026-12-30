@@ -21,6 +21,9 @@ import {
   type QualificationDeRetenue,
 } from "@malica/socle/use-cases/retenue-au-reglement";
 
+import type { useI18n } from "@/i18n";
+import { dateEnChiffres } from "@/lib/lisible";
+
 /** Ce que la comptabilité a dit d'une facture : sa retenue, et le net que le tiers reçoit. */
 export interface FactureQualifiee {
   qualification: QualificationDeRetenue;
@@ -119,3 +122,17 @@ export function retenueDeLaLigne(
   );
   return reconnue && { ...reconnue, montant };
 }
+
+/** Une facture, comme on la nomme : son numéro et son tiers, sinon sa date. */
+export const nomDeLaFacture = (f: FactureOuverte, locale: string): string =>
+  [f.reference, f.tiers].filter(Boolean).join(" · ") || dateEnChiffres(f.date, locale);
+
+/** Ce que la ligne fait d'elle : régler une facture, ou rembourser un avoir. */
+export const ceQueLaLigneRegle = (
+  f: FactureOuverte,
+  locale: string,
+  t: ReturnType<typeof useI18n>["t"],
+): string =>
+  f.avoir
+    ? t("cab.banque.reglement.rembourse", { avoir: nomDeLaFacture(f, locale) })
+    : t("cab.banque.reglement.propose", { facture: nomDeLaFacture(f, locale) });

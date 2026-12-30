@@ -16,6 +16,8 @@
  */
 import pg from "pg";
 
+import { ClientEnFile } from "./client-en-file.ts";
+
 let pool: pg.Pool | null = null;
 
 /** Une transaction sous le rôle des portes, au nom de `utilisateur`, venue du serveur. */
@@ -23,7 +25,10 @@ export async function sousLaPorte<T>(
   utilisateur: string,
   travail: (db: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
-  pool ??= new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+  pool ??= new pg.Pool({
+    Client: ClientEnFile,
+    connectionString: process.env["DATABASE_URL_ADMIN"],
+  });
   const client = await pool.connect();
   try {
     await client.query("begin");

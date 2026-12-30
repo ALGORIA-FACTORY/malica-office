@@ -35,7 +35,9 @@ describe("la marque tient ses polices et son monogramme (UX-13)", () => {
   it("chaque face déclarée existe sur le disque, et Inter comme IBM Plex Mono en ont au moins une", () => {
     const css = lire("polices.css");
     const faces = [
-      ...css.matchAll(/font-family:\s*"([^"]+)";[^}]*?url\("(@fontsource\/[^"]+)"\)/g),
+      ...css.matchAll(
+        /font-family:\s*"([^"]+)";[^}]*?url\("(@fontsource(?:-variable)?\/[^"]+)"\)/g,
+      ),
     ];
     const familles = new Set(faces.map((m) => m[1]));
     expect(familles.has("Inter")).toBe(true);

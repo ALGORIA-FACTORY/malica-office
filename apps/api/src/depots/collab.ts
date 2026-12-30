@@ -14,9 +14,11 @@ import type {
   EtapeDeDemande,
   EtatDeDemande,
   FaitDeDemande,
+  InvitationEnvoyee,
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
+import { inviterUnMembre } from "./envoi-d-invitation.ts";
 import { inscrireLaDeclaration } from "./tva-declaree.ts";
 
 /** Une invitation reçue, vue par la personne qui peut la rejoindre. */
@@ -269,10 +271,13 @@ export const collab = {
     return { id: r.id, statut: r.statut, envoyeLe: r.envoyeLe ?? null };
   },
 
+  /** Les invitations qui attendent encore : ni acceptées, ni remplacées, ni annulées, ni expirées. */
   async invitations(db: Requete, cabinetTenantId: string) {
     const { rows } = await db.query(
       `select id, tenant_id, email, role, expires_at, accepted_at, created_at
-         from invitations_v where tenant_id = $1 order by created_at desc`,
+         from invitations_v
+        where tenant_id = $1 and accepted_at is null and revoked_at is null and expires_at > now()
+        order by created_at desc`,
       [cabinetTenantId],
     );
     return (rows as Record<string, unknown>[]).map((i) => ({
@@ -308,14 +313,16 @@ export const collab = {
     return { ...r, rejoint: Boolean(r.rejoint) };
   },
 
-  /** Consigne une invitation ; la base refuse une adresse déjà membre. */
-  async inviter(db: Requete, input: { tenantId: string; email: string; role: string }) {
-    const { rows } = await db.query<{
-      r: { id: string; email: string; role: string; expiresAt: string; deja: boolean };
-    }>(`select public.cabinet_inviter($1, $2, $3) as r`, [input.tenantId, input.email, input.role]);
-    const r = rows[0]?.r;
-    if (!r) throw new Error("invitation.non_creee");
-    return { ...r, deja: Boolean(r.deja) };
+  /** Invite dans l'équipe, au rôle dit ; la base refuse une adresse déjà membre. */
+  inviter(
+    db: Requete,
+    input: { tenantId: string; email: string; role: string },
+  ): Promise<InvitationEnvoyee> {
+    return inviterUnMembre(db, `select public.cabinet_inviter($1, $2, $3) as r`, [
+      input.tenantId,
+      input.email,
+      input.role,
+    ]);
   },
 
   async addPv(
@@ -419,7 +426,7 @@ export const collab = {
     if (tenantIds.length === 0) return [];
     const { rows } = await db.query(
       `select e.id, e.tenant_id, e.kind, coalesce(l.value, e.label) as label, e.period,
-              e.due_date, e.status, e.fait_le, e.echeance_regle, e.texte_source, e.article,
+              e.due_date, e.en_retard_apres, e.status, e.fait_le, e.echeance_regle, e.texte_source, e.article,
               e.periodicite, e.date_legale, e.date_origine, e.report_motif, e.report_source,
               e.depot_piece_id, e.document_type, e.grille_code, e.est_tva,
               e.tva_a_revoir, c.value as nom_court
@@ -438,6 +445,7 @@ export const collab = {
       label: texte(e["label"]),
       period: (e["period"] as string | null) ?? null,
       dueDate: e["due_date"] as string,
+      enRetardApres: e["en_retard_apres"] as string,
       status: (e["status"] as string) ?? "a_venir",
       faitLe: (e["fait_le"] as string | null) ?? null,
       regle: (e["echeance_regle"] as string | null) ?? null,
@@ -630,17 +638,13 @@ export const collab = {
    * part, ou rien, et le refus dit pourquoi.
    */
   async transmettreLesPieces(db: Requete, pieceIds: string[]): Promise<{ transmises: number }> {
-    let transmises = 0;
-    for (const id of pieceIds) {
-      // Le lot n'envoie que ce qui reste à envoyer : un retour se renvoie par
-      // sa carte (`piece_envoyer_en_lot`).
-      const { rows } = await db.query<{ deja: boolean }>(
-        `select coalesce((public.piece_envoyer_en_lot($1) ->> 'deja')::boolean, false) as deja`,
-        [id],
-      );
-      if (!rows[0]!.deja) transmises += 1;
-    }
-    return { transmises };
+    // Le lot n'envoie que ce qui reste à envoyer : un retour se renvoie par sa carte
+    // (`piece_envoyer_en_lot`). La base écrit un seul courriel par destinataire.
+    const { rows } = await db.query<{ transmises: number }>(
+      `select public.pieces_envoyer_en_lot($1::uuid[]) as transmises`,
+      [pieceIds],
+    );
+    return { transmises: rows[0]!.transmises };
   },
 
   /**

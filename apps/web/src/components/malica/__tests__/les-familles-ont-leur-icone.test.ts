@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { ICONES_DES_FAMILLES } from "../icone-de-famille";
+import { ICONES_DES_FAMILLES } from "@/lib/icones-des-familles";
 
 const TABLE = "insert into ref.familles_bancaires (code, axe, rang, icone";
 /** `('clients', 'motif', 1, 'users', …` : l'icône est la quatrième valeur. */

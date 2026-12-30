@@ -16,6 +16,8 @@ import type { EtatDuClient } from "@/lib/clients-de-la-tour";
 import { quantite } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 
+import "@/styles-tour.css";
+
 /** Le focus du clavier, visible partout dans la tour. */
 export const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";

@@ -45,6 +45,7 @@ describe("un encaissement ne se pose pas deux fois", { skip: !ADMIN }, () => {
   let m: MondeDesNotes;
   let factureId: string;
   let montant: string;
+  let emiseLe: string;
 
   before(async () => {
     admin = new pg.Pool({ connectionString: ADMIN, max: 4 });
@@ -61,12 +62,13 @@ describe("un encaissement ne se pose pas deux fois", { skip: !ADMIN }, () => {
       factureId = id;
       // Plus de la moitié du TTC, moins que tout : deux fois, c'est trop ; une fois, c'est permis.
       await db.query("reset role");
-      const { rows } = await db.query<{ m: string }>(
-        `select round(total_ttc * 0.7, 3)::text as m
+      const { rows } = await db.query<{ m: string; le: string }>(
+        `select round(total_ttc * 0.7, 3)::text as m, emise_le::text as le
            from collab.factures_honoraires where id = $1`,
         [id],
       );
       montant = rows[0]!.m;
+      emiseLe = rows[0]!.le;
       await reglerLesNotes(db, m, false);
       await db.query("commit");
     } catch (e) {
@@ -101,7 +103,7 @@ describe("un encaissement ne se pose pas deux fois", { skip: !ADMIN }, () => {
     await reglerLesNotes(db, m, true);
     await enPersonne(db, m.expert);
     return rpc<{ id: string; encaisse: string; soldee: boolean }>(db, "honoraires", "encaisser", [
-      { factureId, montant, encaisseLe: "2026-12-03", moyen: "virement", reference: null },
+      { factureId, montant, encaisseLe: emiseLe, moyen: "virement", reference: null },
     ]);
   }
 

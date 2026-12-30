@@ -30,6 +30,7 @@ import {
   estNul,
   sommeDecimale,
 } from "@malica/socle/somme-decimale";
+import { DROITS_QUI_OUVRENT_LES_HONORAIRES } from "@malica/socle/ports/repositories";
 import type {
   BankStatementLine,
   ContexteConseil,
@@ -1528,7 +1529,7 @@ async function honorairesDeLaComptabilite(
   if (!lu.success) return erreur("mois doit s'écrire AAAA-MM.");
   // Le même droit que l'écran des honoraires (`navigation-du-cabinet.ts`).
   const { droits } = await ctx.api.rpc<{ droits: string[] }>("acces", "monAcces", [ctx.tenantId]);
-  if (!droits.includes("cabinet.abonnements"))
+  if (!DROITS_QUI_OUVRENT_LES_HONORAIRES.some((d) => droits.includes(d)))
     return erreur(
       "Les honoraires ne sont pas ouverts au rôle de la personne. Dis-le-lui, sans donner aucun chiffre.",
     );

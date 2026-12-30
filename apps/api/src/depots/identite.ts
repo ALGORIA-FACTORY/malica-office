@@ -8,24 +8,19 @@
  */
 
 import { empreinteDe } from "../auth.ts";
-import { configurationCourriel } from "../courriel/brevo.ts";
-import {
-  envoyerInvitation,
-  LANGUE_DES_INVITATIONS,
-  type CarteDInvitation,
-  type StatutCourriel,
-} from "../courriel/invitation.ts";
-import { libelle, libellesDuCourriel } from "../courriel/libelles.ts";
 import type {
   FicheCourante,
   FormeDisponible,
+  InvitationParLien,
   LettreAuConfrere,
   MatriculeExamine,
   MesAlertes,
   NouvelleFiche,
   OrigineDuClient,
+  PlacePourLeClient,
+  StatutCourriel,
 } from "@malica/socle/ports/repositories";
-import type { Requete } from "../db.ts";
+import { compterUnMatricule, inscrireLaVerificationDepassee, type Requete } from "../db.ts";
 import { lireLesReglesDeLecture } from "../malica/lecture/regles-de-lecture.ts";
 
 /** Un mandat proposé, vu depuis la PME qui doit y répondre. */
@@ -47,6 +42,12 @@ export interface MonMandat {
   revocable: boolean;
 }
 import { enDate } from "./dates.ts";
+import {
+  envoyerAUnMembre,
+  envoyerLInvitation,
+  lireInvitationParLien,
+  type InvitationDEquipeEmise,
+} from "./envoi-d-invitation.ts";
 import { idsDeSocietes } from "./societes.ts";
 
 /** Les champs de la fiche qu'une saisie peut changer, et leur colonne. */
@@ -69,16 +70,39 @@ const COLONNES_DE_LA_FICHE = {
 
 /** pg rend une date SQL à minuit locale : `toISOString` afficherait la veille. */
 
-/** La carte de l'invitation que l'on vient d'émettre (maquettes E06, E07). */
-async function carteDInvitation(db: Requete, jeton: string): Promise<CarteDInvitation | null> {
-  const { rows } = await db.query<{ c: CarteDInvitation | null }>(
-    "select notif.carte_d_invitation($1) as c",
-    [jeton],
-  );
-  return rows[0]?.c ?? null;
+/** Les règles de lecture du pack en vigueur de la juridiction, au jour dit (aujourd'hui sinon). */
+/**
+ * Une vérification de matricules que le plafond du jour peut refuser. La personne lit le même refus
+ * pour les deux plafonds ; la tour, elle, sait lequel (le détail de l'erreur ne sort pas de l'API).
+ */
+async function sousLePlafondDuJour<T>(cabinetId: string, verifier: () => Promise<T>): Promise<T> {
+  try {
+    return await verifier();
+  } catch (erreur) {
+    const { message, detail } = erreur as { message?: string; detail?: string };
+    if (message === "refus.verification.plafond_du_jour" && detail) {
+      await inscrireLaVerificationDepassee(cabinetId, detail).catch((e: unknown) => {
+        console.error("[verification] plafond atteint, non inscrit :", (e as Error).message);
+      });
+    }
+    throw erreur;
+  }
 }
 
-/** Les règles de lecture du pack en vigueur de la juridiction, au jour dit (aujourd'hui sinon). */
+/** Une porte qui répond d'un matricule : il se compte d'abord, et son compte survit à un refus. */
+async function enComptantLeMatricule<T>(
+  db: Requete,
+  cabinetId: string,
+  matricule: string,
+  porte: () => Promise<T>,
+): Promise<T> {
+  return sousLePlafondDuJour(cabinetId, async () => {
+    const { rows } = await db.query<{ acteur: string | null }>("select auth.uid() as acteur");
+    if (rows[0]?.acteur) await compterUnMatricule(rows[0].acteur, cabinetId, matricule);
+    return porte();
+  });
+}
+
 async function reglesDuPack(db: Requete, jurisdiction: string, jour: string | null) {
   const { rows } = await db.query<{ id: string; jour: string }>(
     `select id, to_char(coalesce($2::date, current_date), 'YYYY-MM-DD') as jour
@@ -277,9 +301,11 @@ export const identite = {
     cabinetId: string,
     valeur: string,
   ): Promise<MatriculeExamine> {
-    const { rows } = await db.query<{ r: MatriculeExamine }>(
-      `select public.matricule_examiner($1, $2) as r`,
-      [cabinetId, valeur],
+    const { rows } = await sousLePlafondDuJour(cabinetId, () =>
+      db.query<{ r: MatriculeExamine }>(`select public.matricule_examiner($1, $2) as r`, [
+        cabinetId,
+        valeur,
+      ]),
     );
     return rows[0]!.r;
   },
@@ -298,12 +324,23 @@ export const identite = {
       avertissement: string | null;
     }>
   > {
-    const { rows } = await db.query(
-      `select ligne, statut, motif, organisation, avertissement
-         from public.dossiers_verifier($1, $2::jsonb)`,
-      [cabinetId, JSON.stringify(lignes)],
+    const { rows } = await sousLePlafondDuJour(cabinetId, () =>
+      db.query(
+        `select ligne, statut, motif, organisation, avertissement
+           from public.dossiers_verifier($1, $2::jsonb)`,
+        [cabinetId, JSON.stringify(lignes)],
+      ),
     );
     return rows as never;
+  },
+
+  /** Les vérifications qui restent aujourd'hui, à partir du reste annoncé ; `null` avant. */
+  async verificationsRestantes(db: Requete, cabinetId: string): Promise<number | null> {
+    const { rows } = await db.query<{ n: number | null }>(
+      `select public.verifications_restantes($1) as n`,
+      [cabinetId],
+    );
+    return rows[0]!.n;
   },
 
   /** L'état de chaque client : dirigeant, invitation, abonnement, licence et places. */
@@ -349,12 +386,14 @@ export const identite = {
     cabinetId: string,
     pmeId: string,
     email: string,
-  ): Promise<{ mode: "donnee" | "suggeree" }> {
-    const { rows } = await db.query<{ r: { mode: "donnee" | "suggeree" } }>(
-      `select public.cabinet_place_pour_le_client($1, $2, $3) as r`,
-      [cabinetId, pmeId, email],
-    );
-    return { mode: rows[0]!.r.mode };
+  ): Promise<PlacePourLeClient> {
+    const { rows } = await db.query<{
+      r: { mode: "suggeree" } | ({ mode: "donnee" } & InvitationDEquipeEmise);
+    }>(`select public.cabinet_place_pour_le_client($1, $2, $3) as r`, [cabinetId, pmeId, email]);
+    const r = rows[0]!.r;
+    if (r.mode === "suggeree") return { mode: r.mode };
+    const { mode, ...emise } = r;
+    return { mode, ...(await envoyerAUnMembre(db, emise)) };
   },
 
   /**
@@ -599,14 +638,16 @@ export const identite = {
     db: Requete,
     input: { cabinetTenantId: string; name: string; legalId: string; adresse: string | null },
   ): Promise<{ id: string; name: string; legalId: string; adresse: string | null }> {
-    const { rows } = await db.query<{
-      r: { id: string; name: string; legalId: string; adresse: string | null };
-    }>(`select public.cabinet_ouvrir_dossier($1, $2, $3, $4) as r`, [
-      input.cabinetTenantId,
-      input.name,
-      input.legalId,
-      input.adresse,
-    ]);
+    const { rows } = await enComptantLeMatricule(db, input.cabinetTenantId, input.legalId, () =>
+      db.query<{
+        r: { id: string; name: string; legalId: string; adresse: string | null };
+      }>(`select public.cabinet_ouvrir_dossier($1, $2, $3, $4) as r`, [
+        input.cabinetTenantId,
+        input.name,
+        input.legalId,
+        input.adresse,
+      ]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("dossier.non_ouvert");
     return { ...r, adresse: r.adresse ?? null };
@@ -638,29 +679,7 @@ export const identite = {
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 
-    let config: ReturnType<typeof configurationCourriel>;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[invitation] configuration du courriel : ${(e as Error).message}`);
-      return { ...r, courriel: "echec", lien: null };
-    }
-    const noms = config ? await identite.lireInvitationParLien(db, r.jeton) : null;
-    const libelles = config ? await libellesDuCourriel(db, LANGUE_DES_INVITATIONS) : {};
-    const carte = config ? await carteDInvitation(db, r.jeton) : null;
-    const envoi = await envoyerInvitation(
-      {
-        cabinet: noms?.cabinet ?? (config ? libelle(libelles, "invitation.cabinetInconnu") : ""),
-        pme: noms?.pme ?? "",
-        email: r.email,
-        jeton: r.jeton,
-        expireLe: new Date(r.expiresAt),
-        libelles,
-        carte,
-      },
-      config,
-    );
-    return { ...r, ...envoi };
+    return { ...r, ...(await envoyerLInvitation(db, r, "dirigeant")) };
   },
 
   /**
@@ -688,30 +707,11 @@ export const identite = {
     const r = rows[0]?.r;
     if (!r) throw new Error("invitation.non_emise");
 
-    let config: ReturnType<typeof configurationCourriel>;
-    try {
-      config = configurationCourriel(process.env);
-    } catch (e) {
-      console.error(`[invitation] configuration du courriel : ${(e as Error).message}`);
-      return { ...r, relance: Boolean(r.relance), courriel: "echec", lien: null };
-    }
-    const noms = config ? await identite.lireInvitationParLien(db, r.jeton) : null;
-    const libelles = config ? await libellesDuCourriel(db, LANGUE_DES_INVITATIONS) : {};
-    const carte = config ? await carteDInvitation(db, r.jeton) : null;
-    const envoi = await envoyerInvitation(
-      {
-        cabinet: "",
-        libelles,
-        carte,
-        pme: noms?.pme ?? "",
-        email: r.email,
-        jeton: r.jeton,
-        expireLe: new Date(r.expiresAt),
-        pour: "comptabilite",
-      },
-      config,
-    );
-    return { ...r, relance: Boolean(r.relance), ...envoi };
+    return {
+      ...r,
+      relance: Boolean(r.relance),
+      ...(await envoyerLInvitation(db, r, "comptabilite")),
+    };
   },
 
   /** La dernière invitation de la comptabilité, pour le propriétaire. Jamais le jeton. */
@@ -795,28 +795,8 @@ export const identite = {
   },
 
   /** Ce que le lien fait rejoindre ; null pour un jeton inconnu. */
-  async lireInvitationParLien(
-    db: Requete,
-    jeton: string,
-  ): Promise<{
-    pme: string;
-    cabinet: string | null;
-    email: string;
-    statut: "en_attente" | "acceptee" | "expiree" | "revoquee";
-    valable: boolean;
-    pourLaComptabilite?: boolean;
-  } | null> {
-    const { rows } = await db.query<{
-      r: {
-        pme: string;
-        cabinet: string | null;
-        email: string;
-        statut: "en_attente" | "acceptee" | "expiree" | "revoquee";
-        valable: boolean;
-        pourLaComptabilite?: boolean;
-      } | null;
-    }>(`select public.invitation_par_lien_lire($1) as r`, [jeton]);
-    return rows[0]?.r ?? null;
+  lireInvitationParLien(db: Requete, jeton: string): Promise<InvitationParLien | null> {
+    return lireInvitationParLien(db, jeton);
   },
 
   /** Le contact rejoint le dossier ; son compte doit porter l'adresse invitée. */
@@ -837,13 +817,21 @@ export const identite = {
    * Proposer un mandat à une PME inscrite, par son identifiant fiscal.
    *
    * Le cabinet ne voit pas les PME qu'il ne mandate pas : la recherche passe
-   * par une fonction sous définisseur, qui ne rend que le nom de celle qu'il
-   * vient de solliciter. Le mandat naît « proposé » ; la PME l'active.
+   * par une fonction sous définisseur, qui ne rend le nom que d'un client dont
+   * le mandat est actif. Le mandat naît « proposé » ; la PME l'active.
    */
   async proposerMandat(db: Requete, cabinetTenantId: string, legalId: string) {
-    const { rows } = await db.query<{
-      r: { id: string; pmeTenantId: string; pmeName: string; status: string; deja: boolean };
-    }>(`select public.mandat_proposer($1, $2) as r`, [cabinetTenantId, legalId]);
+    const { rows } = await enComptantLeMatricule(db, cabinetTenantId, legalId, () =>
+      db.query<{
+        r: {
+          id: string;
+          pmeTenantId: string;
+          pmeName: string;
+          status: string;
+          deja: boolean;
+        };
+      }>(`select public.mandat_proposer($1, $2) as r`, [cabinetTenantId, legalId]),
+    );
     const r = rows[0]?.r;
     if (!r) throw new Error("mandat.non_propose");
     return { ...r, deja: Boolean(r.deja) };

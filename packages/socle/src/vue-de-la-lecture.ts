@@ -128,6 +128,8 @@ export interface ValeurDeLaVue {
   readonly citation: CitationDeLaVue | null;
   /** La valeur est la somme de ces lignes : elle se corrige sur elles, pas ici. */
   readonly lignes?: number;
+  /** Les lignes que la somme devrait compter et dont le montant n'a pas été lu. */
+  readonly manquantes?: number;
 }
 
 export interface RangeeDeLaVue {
@@ -323,26 +325,33 @@ const entier = (v: string | null | undefined): bigint | null => {
 
 interface FraisDUneRangee {
   readonly grandeur: string;
-  readonly montant: bigint;
+  /** Nul : la ligne est un frais, et son montant n'a pas été lu. */
+  readonly montant: bigint | null;
   readonly statut: StatutDuChamp;
 }
 
-/** Les sorties d'un relevé dont le libellé répond au référentiel des frais. */
+/**
+ * Les sorties d'un relevé dont le libellé répond au référentiel des frais. Une entrée n'en est pas
+ * une ; une ligne sans aucun montant lu en est une, et le dit.
+ */
 function fraisDesRangees(
   roles: readonly RoleDeVue[],
   parRang: ReadonlyMap<number, ReadonlyMap<string, ChampLuPourLaVue>>,
   libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur">[],
 ): FraisDUneRangee[] {
   const de = (role: string) => roles.find((x) => x.role === role && x.section === "rangee")?.champ;
-  const [champLibelle, champDebit] = [de("libelle"), de("debit")];
+  const [champLibelle, champDebit, champCredit] = [de("libelle"), de("debit"), de("credit")];
   if (!champLibelle || !champDebit) return [];
   return [...parRang.values()].flatMap((champs) => {
     const debit = champs.get(champDebit);
     const montant = entier(debit?.valeur);
     const label = champs.get(champLibelle)?.valeur;
-    if (!debit || !montant || !label) return [];
+    const entree = champCredit === undefined ? null : entier(champs.get(champCredit)?.valeur);
+    if (!label || montant === 0n || (montant === null && entree)) return [];
     const reconnu = reconnaitre({ label, reference: null }, libelles);
-    return reconnu ? [{ grandeur: reconnu.grandeur, montant, statut: debit.statut }] : [];
+    return reconnu
+      ? [{ grandeur: reconnu.grandeur, montant, statut: debit?.statut ?? "signale" }]
+      : [];
   });
 }
 
@@ -354,11 +363,17 @@ function sommeDesFrais(
 ): ValeurDeLaVue | null {
   const siennes = frais.filter((f) => role.grandeurs?.includes(f.grandeur));
   if (siennes.length === 0) return null;
-  const sures = siennes.every((f) => f.statut === "prouve" || f.statut === "conforme");
+  const lues = siennes.filter((f) => f.montant !== null);
+  const manquantes = siennes.length - lues.length;
+  const sures =
+    manquantes === 0 && siennes.every((f) => f.statut === "prouve" || f.statut === "conforme");
   return {
     role: role.role,
     type: role.type,
-    valeur: mise.montant(siennes.reduce((s, f) => s + f.montant, 0n).toString()),
+    valeur:
+      lues.length === 0
+        ? null
+        : mise.montant(lues.reduce((s, f) => s + (f.montant ?? 0n), 0n).toString()),
     sens: null,
     sensLibelle: null,
     libelle: null,
@@ -370,7 +385,8 @@ function sommeDesFrais(
     masquee: false,
     domaine: null,
     citation: null,
-    lignes: siennes.length,
+    lignes: lues.length,
+    ...(manquantes > 0 ? { manquantes } : {}),
   };
 }
 

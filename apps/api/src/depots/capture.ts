@@ -39,6 +39,7 @@ import { refusAvecValeurs } from "@malica/socle/refus-a-dire";
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { montantDeLaRetenueChoisie } from "@malica/socle/use-cases/retenue-au-reglement";
 import type {
+  AmendePourEspeces,
   DeclarationDeLaPiece,
   CorrectionDeLecture,
   NoteDeLaPiece,
@@ -140,6 +141,8 @@ interface VerdictDeLecture {
 const CHAMP_DE_L_EMETTEUR = "issuer";
 /** La date de la pièce : elle aussi se confirme ou se corrige au crayon (10 décembre 2026). */
 const CHAMP_DE_LA_DATE = "document_date";
+/** Le rôle de compte d'un moyen qui sort de la caisse (`ref.account_roles`) : les espèces. */
+const ROLE_DE_LA_CAISSE = "CAISSE";
 
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)
@@ -1421,7 +1424,7 @@ export const capture = {
     pieceId: string,
     texte: string,
   ): Promise<{ pieceId: string; texte: string | null; ecriteLe: string | null }> {
-    if (typeof texte !== "string") throw new Error("refus.saisie.mal_formee");
+    if (typeof texte !== "string") throw refusMetier("refus.saisie.mal_formee");
     const { rows } = await db.query<{
       r: { pieceId: string; texte: string | null; ecriteLe: string | null };
     }>(`select public.piece_note_ecrire($1, $2) as r`, [pieceId, texte]);
@@ -3381,7 +3384,7 @@ export const capture = {
    */
   async supprimer(db: Requete, pieceId: string, parAccord: false = false): Promise<boolean> {
     if (parAccord !== false) {
-      throw Object.assign(new Error("suppression.accord_reserve_au_cabinet"), { code: "42501" });
+      throw Object.assign(new Error("refus.geste.non_permis"), { code: "42501" });
     }
     // La base efface, ou archive une pièce qu'une écriture contre-passée
     // retient : celle-là garde ses octets.
@@ -3688,6 +3691,71 @@ export const capture = {
       retenueAVerifier: s.a_verifier,
       suivieParLaComptabilite: s.suivie,
     };
+  },
+
+  /**
+   * L'amende à laquelle expose un achat payé en espèces : le texte daté la dit
+   * (`app.amende_pour_especes`), sur ce qui est payé en espèces — les règlements déjà inscrits sur
+   * cette facture et celui-ci, sans celui qu'il corrige. La part payée autrement n'y entre pas.
+   * Un règlement en devise se compte au cours de son jour ; sans cours, rien ne se dit.
+   */
+  async amendePourEspeces(
+    db: Requete,
+    pieceId: string,
+    moyenCode: string,
+    jour: string,
+    montantMineur: number,
+    corrigeId: string | null = null,
+  ): Promise<AmendePourEspeces | null> {
+    const { rows } = await db.query<AmendePourEspeces>(
+      `with achat as (
+         select p.id, p.tenant_id, app.pack_de_la_piece(p.id) as pack, o.currency, d.exposant
+           from pieces_v p
+           join organizations_v o on o.id = p.tenant_id
+           join ref.devises d on d.code = o.currency
+          where p.id = app.version_courante($1)
+            and app.cote_de_la_piece(p.id) = 'facture_achat' and not app.est_un_avoir(p.id)
+       ), en_especes as (
+         select a.pack, s.devise, $5::bigint as mineur, $3::date as jour
+           from achat a
+           join ref_payment_means_v m on m.pack_version_id = a.pack
+            and m.code = $2 and m.role_achat = $4
+            and m.valid_from <= $3::date and (m.valid_to is null or m.valid_to >= $3::date)
+          cross join lateral app.solde_de_la_piece(a.id) s
+          union all
+         select r.pack_version_id, r.devise, r.montant_mineur, r.paye_le
+           from paiements_v r
+           join ref_payment_means_v m on m.pack_version_id = r.pack_version_id
+            and m.code = r.moyen_code and m.role_achat = $4
+          where r.piece_id in (select app.versions_de_la_piece($1))
+            and r.montant_mineur is not null and r.annule_paiement_id is null and not r.eteint
+            and r.id is distinct from $6::uuid
+       ), paye as (
+         select sum(e.mineur / power(10::numeric, de.exposant)
+                    * case when e.devise = a.currency then 1 else c.taux / c.unite end) as montant,
+                bool_and(e.devise = a.currency or c.taux is not null) as compte
+           from en_especes e
+          cross join achat a
+           join ref.devises de on de.code = e.devise
+           left join lateral (
+             select max(r.valeur) filter (where r.code = 'change.source') as source,
+                    max(r.valeur) filter (where r.code = 'change.recul_jours')::integer as recul
+               from app.regle_de_change(a.tenant_id, e.pack, e.jour) r
+           ) g on e.devise <> a.currency
+           left join lateral app.cours_applicable(a.tenant_id, e.devise, a.currency, e.jour,
+                                                  g.source, g.recul) c on e.devise <> a.currency
+       )
+       select round(f.seuil, a.exposant)::text as seuil, round(f.amende, a.exposant)::text as amende,
+              a.currency as devise, f.reference
+         from achat a
+        cross join paye
+        cross join lateral app.amende_pour_especes(a.tenant_id, paye.montant, $3::date) f
+        where paye.compte
+          and exists (select 1 from ref_payment_means_v m
+                       where m.pack_version_id = a.pack and m.code = $2 and m.role_achat = $4)`,
+      [pieceId, moyenCode, jour, ROLE_DE_LA_CAISSE, montantMineur, corrigeId],
+    );
+    return rows[0] ?? null;
   },
 
   /**

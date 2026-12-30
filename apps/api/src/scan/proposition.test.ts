@@ -519,6 +519,9 @@ describe("3B-6 — la proposition d'écriture, côté serveur", { skip: !BASE_CO
 
   it("proposerDepuisPiece refuse ce que propositionDePiece refuse", async () => {
     const piece = await pieceLue("refus", lecture({ titre: "PROFORMA", numero: "P-REFUS" }));
-    await assert.rejects(rpc("office", "proposerDepuisPiece", piece), /à rejeter/);
+    await assert.rejects(
+      rpc("office", "proposerDepuisPiece", piece),
+      /^Error: refus\.proposition\.absente$/,
+    );
   });
 });

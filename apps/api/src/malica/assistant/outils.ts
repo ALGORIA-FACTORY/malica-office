@@ -41,7 +41,11 @@ import type {
   TaxRate,
 } from "@malica/socle/ports/repositories";
 import type { BlocDeReponse, PropositionDAction } from "@malica/socle/ports/assistant";
-import { attendUnGeste, tvaDuMois as chiffreDeTva } from "@malica/socle/engines/tva/declaree";
+import {
+  attendUnGeste,
+  estEnRetard,
+  tvaDuMois as chiffreDeTva,
+} from "@malica/socle/engines/tva/declaree";
 import { achatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
 import type { HorsDesSommes, MarquesDUnePiece } from "@malica/socle/engines/pieces/hors-des-sommes";
 import { piecesParMois } from "@malica/socle/engines/pieces/par-mois";
@@ -1617,7 +1621,15 @@ async function resultatComptabilise(
 
 type Echeance = Pick<
   EcheanceDuDossier,
-  "id" | "label" | "period" | "dueDate" | "status" | "article" | "texteSource" | "tvaARevoir"
+  | "id"
+  | "label"
+  | "period"
+  | "dueDate"
+  | "enRetardApres"
+  | "status"
+  | "article"
+  | "texteSource"
+  | "tvaARevoir"
 >;
 
 /** Le détail montré, de chaque côté d'aujourd'hui. */
@@ -1637,8 +1649,8 @@ async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise
   // Les comptes portent sur TOUTES les échéances ; seul le détail est borné. Ce qui reste à faire
   // d'abord, la date la plus proche en tête : un détail coupé ne cache jamais l'échéance à venir
   // derrière celles déjà faites.
-  const enRetard = trouvees.filter((e) => e.status !== "fait" && e.dueDate < ctx.aujourdhui);
-  const aVenir = trouvees.filter((e) => e.status !== "fait" && e.dueDate >= ctx.aujourdhui);
+  const enRetard = trouvees.filter((e) => estEnRetard(e, ctx.aujourdhui));
+  const aVenir = trouvees.filter((e) => e.status !== "fait" && !estEnRetard(e, ctx.aujourdhui));
   // Déposée mais à revoir : elle reste à faire, sans être en retard.
   const aRevoir = trouvees.filter((e) => e.status === "fait" && attendUnGeste(e));
   const faites = trouvees.filter((e) => !attendUnGeste(e));
@@ -1652,7 +1664,7 @@ async function echeancesFiscales(ctx: ContexteDesOutils, brut: unknown): Promise
   const lignes = retenues.map(
     (e) =>
       `- ${e.label}${e.period ? ` (période ${periodeEnClair(e.period, ctx.locale)})` : ""} : date limite ${jourEnClair(e.dueDate, ctx.locale)} (${e.dueDate}), ` +
-      `${e.tvaARevoir ? `déposée, à revoir : « ${message(ctx.locale, LIBELLE_A_REVOIR[e.tvaARevoir])} »` : e.status === "fait" ? "faite" : e.dueDate < ctx.aujourdhui ? "EN RETARD" : "à faire"}` +
+      `${e.tvaARevoir ? `déposée, à revoir : « ${message(ctx.locale, LIBELLE_A_REVOIR[e.tvaARevoir])} »` : e.status === "fait" ? "faite" : estEnRetard(e, ctx.aujourdhui) ? "EN RETARD" : "à faire"}` +
       (e.article || e.texteSource
         ? ` — fondement : ${[e.texteSource, e.article].filter(Boolean).join(", ")}`
         : ""),

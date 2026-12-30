@@ -39,6 +39,11 @@ const LIGNES: LigneATraiter[] = [
   ligne("echeance_sans_fuseau", "public.cabinet_fuseau_definir", "refus.fuseau.dossier_non_defini"),
   ligne("notification_paiement_rejetee", null, "refus.paiement.notifications_rejetees"),
   ligne("recharge_automatique_inoperante", null, "refus.recharge.automatique_sans_debit"),
+  ligne(
+    "verification_depassee",
+    "plateforme.verification_matricules_regler",
+    "refus.verification.decouvertes_depassees",
+  ),
 ];
 
 const tour = {
@@ -48,6 +53,7 @@ const tour = {
   notificationReposter: vi.fn(async () => ({})),
   descenteReprogrammer: vi.fn(async () => ({})),
   descenteClore: vi.fn(async () => ({})),
+  reglerVerifications: vi.fn(async () => ({})),
 };
 vi.mock("@/verticals/malica-office/composition", () => ({ office: () => ({ tour }) }));
 
@@ -141,6 +147,27 @@ describe("la tour liste les états nommés de S1b", () => {
     await agir("descente_refusee", "clore_descente");
     await waitFor(() =>
       expect(tour.descenteClore).toHaveBeenCalledWith("o-descente_refusee", "Décision signée"),
+    );
+  });
+
+  it("une limite de vérification dépassée se règle : deux plafonds, et un motif", async () => {
+    monter();
+    await screen.findByText("tour.atraiter.famille.verification_depassee");
+    const l = ligneDe("verification_depassee");
+    fireEvent.click(screen.getByText("tour.atraiter.geste.regler_verification"));
+    expect(l.textContent).toContain("tour.atraiter.effet.regler_verification");
+    const [parJour, decouvertes, motif] = Array.from(l.querySelectorAll("input"));
+    fireEvent.change(parJour!, { target: { value: "2 000" } });
+    fireEvent.change(decouvertes!, { target: { value: "120" } });
+    fireEvent.change(motif!, { target: { value: "Reprise d'un portefeuille" } });
+    fireEvent.click(screen.getByText("tour.atraiter.valider"));
+    await waitFor(() =>
+      expect(tour.reglerVerifications).toHaveBeenCalledWith(
+        "o-verification_depassee",
+        2000,
+        120,
+        "Reprise d'un portefeuille",
+      ),
     );
   });
 });

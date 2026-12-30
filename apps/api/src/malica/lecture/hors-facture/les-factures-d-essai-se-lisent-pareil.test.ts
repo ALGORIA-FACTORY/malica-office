@@ -32,6 +32,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../../client-en-file.ts";
 import { chargerLeCorpus, mesurerLaPiece, type MesureDeLaPiece } from "../banc-sans-ia.ts";
 import { readPdfTextLayer } from "../pdf-text.ts";
 import { recollerLesMilliers } from "../recoller-les-milliers.ts";
@@ -64,7 +65,7 @@ describe("les factures d'essai", { skip: !(BASE && moteurDisponible()) }, () => 
   let cache: string;
   const lues: Record<string, Lecture> = {};
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     cache = mkdtempSync(join(tmpdir(), "factures-d-essai-"));
     const { rows } = await pool.query<{ id: string }>(
       `select id from ref_packs_v where jurisdiction = 'TN' order by effective_from desc limit 1`,

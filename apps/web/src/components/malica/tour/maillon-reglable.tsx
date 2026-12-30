@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { useI18n, type MessageKey } from "@/i18n";
 
-import { ALERTE, BOUTON, CHAMP, TEXTE, useRetour } from "./commun";
+import { ALERTE, BOUTON, CHAMP, TEXTE, useRetour, montantTape } from "./commun";
 
 /** Ce que la tour voit d'un maillon d'une chaîne de modèles, quelle que soit la chaîne. */
 export interface MaillonVu {
@@ -45,7 +45,7 @@ export function MaillonReglable({
 }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
-  const { retour, setRetour, echec } = useRetour();
+  const { retour, setRetour, echec, classe, role } = useRetour();
   const [valeur, setValeur] = useState(choixInitial);
   const [periode, setPeriode] = useState<"jour" | "mois">(maillon.periode);
   const [plafond, setPlafond] = useState(String(maillon.plafond));
@@ -57,9 +57,9 @@ export function MaillonReglable({
     setPlafond(String(maillon.plafond));
   }, [maillon, choixInitial]);
 
-  const valide = /^\d+(\.\d{1,4})?$/.test(plafond.trim());
+  const lu = montantTape(plafond, 4);
   const mutation = useMutation({
-    mutationFn: () => regler(valeur, periode, plafond.trim(), motif),
+    mutationFn: () => regler(valeur, periode, lu ?? "", motif),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
@@ -132,7 +132,7 @@ export function MaillonReglable({
             className={`${CHAMP} mt-1 w-full`}
           />
         </label>
-        {!valide ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
+        {lu === null ? <p className={ALERTE}>{t("tour.ia.plafond.borne")}</p> : null}
         <input
           value={motif}
           onChange={(e) => setMotif(e.target.value)}
@@ -143,14 +143,14 @@ export function MaillonReglable({
         <button
           type="button"
           className={BOUTON}
-          disabled={mutation.isPending || motif.trim() === "" || !valide}
+          disabled={mutation.isPending || motif.trim() === "" || lu === null}
           onClick={() => mutation.mutate()}
         >
           {t("tour.enregistrer")}
         </button>
       </div>
       {retour ? (
-        <p className={TEXTE} aria-live="polite">
+        <p className={classe} role={role}>
           {retour}
         </p>
       ) : null}
