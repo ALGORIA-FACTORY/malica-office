@@ -3741,6 +3741,8 @@ export const fr = {
   "refus.invitation.autre_role":
     "Cette personne a déjà une invitation de la société, à un autre rôle. Seule la société peut la changer.",
   "refus.invitation.expiree": "Cette invitation n’est plus valable.",
+  "refus.organisation.cabinets_du_jour":
+    "Vous avez déjà ouvert plusieurs cabinets aujourd'hui. Reprenez demain, ou écrivez-nous.",
   "refus.organisation.type_inconnu": "Ce type d’organisation n’existe pas.",
   "refus.organisation.offre_multisociete_requise": "Votre offre ne comprend qu’une société.",
   "refus.organisation.supplement_a_accepter":
