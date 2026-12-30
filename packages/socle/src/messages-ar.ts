@@ -2012,8 +2012,7 @@ export const ar: DictArabe = {
   "pme.conseil.aConfirmerSansComptabilite":
     "يُستحسن أن تؤكدها محاسبتكم قبل تطبيقها: لا توجد محاسبة مرتبطة بهذا الملف في ماليكا، لذلك لا أستطيع إرسالها إليها.",
   "pme.conseil.douteAvisDemande": "قرأ الحريف إجابة ماليكا هذه ويطلب رأي محاسبته.",
-  "pme.conseil.aConfirmerSansEnvoi":
-    "يُستحسن أن تؤكدها محاسبتكم: لم أتمكن من إرسال هذه الإجابة إليها.",
+  "pme.conseil.aConfirmerSansEnvoi": "لم أتمكن من إرسال هذه الإجابة إلى محاسبتكم: لم تراجعها بعد.",
   "pme.conseil.sansCabinet": "لا محاسب يتابع هذا الملف بعد: هذه الإجابة لم يراجعها محاسب.",
   "pme.conseil.relu": "راجعها محاسبكم وصادق عليها.",
   "pme.conseil.sources": "المصادر: {liste}",
@@ -2034,9 +2033,9 @@ export const ar: DictArabe = {
   "pme.assistant.indisponible": "لم أتمكّن من الإجابة الآن. أعد المحاولة بعد قليل.",
   "pme.assistant.nonVerifie": "_(غير مؤكد)_",
   "pme.assistant.nonVerifieNoteAvecTextes":
-    "ما ورد بعلامة «غير مؤكد» غير موجود في النصوص المذكورة: مصدره معارفي العامة. أما بقية الإجابة فتستند إلى هذه النصوص. لا تطبقوه قبل أن تؤكده محاسبتكم.",
+    "ما ورد بعلامة «غير مؤكد» غير موجود في النصوص المذكورة: مصدره معارفي العامة. أما بقية الإجابة فتستند إلى هذه النصوص. لا تطبقوه قبل العثور عليه في نص رسمي.",
   "pme.assistant.nonVerifieNote":
-    "لم أجد هذه المسألة في النصوص: ما ورد بعلامة «غير مؤكد» مصدره معارفي العامة. لا تطبقوه قبل أن تؤكده محاسبتكم.",
+    "لم أجد هذه المسألة في النصوص: ما ورد بعلامة «غير مؤكد» مصدره معارفي العامة. لا تطبقوه قبل العثور عليه في نص رسمي.",
   "pme.assistant.vide": "لم أجد إجابة موثوقة. هل يمكنك توضيح سؤالك؟",
   "pme.assistant.source.pieces": "البحث عن الوثائق",
   "pme.assistant.source.piece": "وثيقة",
@@ -2049,6 +2048,7 @@ export const ar: DictArabe = {
   "pme.assistant.source.ecritures": "قيود الملف",
   "pme.assistant.source.tiers": "المتعاملون مع الملف",
   "pme.assistant.source.conseilSansTexte": "استشارة موثّقة — النصوص لا تجيب",
+  "pme.assistant.source.textesDuSujet": "نصوص ماليكا حول هذا الموضوع",
   "pme.assistant.source.conseil": "استشارة موثّقة — القانون الساري في {date}",
   "pme.assistant.source.calcul": "حساب",
   "pme.assistant.source.ecriture": "قيد {journal} بتاريخ {date} — {libelle}",
@@ -2230,6 +2230,7 @@ export const ar: DictArabe = {
   "refus.assistant.modele_sans_tarif": "لا تسعيرة سارية لهذا النموذج: لا يمكن تسجيل كلفته.",
   "refus.assistant.saisie": "رُفض الإعداد: إحدى القيم خارج حدودها.",
   "pme.conseil.cite.enVigueurAu": "النصوص السارية في {date}: {liste}.",
+  "pme.conseil.cite.etatNonEtabli": "نصوص مذكورة أيضا لم تثبت حالتها في {date}: {liste}.",
   "pme.conseil.cite.version": "{texte}، الفصل {numero} (صيغة {date})",
   "pme.conseil.duCabinet": "إجابة محاسبكم:",
   "pme.conseil.correction": "راجع محاسبكم إجابتي ويصحّحها:",

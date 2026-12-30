@@ -195,6 +195,13 @@ const PART_PLANCHER = 0.3;
 const CONVENTIONS_DU_MODELE = 3;
 /** L'ouverture d'un article pose sa règle ; la suite en détaille les cas. */
 const POIDS_DE_L_OUVERTURE = 1.25;
+/** Au-delà, la liste ne désigne plus rien. */
+const TEXTES_DU_SUJET_MAX = 8;
+/** Un mot que plus de noms portent est un mot ordinaire : il ne désigne aucun texte. */
+const NOMS_D_UN_MOT_PRECIS = 3;
+/** Assez pour lire le titre d'un article dans un sommaire. */
+const DEBUT_D_UN_ARTICLE = 90;
+const ARTICLES_PAR_PARTIE = 150;
 /** Jusqu'où un texte déjà publié mais pas encore en vigueur entre dans la recherche. */
 const HORIZON_DES_TEXTES_A_VENIR = "3 months";
 /** La taille d'une partie quand un texte s'ouvre en entier. */
@@ -585,9 +592,10 @@ export const corpus = {
                                and m.numero = a.numero)
        ),
        touches as materialized (
-         select f.id, m.n from sujets m join fragments f on f.langue <> 'ar' and f.recherche @@ m.fr
-         union all
-         select f.id, m.n from sujets m join fragments f on f.langue = 'ar' and f.recherche_ar @@ m.ar
+         -- Un texte arabe porte aussi son nom en français : la question le trouve par l'un ou par l'autre.
+         select f.id, m.n from sujets m join fragments f on f.recherche @@ m.fr
+         union
+         select f.id, m.n from sujets m join fragments f on f.recherche_ar @@ m.ar
        ),
        /*
         * LE POIDS D'UN MOT : sa rareté dans le corpus. « taux » est partout et ne désigne rien ;
@@ -871,7 +879,111 @@ export const corpus = {
     );
     return { passage: { ...lu!, texte, entier: parties === 1 }, partie, parties };
   },
+
+  /**
+   * LES TEXTES DONT LE NOM PORTE UN SUJET DE LA QUESTION : la loi du métier, sa convention
+   * collective, son cahier des charges. La recherche rend des extraits ; elle ne dit pas qu'un texte
+   * entier existe. Comptent les sujets du glossaire, puis les mots de la question eux-mêmes, quand
+   * peu de noms les portent : « imprimerie » désigne une convention, « société » n'en désigne aucune.
+   * Les lois de finances et les notes n'y sont pas, leur nom ne dit que l'année.
+   */
+  async textesDuSujet(
+    db: Requete,
+    input: { jurisdiction: string; question: string; mots: string[] },
+  ): Promise<TexteDuSujet[]> {
+    const { rows } = await db.query<TexteDuSujet>(
+      `with noms as (
+         select n.code, n.nom_fr, n.nom_ar,
+                to_tsvector('french'::regconfig, coalesce(n.nom_fr, '')) as fr,
+                to_tsvector('simple'::regconfig, legal.squelette_ar(n.nom_ar)) as ar,
+                (select count(*) from legal.articles a
+                  where a.jurisdiction = $1 and a.corpus = n.code)::int as articles
+           from legal.corpus_noms n
+          where n.famille not in ('loi_finances', 'doctrine')
+       ),
+       sujets as (
+         select 's' || s.n as n, s.fr, s.ar, true as sur
+           from legal.sujets_de_la_question($1, $2, '{}'::text[]) s
+         union all
+         select 'm' || m.lexeme, quote_literal(m.lexeme)::tsquery, null::tsquery, false
+           from unnest(to_tsvector('french'::regconfig, array_to_string($4::text[], ' '))) m
+       ),
+       touches as (
+         select t.n, t.code from (
+           select s.n, s.sur, x.code, count(*) over (partition by s.n) as noms
+             from sujets s join noms x on (x.fr @@ s.fr or x.ar @@ s.ar) and x.articles > 0) t
+          where t.sur or t.noms <= $5
+       ),
+       poids as (
+         select n, ln(1 + (select count(*) from noms)::numeric / count(*)) as p from touches group by n
+       )
+       select x.code, coalesce(x.nom_fr, x.nom_ar) as nom, x.articles
+         from touches t join poids p on p.n = t.n join noms x on x.code = t.code
+        group by x.code, x.nom_fr, x.nom_ar, x.articles
+        order by sum(p.p) desc, x.code limit $3`,
+      [
+        input.jurisdiction,
+        input.question.slice(0, 2000),
+        TEXTES_DU_SUJET_MAX,
+        input.mots.slice(0, 40),
+        NOMS_D_UN_MOT_PRECIS,
+      ],
+    );
+    return rows;
+  },
+
+  /** LE SOMMAIRE D'UN TEXTE : ses articles, chacun avec ses premiers mots. Vide si le corpus ne l'a pas. */
+  async sommaireDuTexte(
+    db: Requete,
+    input: { jurisdiction: string; corpus: string; jour: string; partie?: number },
+  ): Promise<Sommaire> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.jour ?? "")) throw new Error("corpus.jour_invalide");
+    const { rows } = await db.query<LigneDeSommaire>(
+      `select a.corpus, a.numero,
+              left(regexp_replace(coalesce(v.texte_fr, v.texte_ar), '[[:space:]]+', ' ', 'g'), $4) as debut
+         from legal.articles a
+        cross join lateral (
+          select x.texte_fr, x.texte_ar from legal.article_versions x
+           where x.article_id = a.id
+           order by (x.valid_from <= $3::date) desc,
+                    case when x.valid_from <= $3::date then x.valid_from end desc,
+                    x.valid_from, x.version_num desc
+           limit 1) v
+        where a.jurisdiction = $1 and lower(a.corpus) = lower($2)
+        order by nullif(substring(a.numero from '[0-9]+'), '')::numeric nulls last, a.numero`,
+      [input.jurisdiction, input.corpus, input.jour, DEBUT_D_UN_ARTICLE],
+    );
+    const parties = Math.max(Math.ceil(rows.length / ARTICLES_PAR_PARTIE), 1);
+    const partie = Math.min(Math.max(Math.trunc(input.partie ?? 1), 1), parties);
+    return {
+      total: rows.length,
+      articles: rows.slice((partie - 1) * ARTICLES_PAR_PARTIE, partie * ARTICLES_PAR_PARTIE),
+      partie,
+      parties,
+    };
+  },
 };
+
+/** Un texte entier du corpus, et le nombre de ses articles. */
+export interface TexteDuSujet {
+  code: string;
+  nom: string;
+  articles: number;
+}
+
+interface LigneDeSommaire {
+  corpus: string;
+  numero: string;
+  debut: string;
+}
+
+/** Le sommaire d'un texte, par parties : un code a plus de mille articles. */
+export interface Sommaire {
+  total: number;
+  articles: LigneDeSommaire[];
+  partie: number;
+  parties: number;
+}
 
 const longueur = (passages: readonly PassageTrouve[]) =>
   passages.reduce((n, p) => n + p.texte.length, 0);
@@ -1206,7 +1318,7 @@ async function partDesSujets(
        join legal.articles a on a.jurisdiction = $1 and a.corpus = d.corpus and a.numero = d.numero
        join legal.article_versions v on v.article_id = a.id
        join legal.chunks c on c.article_version_id = v.id
-       join sujets s on case when c.langue = 'ar' then c.recherche_ar @@ s.ar else c.recherche @@ s.fr end
+       join sujets s on c.recherche @@ s.fr or c.recherche_ar @@ s.ar
       group by a.corpus, a.numero`,
     [
       input.jurisdiction,

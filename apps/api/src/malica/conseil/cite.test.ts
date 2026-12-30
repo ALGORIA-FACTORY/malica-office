@@ -238,6 +238,7 @@ describe("la lecture de la réponse : on relit dans ce qu'on a montré", () => {
         code: null,
         validFrom: "2026-01-01",
         validTo: null,
+        vigueurEtablie: true,
       },
     ]);
     assert.equal(lu.citationsRejetees, 0);
