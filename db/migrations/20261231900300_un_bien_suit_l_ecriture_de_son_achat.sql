@@ -432,18 +432,49 @@ begin
 end
 $function$;
 
--- Les achats annulés avant cette règle : leurs fiches sans constat en vigueur sortent du registre.
-select app.retirer_le_bien(a.id, r.annulee)
-  from immo.assets a
-  cross join lateral (
-    select e.id as annulee from socle.ecritures e
-     where e.piece_id in (select app.versions_de_la_piece(a.piece_id))
-       and e.nature = 'piece' and e.status = 'booked' and e.reverses_id is null
-     order by e.booked_at desc limit 1) r
- where a.piece_id is not null and a.retire_le is null
-   and not app.bien_constate(a.id)
-   and not exists (select 1 from socle.ecritures e
-                    where e.piece_id in (select app.versions_de_la_piece(a.piece_id))
-                      and e.nature = 'piece' and app.ecriture_vivante(e.id));
+-- Une fiche sans constat en vigueur, dont l'achat est annulé, sort du registre : toutes, ou une seule.
+create function app.retirer_les_biens_sans_achat(p_asset uuid default null)
+ returns void
+ language sql
+ security definer
+ set search_path to ''
+as $function$
+  select app.retirer_le_bien(a.id, r.annulee)
+    from immo.assets a
+    cross join lateral (
+      select e.id as annulee from socle.ecritures e
+       where e.piece_id in (select app.versions_de_la_piece(a.piece_id))
+         and e.nature = 'piece' and e.status = 'booked' and e.reverses_id is null
+       order by e.booked_at desc limit 1) r
+   where (p_asset is null or a.id = p_asset)
+     and a.piece_id is not null and a.retire_le is null
+     and not app.bien_constate(a.id)
+     and not exists (select 1 from socle.ecritures e
+                      where e.piece_id in (select app.versions_de_la_piece(a.piece_id))
+                        and e.nature = 'piece' and app.ecriture_vivante(e.id))
+$function$;
+revoke all on function app.retirer_les_biens_sans_achat(uuid) from public, anon, authenticated;
+
+create function app.un_constat_annule_libere_le_bien()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+begin
+  perform app.retirer_les_biens_sans_achat(new.asset_id);
+  return null;
+end
+$function$;
+revoke all on function app.un_constat_annule_libere_le_bien() from public, anon, authenticated;
+
+-- À la fin de la transaction : annuler une cession remet d'abord le bien en service.
+create constraint trigger un_constat_annule_libere_le_bien
+  after insert on immo.annulations
+  deferrable initially deferred
+  for each row execute function app.un_constat_annule_libere_le_bien();
+
+-- Les achats annulés avant cette règle. Un bien déjà amorti sort quand son dernier constat s'annule.
+select app.retirer_les_biens_sans_achat();
 
 commit;
