@@ -132,6 +132,7 @@ describe("une pièce juste ne contredit rien", { skip: !BASE_CONFIGUREE }, () =>
             parametres: catalogue.parametres,
             formats: catalogue.formats,
             mois: catalogue.mois,
+            glyphes: catalogue.glyphes,
             toleranceMineure: catalogue.toleranceMineure,
             faits: new Map([
               ["nom", c.dossier.nom],
