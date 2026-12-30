@@ -61,9 +61,9 @@ export function moisDuRang(moisDeCloture: number, rang: number): Mois {
 export const exerciceDeLaDate = (moisDeCloture: number, date: string): number =>
   Math.floor(rangDansLExercice(moisDeCloture, date) / 12);
 
-/** « 2026 » pour une année civile, « 2025/2026 » pour un exercice à cheval sur deux années. */
+/** « 2026 » pour une année civile, « 2025/26 » pour un exercice à cheval sur deux années. */
 export const nomDeLExercice = (moisDeCloture: number, exercice: number): string =>
-  moisDeCloture === 12 ? String(exercice) : `${exercice - 1}/${exercice}`;
+  moisDeCloture === 12 ? String(exercice) : `${exercice - 1}/${String(exercice).slice(-2)}`;
 
 /*
  * ================================================== LES MOIS QU'UN ÉCRAN MONTRE

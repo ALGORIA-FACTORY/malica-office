@@ -12,6 +12,7 @@
  * si bien que la somme des annuités égale exactement la base. Le comptable retrouve
  * ainsi à l'écriture de cession le même cumul que dans ses livres.
  */
+import { nomDeLExercice } from "../exercice";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -409,6 +410,7 @@ describe("un bien de faible valeur", () => {
       [2028, "2027-07-01", "2027-09-30", 3, "300.000"],
     ]);
     expect(juin.totals).toEqual({ dotations: "2400.000", vnc_finale: "0.000" });
+    expect([nomDeLExercice(6, 2026), nomDeLExercice(12, 2026)]).toEqual(["2025/26", "2026"]);
     // Vendu en janvier 2027 : sept mois de l'exercice qui se clôt en 2027.
     expect(sortieDuPlan(juin, "2027-01-20", 3)).toMatchObject({
       exercice: 2027,

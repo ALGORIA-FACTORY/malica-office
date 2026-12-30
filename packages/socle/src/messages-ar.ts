@@ -1275,7 +1275,7 @@ export const ar: DictArabe = {
     "\u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0645\u062d\u0627\u0633\u0628\u064a\u0629",
   "cab.immo.record": "\u0625\u062b\u0628\u0627\u062a",
   "cab.immo.recorded": "\u0645\u062b\u0628\u064e\u0651\u062a",
-  "cab.immo.aVenir": "سنة مالية قادمة",
+  "cab.immo.aVenir": "سنة محاسبية قادمة",
   "cab.immo.totals":
     "\u0645\u062c\u0645\u0648\u0639 \u0627\u0644\u0623\u0642\u0633\u0627\u0637 {dotations} \u2014 \u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0646\u0647\u0627\u0626\u064a\u0629 {vnc} {currency}",
   "cab.immo.ceder": "تفويت",

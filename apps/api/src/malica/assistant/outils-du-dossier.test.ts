@@ -672,6 +672,32 @@ describe("immobilisations et retenues", () => {
     assert.match(t, /cumul 400,000 TND, valeur nette 600,000 TND/);
   });
 
+  it("un exercice clos en juin : l'amortissement suit l'exercice, et la réponse le nomme", async () => {
+    const { ctx } = contexte({
+      "immo.listAssets": [
+        {
+          id: "b1",
+          label: "Machine d'essai",
+          miseEnService: "2025-01-01",
+          valeurBrute: "1000.000",
+          valeurResiduelle: "0",
+          method: "lineaire",
+          dureeAnnees: 5,
+          coefficient: "1",
+          devise: "TND",
+          status: "en_service",
+          moisDeCloture: 6,
+        },
+      ],
+      "immo.dotations": [],
+      "immo.depreciations": [],
+      "immo.cessions": [],
+    });
+    const t = await lire(ctx, "immobilisations", { exercice: 2026 });
+    assert.match(t, /exercice 2025\/26 clos le 2026-06-30/);
+    assert.match(t, /cumul 300,000 TND, valeur nette 700,000 TND/);
+  });
+
   it("les retenues opérées et subies ne se mêlent pas ; aucune inscrite n'est pas « aucune due »", async () => {
     const lignes = [
       { dateEcriture: "2026-10-02", ecriture: "Loyer", sens: "operee", montant: "15.000" },
