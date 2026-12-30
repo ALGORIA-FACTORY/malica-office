@@ -169,7 +169,7 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
 
   it("every tool, as amel (A, under mandate), never reach company B", async () => {
     // A new tool must be added to the attempts below before this count moves.
-    assert.equal(DEFINITIONS.length, 26);
+    assert.equal(DEFINITIONS.length, 27);
     const c = ctx(appelDe(s.gens.amel.id), s.pme);
     const appels: Array<[string, unknown]> = [
       ["pieces_chercher", { texte: "SECRET" }],
