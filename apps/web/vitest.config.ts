@@ -8,7 +8,9 @@ import { dictionnairesParEspace } from "./dictionnaires-par-espace.ts";
 export default defineConfig({
   // Les dictionnaires en paquets, comme dans l'application (`vite.config.ts`).
   plugins: [
-    dictionnairesParEspace(path.resolve(import.meta.dirname, "..", "..", "packages", "socle", "src")),
+    dictionnairesParEspace(
+      path.resolve(import.meta.dirname, "..", "..", "packages", "socle", "src"),
+    ),
   ],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "src") },
