@@ -36,9 +36,7 @@
  *     apps/api/tests/real/designation-cout.ts [modele...]
  *
  * Sans argument : `deepseek-reasoner` (ce qui tourne aujourd'hui) puis
- * `deepseek-chat` (le candidat sans raisonnement). Le modèle visé à terme est
- * `qwen3.8-flash`, qui voit l'image — il entrera ici quand son tarif sera en
- * base (R8) et que le client saura l'appeler.
+ * `deepseek-chat` (le candidat sans raisonnement).
  */
 
 import { callDeepSeek, type DeepSeekRole } from "../../src/malica/conseil/deepseek.ts";

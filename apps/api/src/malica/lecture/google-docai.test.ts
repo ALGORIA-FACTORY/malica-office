@@ -1,9 +1,9 @@
 /**
- * Le lecteur Google (Document AI) à la place de Qwen : ses mots remis dans la page que le moteur
+ * Le lecteur Google (Document AI) : ses mots remis dans la page que le moteur
  * lit, sa limite de pages tenue avant l'envoi, sa lecture gardée seulement si elle est prouvée.
  *
- * Le réseau est remplacé par un relevé des hôtes demandés, la clé de Qwen est posée : ce qui est
- * mesuré est ce qui SERAIT parti.
+ * Le réseau est remplacé par un relevé des hôtes demandés : ce qui est mesuré est
+ * ce qui SERAIT parti.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -157,11 +157,9 @@ const REPONSE = {
   },
 };
 
-describe("une page ne part que réservée, et Qwen ne revient pas", () => {
+describe("une page ne part que réservée", () => {
   const CLES = {
     OCR_URL: "http://ocr.invalid",
-    QWEN_API_KEY: "cle-d-essai",
-    QWEN_BASE_URL: "http://vision.invalid",
   };
   const vraiFetch = globalThis.fetch;
   const avant = new Map(Object.keys(CLES).map((c) => [c, process.env[c]]));
@@ -283,7 +281,7 @@ describe("une page ne part que réservée, et Qwen ne revient pas", () => {
     });
   });
 
-  it("limite atteinte, ou aucun jeton : rien ne part, ni chez Google ni chez Qwen", async () => {
+  it("limite atteinte, ou aucun jeton : rien ne part", async () => {
     for (const g of [
       lecteur({ accorde: false }),
       lecteur({ restantes: 0 }),

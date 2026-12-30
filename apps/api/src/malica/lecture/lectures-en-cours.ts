@@ -3,7 +3,7 @@
  *
  * ============================================================== POURQUOI
  *
- * Une lecture dure des minutes : l'œil (Qwen) puis le désignateur (DeepSeek,
+ * Une lecture dure des minutes : l'œil puis le désignateur (DeepSeek,
  * en mode raisonnement). Pendant ce temps, un téléphone se verrouille, une
  * page se recharge, un réseau flanche. La requête HTTP meurt ; la lecture,
  * elle, continue côté serveur et aboutit — on l'a vu : la pièce était
