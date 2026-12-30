@@ -26,7 +26,7 @@
 
 import { z } from "zod";
 
-import type { SourceCitee } from "@malica/socle/ports/repositories";
+import type { ContexteConseil, SourceCitee } from "@malica/socle/ports/repositories";
 
 import type { FragmentDeDroit } from "./corpus.ts";
 
@@ -36,6 +36,37 @@ import type { FragmentDeDroit } from "./corpus.ts";
  * (`conclure_reponse`) : `doitEtreRelue` les juge toutes deux.
  */
 export const PORTEES = ["generale", "dossier", "incertaine"] as const;
+
+/**
+ * De quoi parle une réponse. Lesquels la comptabilité peut recevoir est une donnée de la base
+ * (`plateforme.domaines_du_conseil`), rendue par `conseil.contexte` : jamais décidé ici.
+ */
+export const DOMAINES = [
+  "fiscal",
+  "comptable",
+  "social",
+  "juridique",
+  "analyse",
+  "general",
+] as const;
+export type DomaineDuConseil = (typeof DOMAINES)[number];
+
+/** Ce que le modèle doit savoir pour choisir le domaine — la même phrase pour les deux moteurs. */
+export const CHOISIR_LE_DOMAINE =
+  "Le sujet de la question. « fiscal » : impôt, taxe, retenue à la source, déclaration fiscale. " +
+  "« comptable » : écriture, compte, amortissement, clôture, pièce comptable. « social » : salarié, " +
+  "paie, CNSS, contrat de travail. « juridique » : société, contrat, litige. « analyse » : lecture " +
+  "des chiffres de la société, tendance, rentabilité. « general » : tout le reste, et tout sujet " +
+  "personnel. Si la question touche aussi un sujet qui n'est ni fiscal ni comptable, ou si tu " +
+  "hésites, réponds « general ».";
+
+/** La comptabilité peut-elle recevoir une réponse de ce domaine ? Sans domaine : non. */
+export function sePartageAvecLaComptabilite(
+  domaine: DomaineDuConseil | null,
+  contexte: Pick<ContexteConseil, "domainesPartages"> | null,
+): boolean {
+  return domaine !== null && (contexte?.domainesPartages ?? []).includes(domaine);
+}
 
 export interface ReponseDeConseil {
   /** La question relève-t-elle du conseil — appliquer ou interpréter une règle ? */
@@ -55,6 +86,8 @@ export interface ReponseDeConseil {
    * ignore la nature se relit, elle ne se lâche pas.
    */
   portee: (typeof PORTEES)[number];
+  /** De quoi parle la question ; `null` si le modèle ne l'a pas dit : la réponse reste privée. */
+  domaine: DomaineDuConseil | null;
   /** Le sujet, en quelques mots. Sert à voir revenir les mêmes questions. */
   theme: string | null;
   /** Ce que le client lira. */
@@ -81,6 +114,7 @@ export function consigneDeForme(): string {
     `- "reponse" : ta réponse à la personne, telle qu’elle la lira — dans la langue et la forme décrites plus haut.`,
     `- "conseil" : true si la question demande d’appliquer ou d’interpréter une règle fiscale, sociale ou réglementaire (un taux, une déduction, un régime, une obligation, un délai, une pénalité) ; false si elle porte seulement sur les chiffres du dossier, une pièce, une écriture ou une échéance déjà calculée.`,
     `- "portee" : « generale » si tu énonces une règle valable pour tous, qu’on pourrait lire au Journal officiel — un taux, une définition, une échéance légale. « dossier » si ta réponse applique la règle à CETTE personne : ses chiffres, son régime, sa situation, ce qu’elle doit faire dans son cas. « incertaine » si tu hésites entre les deux. N’hésite pas à répondre « incertaine » : une réponse relue arrive un peu plus tard, une réponse engageante lâchée trop vite engage quelqu’un.`,
+    `- "domaine" : un seul mot parmi ${DOMAINES.join(", ")}. ${CHOISIR_LE_DOMAINE}`,
     `- "theme" : le sujet en trois à cinq mots, sans verbe, comme « Déduction de TVA sur véhicule » ; null si ce n’est pas du conseil.`,
     `- "certitude" : un nombre entre 0 et 1 — ta confiance que la réponse est juste ET complète pour CETTE personne. 1 : texte clair, en vigueur, un seul texte possible, tous les faits connus. Baisse-la dès qu’un fait manque, que deux textes se recoupent mal, qu’une note commune seule répond, que le régime du client n’est pas renseigné, ou qu’une lecture est marquée partielle ou incertaine. Si aucun texte transmis ne répond : 0.`,
     `- "sources" : les articles TRANSMIS sur lesquels ta réponse s’appuie, sous la forme [{"corpus": "…", "numero": "…"}], recopiés exactement tels qu’ils te sont donnés — jamais un article qui ne t’a pas été transmis. Vide si aucun.`,
@@ -101,7 +135,9 @@ export function consigneDeForme(): string {
  * dépend d'aucun réseau. `relecture.test.ts` dit pourquoi elle est ce qu'elle
  * est, et quel défaut l'a fait naître.
  *
- * Trois conditions, toutes nécessaires :
+ * Quatre conditions, toutes nécessaires :
+ *   — le domaine se partage avec la comptabilité (30 décembre 2026) : une
+ *     question générale, ou que Malica n'a pas su classer, reste privée ;
  *   — la portée n'est pas « generale » : soit elle engage le dossier, soit
  *     Malica n'a pas su trancher — dans le doute, on fait relire ;
  *   — c'est bien le client qui demande, pas le cabinet sur son propre client ;
@@ -109,10 +145,11 @@ export function consigneDeForme(): string {
  *     une validation qui ne viendrait jamais.
  */
 export function doitEtreRelue(
-  lu: Pick<ReponseDeConseil, "conseil" | "portee">,
-  contexte: { appelantMembre: boolean; cabinetId: string | null } | null,
+  lu: Pick<ReponseDeConseil, "conseil" | "portee" | "domaine">,
+  contexte: Pick<ContexteConseil, "appelantMembre" | "cabinetId" | "domainesPartages"> | null,
 ): boolean {
   if (!lu.conseil || lu.portee === "generale") return false;
+  if (!sePartageAvecLaComptabilite(lu.domaine, contexte)) return false;
   if (!contexte?.appelantMembre) return false;
   return contexte.cabinetId !== null;
 }
@@ -146,6 +183,7 @@ const ReponseSchema = z.object({
   reponse: z.coerce.string().default(""),
   conseil: z.coerce.boolean().default(false),
   portee: z.enum(PORTEES).catch("incertaine").default("incertaine"),
+  domaine: z.enum(DOMAINES).nullable().catch(null),
   theme: z.string().nullish(),
   certitude: z.coerce.number().min(0).max(1).catch(0),
   sources: z.array(SourceSchema).catch([]),
@@ -226,6 +264,7 @@ export function lireReponseDeConseil(
       // Du texte libre : on ignore sa portée. On ne la suppose pas « générale »,
       // sans quoi un défaut de format ferait partir un avis engageant.
       portee: "incertaine" as const,
+      domaine: null,
       theme: null,
       reponse: brut.trim(),
       certitude: 0,
@@ -244,6 +283,7 @@ export function lireReponseDeConseil(
   return {
     conseil: d.conseil,
     portee: d.conseil ? d.portee : "generale",
+    domaine: d.domaine,
     theme: d.conseil ? d.theme?.trim().slice(0, 120) || null : null,
     reponse: d.reponse.trim(),
     certitude,

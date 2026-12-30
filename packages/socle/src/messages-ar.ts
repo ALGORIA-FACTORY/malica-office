@@ -3460,6 +3460,8 @@ export const ar: DictArabe = {
   "refus.assistant.debit_absent": "لم تُضبط ماليكا للإجابة بعد. أعيدوا المحاولة بعد قليل.",
   "refus.conseil.plafond": "بلغ إرشاد Malica سقفه الشهري لهذا الملف؛ يستأنف الشهر القادم.",
   "refus.conseil.indisponible": "لا يمكن لماليكا الإجابة الآن. أعيدوا المحاولة بعد قليل.",
+  "refus.conseil.domaine_prive":
+    "هذا السؤال يبقى بينك وبين ماليكا: محاسبتك لا تتلقى إلا الأسئلة الجبائية والمحاسبية.",
   "refus.conseil.sans_cabinet": "ليست لهذا الملف محاسبة مكلَّفة: لا أحد للتحكيم.",
   "refus.arbitrage.etat_initial": "يبدأ التحكيم معلّقًا، أو مُجابًا عنه مسبقًا.",
   "refus.arbitrage.decision_inconnue": "هذا القرار غير موجود: وافق أو صحّح أو استبعد.",
