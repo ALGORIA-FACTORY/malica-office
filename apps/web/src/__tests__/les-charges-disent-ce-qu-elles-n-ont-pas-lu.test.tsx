@@ -82,6 +82,14 @@ describe("les charges du mois", () => {
     await reessayerRelit(serveur, "referentiel.activePack", LECTURES["referentiel.activePack"]);
   });
 
+  it("aucune règle en vigueur pour le pays : la page le dit, sans attendre sans fin", async () => {
+    simulerLeServeur({ ...LECTURES, "referentiel.activePack": null });
+    monterLEcran(Route, { societe: { packId: null } });
+    expect((await screen.findByRole("alert")).textContent).toContain(fr["refus.pays.sans_regles"]);
+    expect(screen.queryByText(fr["common.loading"])).toBeNull();
+    expect(screen.queryByText(VIDE)).toBeNull();
+  });
+
   it("en cours de lecture, elles se chargent", async () => {
     simulerLeServeur({ ...LECTURES, "charges.articles": () => new Promise(() => undefined) });
     monterLEcran(Route);

@@ -36,7 +36,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => adresse.aller,
   useCanGoBack: () => false,
   useRouter: () => ({ history: { back: () => undefined } }),
-  useRouterState: () => undefined,
+  useRouterState: ({ select }: { select: (etat: unknown) => unknown }) =>
+    select({ location: { pathname: "/", search: adresse.search } }),
   useRouteContext: () => ({ user: { id: "personne" } }),
 }));
 

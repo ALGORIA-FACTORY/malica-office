@@ -184,6 +184,22 @@ export async function typesDeDocumentAEnTete(db: Requete): Promise<Set<string>> 
   return new Set(rows.map((r) => r.type));
 }
 
+/**
+ * L'en-tête d'une pièce `p` d'un type HORS FACTURE (procès-verbal, relevé, quittance) : la grille de
+ * sa dernière lecture, et les champs d'en-tête (`ref.grille_en_tete`) lus sous elle. Leur rôle et le
+ * crayon se posent après (`enTetesDesPieces`). Une facture n'en a pas.
+ */
+export const COLONNES_DE_L_EN_TETE = `(select jsonb_agg(jsonb_build_object('champ', l.champ_code, 'valeur', l.valeur))
+   from capture.champs_lus l
+  where l.piece_id = p.id and l.valeur is not null and l.rang is null
+    and exists (select 1 from ref.grille_en_tete e
+                 where e.grille_code = l.grille_code and e.champ_code = l.champ_code)
+    and l.lecture_id = (select x.lecture_id from capture.champs_lus x
+                         where x.piece_id = p.id
+                         order by x.created_at desc limit 1)) as en_tete,
+(select x.grille_code from capture.champs_lus x
+  where x.piece_id = p.id order by x.created_at desc limit 1) as grille_lue`;
+
 /** Un rôle de l'en-tête d'une pièce typée (`ref.grille_en_tete`), après le crayon. */
 interface RoleDEnTete {
   readonly valeur: string | null;

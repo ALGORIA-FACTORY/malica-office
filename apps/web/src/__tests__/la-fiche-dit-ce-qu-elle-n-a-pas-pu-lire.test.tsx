@@ -127,6 +127,45 @@ describe("le contrôle de la lecture", () => {
   });
 });
 
+describe("une pièce sans date", () => {
+  const SANS_DATE = {
+    ...LUE,
+    extraction: {
+      ...LUE.extraction,
+      payload: { ...LUE.extraction.payload, document_date: null },
+    },
+  };
+  const DATE = fr["pme.piece.decision.date"];
+  const transmettre = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: fr["pme.transmettre.action"] });
+
+  it("contrôlée, elle demande sa date et peut se transmettre", async () => {
+    simulerLeServeur({ ...SAIN, "capture.dossier": SANS_DATE });
+    monterLEcran(Route, { params });
+    await screen.findByRole("button", { name: DATE });
+    fireEvent.click(await screen.findByRole("tab", { name: /Suivi/ }));
+    await waitFor(() => expect(transmettre().disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("son contrôle en échec se dit avec la date, et elle ne part pas sans lui", async () => {
+    const serveur = simulerLeServeur({
+      ...SAIN,
+      "capture.dossier": SANS_DATE,
+      "office.propositionDePiece": panne(),
+    });
+    monterLEcran(Route, { params });
+    await waitFor(() =>
+      expect(screen.queryByRole("alert")?.textContent).toContain(fr["pme.verif.jugementEchec"]),
+    );
+    expect(screen.getByRole("button", { name: DATE })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("tab", { name: /Suivi/ }));
+    expect(transmettre().disabled).toBe(true);
+    await reessayerRelit(serveur, "office.propositionDePiece", A_VERIFIER);
+    await waitFor(() => expect(transmettre().disabled).toBe(false));
+  });
+});
+
 /** La même, rendue par la comptabilité, et ce qu'elle a dit en la rendant. */
 const RETOURNEE = {
   ...SAIN,

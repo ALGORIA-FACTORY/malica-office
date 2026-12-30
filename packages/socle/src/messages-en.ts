@@ -2221,6 +2221,7 @@ export const en: Dict = {
   "cab.malica.agent.retours.n#one": "one open",
   "cab.malica.agent.retours.n#other": "{count} open",
   "cab.malica.agent.retours.zero": "none",
+  "cab.malica.agent.nonLu": "not read",
   "cab.pil.affecter.rediger": "Write the briefing with Malica",
   "cab.pil.affecter.redige":
     "Briefing written from the file’s facts: read it, complete it, then assign.",
@@ -3171,6 +3172,8 @@ export const en: Dict = {
   "refus.piece.archivee": "The client withdrew this document: it is archived.",
   "refus.introuvable": "Not found, or you do not have access to it.",
   "refus.introuvable.piece": "Document not found, or you do not have access to it.",
+  "refus.pays.sans_regles":
+    "No rule is in force for your company’s country: Malica cannot calculate anything here.",
   "refus.inattendu": "This could not be completed. Try again; if it happens again, report it.",
   "refus.introuvable.cabinet": "Accountant not found, or you do not have access to it.",
   "refus.introuvable.dossier": "File not found, or you do not have access to it.",
@@ -5005,6 +5008,9 @@ export const en: Dict = {
   "portal.invitations.texte": "{cabinet} is waiting for you as {role}.",
   "portal.invitations.rejoindre": "Join",
   "portal.invitations.decliner": "Decline",
+  "portal.invitations.decliner.question": "Decline the invitation from {cabinet}?",
+  "portal.invitations.decliner.effet":
+    "The invitation disappears. To change your mind, you will need a new invitation from {cabinet}.",
   "portal.invitations.rejoint": "You are now part of {cabinet}.",
   "portal.invitations.decline": "Invitation declined.",
   "portal.invitations.erreur": "I could not record your answer.",
@@ -8355,6 +8361,7 @@ export const en: Dict = {
   "pme.accompagne.agrandir.recu": "Enlarge the receipt",
   "pme.accompagne.agrandir.photo": "Enlarge the photo",
   "pme.accompagne.toucher": "Tap to enlarge",
+  "pme.accompagne.sansApercu": "The document cannot be shown here. Tap to open it.",
   "pme.accompagne.photoDu": "Photo of {date} · tap to enlarge",
   "pme.accompagne.tampon": "Cancelled",
   "pme.accompagne.nouveauRecu": "Produce a new receipt",
