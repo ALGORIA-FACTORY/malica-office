@@ -24,6 +24,7 @@ import { ArreterLaDeclaration } from "@/components/malica/arreter-la-declaration
 import { ArreterLaRegleDeChange } from "@/components/malica/arreter-la-regle-de-change";
 import { DocumentsDeposes } from "@/components/malica/documents-deposes";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { PiecesAReevaluer } from "@/components/malica/reevaluation-a-la-cloture";
 import { EtatDuLivre, type TonDuLivre } from "@/components/malica/page-de-livre";
 import { TvaMoisParMois } from "@/components/malica/tva-mois-par-mois";
@@ -36,7 +37,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import { arreteDuCumul } from "@malica/socle/exercice";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
-import { jourLocal, montant } from "@/lib/lisible";
+import { echeanceEtPeriode, jourLocal, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import { useMoisDuCabinet } from "@/hooks/use-mois-du-cabinet";
@@ -180,7 +181,7 @@ function CabinetClient() {
         baseline: q.baseline,
         deviationRatio: q.deviationRatio,
         thresholdCode: q.thresholdCode,
-        packVersionId: packQuestions.data?.id ?? "",
+        packVersionId: packQuestions.data!.id,
         answer: reponse,
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["cab-questions", clientId] }),
@@ -258,12 +259,8 @@ function CabinetClient() {
   if (clients.isPending) {
     return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   }
-  if (clients.isError) {
-    return (
-      <p role="alert" className="text-[12.5px] text-signal-stop">
-        {texteDeLErreur(clients.error, OU, t("common.error"))}
-      </p>
-    );
+  if (!clients.data) {
+    return <LectureEnEchec lectures={[clients]} ou={OU} />;
   }
   if (!client) {
     // Ce dossier n'est pas dans sa liste : il ne lui est pas confié, ou n'est pas un client
@@ -276,8 +273,11 @@ function CabinetClient() {
   const pnl = synthese.pnl;
   const tva = synthese.tva;
   // Déposé, le montant déposé ; avant, le calcul des pièces cochées, crédit repris compris.
+  // Sans les échéances, on ne sait pas lequel des deux ce mois attend : aucun montant.
   const soldeDeTva = !moisATva
-    ? (tva?.totals.solde ?? null)
+    ? enArchive || echeances.data
+      ? (tva?.totals.solde ?? null)
+      : null
     : calculDeTva.data && deposees.data
       ? tvaDuMois(periode, tvaDuCalcul(calculDeTva.data), deposees.data, calculDeTva.data.decimales)
           .solde
@@ -304,7 +304,7 @@ function CabinetClient() {
     {
       key: "pieces",
       label: t("cab.dos.kpi.pieces"),
-      value: String(duMois),
+      value: queue.data ? String(duMois) : "—",
       ctx: t("cab.dos.kpi.pieces.ctx"),
     },
   ];
@@ -376,6 +376,10 @@ function CabinetClient() {
   };
   const questionsOuvertes = (questions.data ?? []).filter((q) => !q.answer).length;
   const valeursDeChange = regleDeChange.data?.valeurs ?? [];
+  /** À la place d'une liste d'échéances pas encore lue ; en échec, l'alerte parle seule. */
+  const attenteDesEcheances = echeances.isError ? null : (
+    <p className="cb-note">{t("common.loading")}</p>
+  );
 
   /*
    * Le dossier selon la maquette du 13/12 (fiche complète) : quatre chiffres, puis trois
@@ -395,17 +399,13 @@ function CabinetClient() {
                 k.value === "—" && "text-muted-foreground",
               )}
             >
-              {k.value}
+              <bdi dir="ltr">{k.value}</bdi>
             </p>
             <p className="cb-dos-chiffre-ctx">{k.ctx}</p>
           </div>
         ))}
       </div>
-      {synthese.erreur !== null ? (
-        <p role="alert" className="cb-fen-alerte">
-          {texteDeLErreur(synthese.erreur, OU, t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[...synthese.lectures, queue]} ou={OU} />
 
       <div className="cb-dos-colonnes">
         {/* ---- ce que Malica demande, et que l'expert peut trancher (11 octobre 2026) */}
@@ -416,11 +416,20 @@ function CabinetClient() {
               <EtatDuLivre ton="am">{String(questionsOuvertes)}</EtatDuLivre>
             ) : null}
           </header>
-          {(questions.data ?? []).length === 0 ? (
+          <LectureEnEchec lectures={[questions, packQuestions]} ou={OU} />
+          {/* Une réponse se range sous le pack du dossier : sans pack, elle ne part pas. */}
+          {packQuestions.data === null && questionsOuvertes > 0 ? (
+            <p className="cb-note">{t("pack.none")}</p>
+          ) : null}
+          {!questions.data ? (
+            questions.isError ? null : (
+              <p className="cb-note">{t("common.loading")}</p>
+            )
+          ) : questions.data.length === 0 ? (
             <p className="cb-note">{t("cab.dos.questions.vide")}</p>
           ) : (
             <ul className="cb-dos-questions">
-              {(questions.data ?? []).map((q) => (
+              {questions.data.map((q) => (
                 <li key={q.id}>
                   <p>
                     {t("cab.dos.questions.ligne", {
@@ -447,7 +456,7 @@ function CabinetClient() {
                           key={reponse}
                           type="button"
                           className="cb-puce"
-                          disabled={repondreQuestion.isPending}
+                          disabled={repondreQuestion.isPending || !packQuestions.data}
                           onClick={() => repondreQuestion.mutate({ q, reponse })}
                         >
                           {t(`cab.dos.questions.${reponse}`)}
@@ -455,23 +464,27 @@ function CabinetClient() {
                       ))}
                     </div>
                   )}
+                  {repondreQuestion.isError && repondreQuestion.variables.q.id === q.id ? (
+                    <p role="alert" className="cb-fen-alerte">
+                      {texteDeLErreur(repondreQuestion.error, OU, t("common.error"))}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>
           )}
           <div className="cb-dos-journal">
             <h3>{t("cab.dos.journal.titre")}</h3>
-            {journal.isError ? (
-              <p role="alert" className="cb-fen-alerte">
-                {texteDeLErreur(journal.error, OU, t("common.error"))}
-              </p>
-            ) : (journal.data ?? []).length === 0 ? (
-              <p className="cb-note">
-                {journal.isPending ? t("common.loading") : t("cab.dos.journal.vide")}
-              </p>
+            <LectureEnEchec lectures={[journal]} ou={OU} />
+            {!journal.data ? (
+              journal.isError ? null : (
+                <p className="cb-note">{t("common.loading")}</p>
+              )
+            ) : journal.data.length === 0 ? (
+              <p className="cb-note">{t("cab.dos.journal.vide")}</p>
             ) : (
               <ol>
-                {(journal.data ?? []).slice(0, 5).map((j) => (
+                {journal.data.slice(0, 5).map((j) => (
                   <li key={j.id}>
                     <span className="num">{jourEtMois(j.at)}</span>
                     <span>{libelleDeLAction(j.action, t)}</span>
@@ -487,7 +500,10 @@ function CabinetClient() {
           <header className="cb-dos-carte-tete">
             <h2>{t("cab.dos.conformite.titre")}</h2>
           </header>
-          {recentes.length === 0 ? (
+          <LectureEnEchec lectures={[echeances]} ou={OU} />
+          {!echeances.data ? (
+            attenteDesEcheances
+          ) : recentes.length === 0 ? (
             <p className="cb-note">{t("cab.dos.conformite.vide")}</p>
           ) : (
             <ul className="cb-dos-feux">
@@ -496,7 +512,7 @@ function CabinetClient() {
                 return (
                   <li key={e.id}>
                     <span className="cb-dos-point" data-ton={etat.ton} aria-hidden />
-                    <span>{e.period ? `${e.label} · ${e.period}` : e.label}</span>
+                    <span>{echeanceEtPeriode(e.label, e.period)}</span>
                     <EtatDuLivre ton={etat.ton}>{etat.mot}</EtatDuLivre>
                   </li>
                 );
@@ -504,7 +520,9 @@ function CabinetClient() {
             </ul>
           )}
           <h2 className="cb-dos-sous-titre">{t("cab.dos.echeances.titre")}</h2>
-          {proches.length === 0 ? (
+          {!echeances.data ? (
+            attenteDesEcheances
+          ) : proches.length === 0 ? (
             <p className="cb-note">{t("cab.dos.echeances.vide")}</p>
           ) : (
             <ul className="cb-dos-echeances">
@@ -513,7 +531,7 @@ function CabinetClient() {
                 return (
                   <li key={e.id}>
                     <span className="num">{jourEtMois(e.dueDate)}</span>
-                    <span>{e.period ? `${e.label} · ${e.period}` : e.label}</span>
+                    <span>{echeanceEtPeriode(e.label, e.period)}</span>
                     <span className="num" data-ton={d <= 7 ? "am" : undefined}>
                       {compteARebours(e.dueDate)}
                     </span>
@@ -529,7 +547,8 @@ function CabinetClient() {
           <TvaMoisParMois
             key={periode}
             client={{ id: client.tenantId, nom: client.name }}
-            echeances={echeances.data ?? []}
+            echeances={echeances.data ?? null}
+            lectureDesEcheances={echeances}
             declarations={deposees.data ?? null}
             lectureDesDeclarations={deposees}
             periode={periode}
@@ -539,19 +558,24 @@ function CabinetClient() {
           />
 
           {/* ---- la règle de change du dossier (R10) */}
-          {synthese.pack && !enArchive && valeursDeChange.length > 0 ? (
+          {synthese.pack && !enArchive && (valeursDeChange.length > 0 || regleDeChange.isError) ? (
             <section className="cb-dos-carte">
               <header className="cb-dos-carte-tete">
                 <h2>{t("change.regle.titre")}</h2>
               </header>
-              <p className="cb-note">
-                {valeursDeChange
-                  .map((v) => v.options?.find((o) => o.code === v.valeur)?.label ?? v.libelle)
-                  .join(" · ")}
-              </p>
-              <button type="button" className="cb-bouton" onClick={() => setFenetre("change")}>
-                {t("cab.dos.change.arreter")}
-              </button>
+              <LectureEnEchec lectures={[regleDeChange]} ou={OU} />
+              {regleDeChange.data ? (
+                <>
+                  <p className="cb-note">
+                    {valeursDeChange
+                      .map((v) => v.options?.find((o) => o.code === v.valeur)?.label ?? v.libelle)
+                      .join(" · ")}
+                  </p>
+                  <button type="button" className="cb-bouton" onClick={() => setFenetre("change")}>
+                    {t("cab.dos.change.arreter")}
+                  </button>
+                </>
+              ) : null}
             </section>
           ) : null}
 
@@ -685,7 +709,12 @@ function CabinetClient() {
       ) : null}
       {fenetre === "briefing" ? (
         <FenetreDuGeste titre={t("cab.dos.briefing.titre")} onFermer={() => setFenetre(null)}>
-          {affectation?.briefing ? (
+          <LectureEnEchec lectures={[affectations, membres]} ou={OU} />
+          {!affectations.data ? (
+            affectations.isError ? null : (
+              <p className="cb-note">{t("common.loading")}</p>
+            )
+          ) : affectation?.briefing ? (
             <>
               <p className="cb-fen-note num">
                 {t("cab.dos.briefing.pour", {
@@ -777,13 +806,17 @@ function CabinetClient() {
           </Link>
         </div>
       </header>
+      {/* Qui suit le dossier, et ce que la personne peut y faire. */}
+      <LectureEnEchec lectures={[clients, affectations, membres, acces]} ou={OU} />
       <ContenuDeLaFiche
         courant={onglet}
         aller={setOnglet}
         dossier={contenuDuDossier}
         client={client}
         etat={etatDuClient}
+        lectureDeLEtat={etats}
         mandat={mandatDuClient}
+        lectureDuMandat={mandats}
         offres={offres.data ?? []}
         expert={expert}
         annoncer={setAnnonce}
@@ -833,9 +866,7 @@ function RetenuesDuMois({
       {retenues.isPending ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : retenues.isError ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {texteDeLErreur(retenues.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec lectures={[retenues]} ou={OU} />
       ) : lignes.length === 0 ? (
         <p className="cb-vide">{t("cab.dos.retenues.vide")}</p>
       ) : (

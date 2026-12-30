@@ -78,7 +78,7 @@ vi.mock("@/components/malica/pme-context", () => ({
 vi.mock("@/components/malica/apercu-de-piece", () => ({ ApercuDePiece: () => null }));
 vi.mock("@/components/malica/detail-de-la-piece", () => ({ DetailDeLaPiece: () => null }));
 vi.mock("@/components/malica/garde-du-bon", () => ({ GardeDuBon: () => null }));
-vi.mock("@/components/malica/pour-qui", () => ({ PourQuiSociete: () => null }));
+vi.mock("@/components/malica/pour-qui", () => ({ SocieteDesPhotos: () => null }));
 vi.mock("@/components/malica/rayons-prives", () => ({ RayonsPrives: () => null }));
 vi.mock("@/components/malica/aide", () => ({ Aide: () => null }));
 vi.mock("@/components/malica/societes-a-la-ligne", () => ({ SocietesALaLigne: () => null }));

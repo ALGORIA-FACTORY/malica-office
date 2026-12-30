@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { pagesJpegDuPdf } from "../pages-du-pdf";
 import { buildImagesPdf } from "../scanner";
+import { factureEnPdf, LOGO } from "@/components/malica/__tests__/pdf-d-essai";
 
 /** Une « image » : n'importe quels octets, le découpage ne décode pas. */
 function image(remplissage: number, taille: number): Uint8Array {
@@ -66,5 +67,30 @@ describe("pagesJpegDuPdf", () => {
     const pages = pagesJpegDuPdf(pdf);
     expect(pages).toHaveLength(1);
     expect(new Uint8Array(await pages[0]!.arrayBuffer())).toEqual(jpeg);
+  });
+
+  it("ne prend pas le logo d'une facture de logiciel pour sa page", () => {
+    expect(pagesJpegDuPdf(factureEnPdf(LOGO))).toEqual([]);
+  });
+
+  /** Un scan de nos pages, réécrit comme un autre logiciel l'aurait fait. */
+  const scanModifie = async (de: string, vers: string) => {
+    const pdf = buildImagesPdf([{ jpeg: image(3, 600), widthPx: 800, heightPx: 1100 }], "scan");
+    const texte = new TextDecoder("latin1").decode(await pdf.arrayBuffer());
+    expect(texte).toContain(de);
+    // Un caractère rend un octet : les longueurs du fichier restent justes.
+    return Uint8Array.from(texte.replace(de, vers), (c) => c.charCodeAt(0) & 0xff);
+  };
+
+  it.each([
+    ["une image qui n'a pas les proportions de la page", "/Height 1100", "/Height 300"],
+    ["une page de plus que d'images", "/Type /Catalog", "/Type /Page"],
+    ["des objets compressés, qu'on ne sait pas lire", "/Producer", "/ObjStm /Producer"],
+  ])("laisse dessiner %s", async (_cas, de, vers) => {
+    expect(pagesJpegDuPdf(await scanModifie(de, vers))).toEqual([]);
+  });
+
+  it("garde un scan dont les proportions sont celles de la page à un pixel près", async () => {
+    expect(pagesJpegDuPdf(await scanModifie("/Height 1100", "/Height 1104"))).toHaveLength(1);
   });
 });

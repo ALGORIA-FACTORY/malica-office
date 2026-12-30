@@ -18,6 +18,7 @@ import { useMemo } from "react";
 
 import { arreteDuCumul, debutDExercice } from "@malica/socle/exercice";
 import { jourLocal } from "@/lib/lisible";
+import type { LectureSuivie } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { tvaDesExtraits } from "@malica/socle/engines/tva/des-extraits";
 import { useDeclarationTva } from "./use-declaration-tva";
@@ -36,8 +37,8 @@ export interface SyntheseClient {
   /** Les lignes de la déclaration du dossier et qui les a arrêtées (R10). */
   declaration: DeclarationTva | null;
   chargement: boolean;
-  /** La première lecture qui a échoué, ou rien : l'écran la dit au lieu d'afficher un vide. */
-  erreur: unknown;
+  /** Les lectures dont tout dépend : en échec, l'écran le dit au lieu d'afficher un vide. */
+  lectures: readonly LectureSuivie[];
 }
 
 export function useSyntheseClient(client: ClientSummary | null, periode: string): SyntheseClient {
@@ -139,8 +140,7 @@ export function useSyntheseClient(client: ClientSummary | null, periode: string)
     });
   }, [extraits.data, taux.data, declaration.data, periode, devise, decimales]);
 
-  const erreur =
-    [pack, fiche, lignes, plan, extraits, taux, declaration].find((q) => q.isError)?.error ?? null;
+  const lectures = [pack, fiche, lignes, plan, extraits, taux, declaration];
 
   return {
     pack: pack.data
@@ -152,7 +152,8 @@ export function useSyntheseClient(client: ClientSummary | null, periode: string)
     tva,
     declaration: declaration.data ?? null,
     // Une lecture en échec n'est plus « en cours » : l'écran montre l'erreur, pas le chargement.
-    chargement: erreur === null && (lignes.isPending || (enVigueur && extraits.isPending)),
-    erreur,
+    chargement:
+      !lectures.some((q) => q.isError) && (lignes.isPending || (enVigueur && extraits.isPending)),
+    lectures,
   };
 }

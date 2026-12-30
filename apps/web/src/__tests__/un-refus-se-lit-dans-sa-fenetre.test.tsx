@@ -20,7 +20,11 @@ const collab = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: { component: ComponentType }) => ({ options }),
+  createFileRoute: () => (options: { component: ComponentType }) => ({
+    options,
+    useSearch: () => ({}),
+  }),
+  useNavigate: () => vi.fn(),
   Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
 }));
 vi.mock("@/components/malica/cabinet-context", () => ({
@@ -140,6 +144,8 @@ it("envoyer un procès-verbal au client", async () => {
   fireEvent.click(
     within(await screen.findByRole("dialog")).getByRole("button", { name: "Envoyer au client" }),
   );
+  // L'envoi se confirme : le même mot, dans la fenêtre du dessus.
+  fireEvent.click(screen.getAllByRole("button", { name: "Envoyer au client" }).at(-1)!);
   await jamaisDerriere();
 });
 

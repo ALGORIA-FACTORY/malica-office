@@ -258,6 +258,7 @@
     "verifierPaiement"
   ],
   "honoraires": [
+    "appliquerMandatType",
     "avoir",
     "calculerReglement",
     "cloreMandat",

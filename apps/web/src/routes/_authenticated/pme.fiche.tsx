@@ -269,6 +269,9 @@ function FicheFiscale() {
   const saisie = { ...saisieDepuis(courante.data), ...change };
   const poser = (champs: Partial<SaisieDeLaFiche>) =>
     setChange((avant) => ({ ...avant, ...champs }));
+  // Un jour sans mois (ou l'inverse) : la carte lue, elle, pose la clôture entière.
+  const [aCompleter, setACompleter] = useState(false);
+  const clotureIncomplete = aCompleter && saisie.cloture === "";
   const questions = questionsDeLaForme(saisie.forme, formes.data ?? [], t);
 
   /*
@@ -732,7 +735,10 @@ function FicheFiscale() {
                       lecture={archivee}
                       label={t("fiche.champ.cloture")}
                       valeur={saisie.cloture}
-                      onChange={(cloture) => poser({ cloture })}
+                      onChange={(cloture, incomplete) => {
+                        poser({ cloture });
+                        setACompleter(incomplete);
+                      }}
                       aide={t("fiche.aide.clotureJourMois")}
                     />
                   </div>
@@ -745,7 +751,9 @@ function FicheFiscale() {
                   <button
                     type="button"
                     className="pr"
-                    disabled={rien || !courante.isSuccess || enregistrement.isPending}
+                    disabled={
+                      rien || clotureIncomplete || !courante.isSuccess || enregistrement.isPending
+                    }
                     onClick={() => enregistrement.mutate()}
                   >
                     {t("fiche.enregistrer")}
@@ -898,7 +906,7 @@ function ChampJourEtMois({
 }: {
   label: string;
   valeur: string;
-  onChange: (v: string) => void;
+  onChange: (v: string, incomplete: boolean) => void;
   aide: string;
   lecture?: boolean;
 }) {

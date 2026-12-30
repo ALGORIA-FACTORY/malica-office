@@ -237,6 +237,8 @@ function CabinetRapprochement() {
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
   const { clients: rows, chargement: clientsEnCours, dossier } = useDossierDesLivres();
   const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const lectureSeule = client !== null && client.engagementStatus !== "actif";
 
   const pack = useQuery({
     queryKey: ["pack", client?.jurisdiction],
@@ -671,7 +673,8 @@ function CabinetRapprochement() {
     setError(null);
   };
   /** Une ligne qui attend une réponse ne s'ouvre que lorsque tout est lu ; une ligne finie se relit. */
-  const sOuvre = ({ groupe }: LigneARapprocher) => toutEstLu || groupe === "terminee";
+  const sOuvre = ({ groupe }: LigneARapprocher) =>
+    (toutEstLu && !lectureSeule) || groupe === "terminee";
   /** La TVA d'une commission s'ouvre sur la commission : les deux se valident ensemble. */
   const ouvrir = ({ ligne, porteuse }: LigneARapprocher) => {
     setError(null);
@@ -707,7 +710,7 @@ function CabinetRapprochement() {
           {t(`cab.banque.status.${vue.ligne.status}`)}
         </EtatDuLivre>
       );
-    if (vue.porteuse) return null;
+    if (vue.porteuse || lectureSeule) return null;
     const question = vue.groupe === "question";
     const nom = t(question ? "cab.banque.repondre" : "cab.banque.valider");
     return (
@@ -751,7 +754,7 @@ function CabinetRapprochement() {
     ).map(([groupe, titre]): GroupeDuLivre => ({
       cle: groupe,
       titre: t(titre),
-      ...(groupe === "trouvee"
+      ...(groupe === "trouvee" && !lectureSeule
         ? {
             geste: (
               <button
@@ -811,19 +814,23 @@ function CabinetRapprochement() {
       <EnteteDesLivres
         comptes={{ "/cabinet/rapprochement": ouvertes.length }}
         gestes={
-          <button
-            type="button"
-            className="cb-bouton"
-            data-plein=""
-            disabled={!client}
-            onClick={() => {
-              setSource("lus");
-              setVolet("import");
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            {t("cab.banque.import")}
-          </button>
+          lectureSeule ? (
+            <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+          ) : (
+            <button
+              type="button"
+              className="cb-bouton"
+              data-plein=""
+              disabled={!client}
+              onClick={() => {
+                setSource("lus");
+                setVolet("import");
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              {t("cab.banque.import")}
+            </button>
+          )
         }
       />
 
@@ -917,7 +924,7 @@ function CabinetRapprochement() {
       )}
 
       {/* ---- importer un relevé : le compte, puis le fichier */}
-      {volet === "import" && client ? (
+      {volet === "import" && client && !lectureSeule ? (
         <FenetreDuGeste
           large
           titre={t("cab.banque.import")}
@@ -1064,7 +1071,7 @@ function CabinetRapprochement() {
       ) : null}
 
       {/* ---- valider d'un geste tout ce que Malica a trouvé */}
-      {volet === "valider" && compte ? (
+      {volet === "valider" && compte && !lectureSeule ? (
         <FenetreDuGeste
           titre={t("cab.banque.valider.titre", { count: trouvees.length })}
           sousTitre={`${compte.label} · ${nomDuMois(period)}`}
@@ -1120,6 +1127,7 @@ function CabinetRapprochement() {
           nomDuMotif={(id) => motifParId.get(id)?.label}
           erreur={error}
           enCours={faire.isPending}
+          lectureSeule={lectureSeule}
           onFaire={(ligneIds, geste) => faire.mutate({ ligneIds, geste })}
           onFermer={fermer}
         />

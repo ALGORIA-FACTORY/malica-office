@@ -101,6 +101,7 @@ vi.mock("@/hooks/use-pieces-lues", () => ({
 }));
 vi.mock("@/hooks/use-pieces-des-societes", () => ({
   usePiecesDesSocietes: () => ({
+    lectures: [],
     toutes: PIECES.map((piece) => ({ piece, societe: "societe" })),
     parSociete: false,
     parSiege: false,
@@ -116,6 +117,7 @@ const DOSSIERS = [
 ];
 vi.mock("@/hooks/use-dossiers", () => ({
   useDossiers: () => ({
+    lectures: [],
     dossiers: DOSSIERS,
     types: [
       { code: "facture_achat", dossier: "achats", dossierSiVente: null },

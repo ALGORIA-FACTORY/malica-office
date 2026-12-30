@@ -40,6 +40,18 @@ retrouver_appareil() {
   appareil_pret
 }
 
+# Ce que l'appareil savait quand un flux a échoué : le réseau est-il validé, le
+# travail de fond attend-il encore, a-t-il tourné et rendu quoi. L'écran seul ne
+# le dit pas, et l'émulateur disparaît avec la machine.
+etat_de_l_appareil() {
+  echo "::group::${1} : l'appareil au moment de l'échec"
+  timeout 20 adb shell dumpsys connectivity 2>/dev/null | grep -m 5 "NetworkAgentInfo{" | cut -c1-600 || true
+  timeout 20 adb shell dumpsys jobscheduler "$APPLICATION" 2>/dev/null | head -80 || true
+  timeout 20 adb logcat -d -t 20000 2>/dev/null | grep -E "WM-|$APPLICATION" | tail -80 || true
+  echo "::endgroup::"
+}
+
+APPLICATION="com.algoriafactory.malica.emulateur"
 REUSSIS="maestro-reussis.txt"
 ECHECS="maestro-echecs.txt"
 PERDU="maestro-emulateur-perdu.txt"
@@ -97,6 +109,7 @@ for flux in android/maestro/*.yaml; do
       break
     fi
     echo "::error::${nom} : échec (code ${code})."
+    etat_de_l_appareil "$nom"
     echo "$nom" >> "$ECHECS"
     break
   done

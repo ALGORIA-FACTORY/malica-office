@@ -549,6 +549,39 @@
   color: var(--a-ve);
 }
 
+/* Une lecture en échec (`lecture-en-echec.tsx`) : le ton et le bouton de ce cadre. */
+.arv .card[role="alert"] {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--a-ved);
+  color: var(--a-ve);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.arv .card[role="alert"] p {
+  margin: 0;
+}
+
+.arv .card[role="alert"] .btn {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--a-d1);
+  color: var(--a-tx);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arv .card[role="alert"] .btn:disabled {
+  color: var(--a-t2);
+  cursor: default;
+}
+
 .arv-msg[data-ton="ok"] {
   background: var(--a-me);
   color: var(--a-metx);

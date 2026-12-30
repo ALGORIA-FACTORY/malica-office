@@ -30,7 +30,7 @@ import { MalicaNote } from "@/components/malica/office-ui";
 import { DemandesDeMandat } from "@/components/malica/DemandesDeMandat";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
 import {
   aFaire,
   correspond,
@@ -343,7 +343,7 @@ function CabinetClients() {
           choisis={lignes.filter((l) => choisis.has(l.client.tenantId))}
           offres={offres.data ?? []}
           membres={membres.data ?? []}
-          vider={() => setChoisis(new Set())}
+          garder={(ids) => setChoisis(new Set(ids))}
           annoncer={annoncer}
         />
       ) : null}
@@ -724,17 +724,25 @@ function Termines({
 
 type GesteDeLot = "collab" | "mandat" | "abo" | "relancer";
 
+/** Ce qu'une action groupée a fait : combien de faits, de laissés tels quels, et qui a échoué. */
+interface BilanDuLot {
+  faits: number;
+  passes: number;
+  echecs: Array<{ id: string; nom: string; motif: string }>;
+}
+
 function BarreDeLot({
   choisis,
   offres,
   membres,
-  vider,
+  garder,
   annoncer,
 }: {
   choisis: readonly LigneClient[];
   offres: ReadonlyArray<{ code: string; libelle: string }>;
   membres: ReadonlyArray<{ userId: string; email: string }>;
-  vider: () => void;
+  /** Les clients qui restent choisis : ceux d'une action qui n'a pas abouti, ou aucun. */
+  garder: (ids: readonly string[]) => void;
   annoncer: (texte: string) => void;
 }) {
   const { t } = useI18n();
@@ -742,63 +750,92 @@ function BarreDeLot({
   const qc = useQueryClient();
   const [geste, setGeste] = useState<GesteDeLot | null>(null);
   const [valeur, setValeur] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [bilan, setBilan] = useState<BilanDuLot | null>(null);
+
+  /** Le geste chez un client : `false` quand il est laissé tel quel. */
+  const faireChez = async (l: LigneClient): Promise<boolean> => {
+    const id = l.client.tenantId;
+    if (geste === "collab") {
+      await office().collab.assign({
+        cabinetTenantId: org.id,
+        clientTenantId: id,
+        collaboratorId: valeur,
+      });
+      return true;
+    }
+    if (geste === "abo") {
+      // L'import tient dans un bloc `__COMMERCE__` : un retour anticipé le laisserait dans la coque.
+      if (__COMMERCE__ && !l.etat?.accesStatut) {
+        const { proposerAbonnement } = await import("@/components/malica/clients/proposer");
+        await proposerAbonnement(org.id, id, valeur);
+        return true;
+      }
+      return false;
+    }
+    if (l.etat?.dirigeantPresent || !l.etat?.invitationEmail) return false;
+    await office().identity.inviterContact(id, l.etat.invitationEmail);
+    return true;
+  };
 
   const appliquer = useMutation({
-    mutationFn: async () => {
-      let faits = 0;
-      let passes = 0;
+    mutationFn: async (): Promise<BilanDuLot> => {
+      const nomDe = (id: string) =>
+        choisis.find((l) => l.client.tenantId === id)?.client.name ?? "—";
+      if (geste === "mandat") {
+        // La base vérifie chaque client : elle ne remplace jamais un mandat convenu.
+        const { faits, passes } = await office().honoraires.appliquerMandatType({
+          cabinetTenantId: org.id,
+          clientTenantIds: choisis.map((l) => l.client.tenantId),
+          forfait: valeur,
+        });
+        const refuses = passes.filter((p) => p.raison !== "mandat_existant");
+        return {
+          faits: faits.length,
+          passes: passes.length - refuses.length,
+          echecs: refuses.map((p) => ({
+            id: p.client,
+            nom: nomDe(p.client),
+            motif: direUnRefus(p.raison),
+          })),
+        };
+      }
+      // Client par client : un refus se note, et les suivants se font quand même.
+      const b: BilanDuLot = { faits: 0, passes: 0, echecs: [] };
       for (const l of choisis) {
-        const id = l.client.tenantId;
-        if (geste === "collab") {
-          await office().collab.assign({
-            cabinetTenantId: org.id,
-            clientTenantId: id,
-            collaboratorId: valeur,
+        try {
+          if (await faireChez(l)) b.faits++;
+          else b.passes++;
+        } catch (e) {
+          b.echecs.push({
+            id: l.client.tenantId,
+            nom: l.client.name,
+            motif: texteDeLErreur(e, "cabinet.clients.lot", t("common.error")),
           });
-          faits++;
-        } else if (geste === "mandat") {
-          await office().honoraires.definirMandat({
-            cabinetTenantId: org.id,
-            clientTenantId: id,
-            mode: "forfait",
-            frequence: "mensuelle",
-            jourFacturation: l.mandat?.jourFacturation ?? 1,
-            forfait: valeur,
-            tauxHoraire: null,
-            delaiPaiementJours: l.mandat?.delaiPaiementJours ?? 30,
-            couverture: l.mandat?.couverture ?? [],
-          });
-          faits++;
-        } else if (geste === "abo") {
-          if (l.etat?.accesStatut || !__COMMERCE__) passes++;
-          else {
-            const { proposerAbonnement } = await import("@/components/malica/clients/proposer");
-            await proposerAbonnement(org.id, id, valeur);
-            faits++;
-          }
-        } else if (geste === "relancer") {
-          if (l.etat?.dirigeantPresent || !l.etat?.invitationEmail) passes++;
-          else {
-            await office().identity.inviterContact(id, l.etat.invitationEmail);
-            faits++;
-          }
         }
       }
-      return { faits, passes };
+      return b;
     },
-    onSuccess: async ({ faits, passes }) => {
+    onSuccess: async (b) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["cab-etat-clients", org.id] }),
         qc.invalidateQueries({ queryKey: ["cab-hono-mandats", org.id] }),
         qc.invalidateQueries({ queryKey: ["cab-assignments", org.id] }),
       ]);
-      annoncer(t("cab.cli.lot.ok", { faits, passes }));
+      if (b.echecs.length > 0) {
+        // Seuls ceux qui n'ont pas abouti restent choisis : recommencer ne refait pas les autres.
+        setBilan(b);
+        garder(b.echecs.map((e) => e.id));
+        return;
+      }
+      annoncer(
+        geste === "mandat" && b.faits === 0
+          ? t("cab.cli.lot.mandat.aucun")
+          : t("cab.cli.lot.ok", { faits: b.faits, passes: b.passes }),
+      );
       setGeste(null);
       setValeur("");
-      vider();
+      garder([]);
     },
-    onError: (e: unknown) => setErreur(texteDeLErreur(e, "cabinet.clients.lot", t("common.error"))),
   });
 
   const GESTES_DU_CABINET: Array<{ id: GesteDeLot; cle: MessageKey }> = [
@@ -825,7 +862,8 @@ function BarreDeLot({
             onClick={() => {
               setGeste(geste === g.id ? null : g.id);
               setValeur("");
-              setErreur(null);
+              setBilan(null);
+              appliquer.reset();
             }}
             className={cn(
               "h-8 rounded-lg border px-3 text-[12.5px]",
@@ -839,7 +877,7 @@ function BarreDeLot({
         ))}
         <button
           type="button"
-          onClick={vider}
+          onClick={() => garder([])}
           aria-label={t("cab.cli.lot.vider")}
           className="ms-auto h-8 w-8 rounded-lg text-[16px] text-background/80 hover:text-background"
         >
@@ -906,11 +944,23 @@ function BarreDeLot({
           >
             {t("cab.cli.lot.appliquer", { count: choisis.length })}
           </button>
-          {erreur ? (
+          {appliquer.isError ? (
             <p role="alert" className="flex w-full items-start gap-2 text-[12.5px] font-medium">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              {erreur}
+              {texteDeLErreur(appliquer.error, "cabinet.clients.lot", t("common.error"))}
             </p>
+          ) : bilan && !appliquer.isPending ? (
+            <div role="alert" className="w-full text-[12.5px]">
+              <p className="flex items-start gap-2 font-medium">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                {t("cab.cli.lot.ok", { faits: bilan.faits, passes: bilan.passes })}
+              </p>
+              <ul className="mt-1 max-h-[30vh] space-y-1 overflow-auto">
+                {bilan.echecs.map((e) => (
+                  <li key={e.id}>{t("cab.cli.lot.echec", { client: e.nom, motif: e.motif })}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </form>
       ) : null}

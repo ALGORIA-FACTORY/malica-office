@@ -13,7 +13,7 @@
 import type { ReactNode } from "react";
 
 import portraitMalica from "@/assets/malica.webp";
-import { LanguageSwitcher } from "@/components/malica/LanguageSwitcher";
+import { PilulesDeLangue } from "@/components/malica/cadre-arrivee";
 import { useI18n, type MessageKey } from "@/i18n";
 import "@/styles-connexion.css";
 
@@ -122,7 +122,7 @@ export function CadreConnexion({ children }: { children: ReactNode }) {
             <span className="cx-mark" aria-hidden="true" />
             {t("brand.name")}
           </span>
-          <LanguageSwitcher />
+          <PilulesDeLangue />
         </header>
         <div className="cx-content">{children}</div>
         <footer className="cx-foot">

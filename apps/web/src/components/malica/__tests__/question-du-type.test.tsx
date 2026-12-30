@@ -14,6 +14,7 @@ vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (cle: string) => cle, locale: "f
 vi.mock("@/hooks/use-superposition", () => ({ usePiegeDeFocus: () => undefined }));
 vi.mock("@/hooks/use-dossiers", () => ({
   useDossiers: () => ({
+    lectures: [],
     dossiers: [
       { code: "achats", libelle: "Achats", teinte: "a", periode: "mois", typeParDefaut: "fa" },
       { code: "ventes", libelle: "Ventes", teinte: "v", periode: "mois", typeParDefaut: "fv" },

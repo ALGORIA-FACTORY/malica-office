@@ -335,6 +335,25 @@ describe("la déclaration d'un règlement", () => {
     );
   });
 
+  it("après « pas encore payé », la feuille s'ouvre prête à saisir, sans rien annoncer d'enregistré", async () => {
+    monter();
+    const nonPaye = await screen.findByRole("button", { name: "Non payé" });
+    await waitFor(() => expect((nonPaye as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(nonPaye);
+    await waitFor(() => expect(api.inscrire).toHaveBeenCalledTimes(1));
+    const { especes, enregistrer } = await ouvrirLaFeuille();
+    expect(enregistrer().getAttribute("data-etat")).toBe("repos");
+    // Le règlement saisi ensuite part vraiment, et c'est lui que la coche annonce.
+    fireEvent.click(screen.getByRole("button", { name: "pme.paiement.tout" }));
+    fireEvent.click(especes);
+    await waitFor(() => expect(enregistrer().disabled).toBe(false));
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(enregistrer().getAttribute("data-etat")).toBe("fait"));
+    expect(api.inscrire).toHaveBeenLastCalledWith(
+      expect.objectContaining({ moyenCode: "especes", montantMineur: 119000 }),
+    );
+  });
+
   it("refuse un montant partiel qui s'arrondit à zéro", async () => {
     monter();
     const { especes, enregistrer } = await ouvrirLaFeuille();

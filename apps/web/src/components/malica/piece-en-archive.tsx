@@ -99,9 +99,7 @@ export function EcritureEnLectureSeule({ ecriture }: { ecriture: Ecriture }) {
     <div className="border border-border bg-card">
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-2.5 text-[13px]">
         <span className="num text-muted-foreground">{ecriture.journal}</span>
-        <span className="num" dir="ltr">
-          {dateEnChiffres(ecriture.dateEcriture, locale)}
-        </span>
+        <span className="num">{dateEnChiffres(ecriture.dateEcriture, locale)}</span>
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{ecriture.libelle}</span>
       </p>
       <ul className="divide-y divide-border">

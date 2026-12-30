@@ -235,7 +235,8 @@ test("une réponse perdue en route ne crée pas une seconde pièce", async ({ pa
     await importerUnPdf(page, "recette-reponse-perdue")
   )();
   await expect.poll(() => ids.length).toBe(1);
-  await expect(page.getByText(/pièce attend sur cet appareil/)).toBeVisible();
+  // Le réseau est là : la pièce se dit en cours d'envoi, pas en attente du réseau.
+  await expect(page.getByText(/Envoi de 1 pièce en cours/)).toBeVisible();
   // Le réseau tombe puis revient : l'appareil renvoie la même pièce.
   await context.setOffline(true);
   await page.waitForTimeout(1_500); // Le premier délai entre deux essais est d'une seconde.

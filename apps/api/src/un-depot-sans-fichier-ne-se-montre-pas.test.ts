@@ -77,6 +77,14 @@ describe("un dépôt sans fichier ne se montre pas", { skip: !pool }, () => {
         ];
       };
 
+      // Le compte du client dit ce que les listes montrent.
+      const comptees = async () => {
+        await enPersonne(db, m.expert);
+        const lignes = await rpc<Array<{ pieces: number }>>(db, "collab", "stats", [[m.client]]);
+        return lignes[0]?.pieces ?? 0;
+      };
+      const avant = await comptees();
+
       assert.equal(await chezLeClient(), false, "le client ne voit pas une pièce vide");
       assert.deepEqual(await auCabinet(), [false, false, false], "le cabinet non plus");
 
@@ -99,6 +107,7 @@ describe("un dépôt sans fichier ne se montre pas", { skip: !pool }, () => {
 
       assert.equal(await chezLeClient(), true, "le fichier enregistré, le client la voit");
       assert.deepEqual(await auCabinet(), [true, true, false], "et elle attend son écriture");
+      assert.equal(await comptees(), avant + 1, "elle ne se compte que son fichier enregistré");
     } finally {
       await db.query("rollback");
       db.release();

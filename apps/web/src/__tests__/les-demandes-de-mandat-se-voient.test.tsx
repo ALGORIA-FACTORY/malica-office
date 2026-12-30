@@ -7,7 +7,7 @@
  * active le mandat AVEC la comptabilité ouverte ; seul l'expert accepte.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const monde = vi.hoisted(() => ({
@@ -89,10 +89,18 @@ describe("la carte « Demandes de mandat »", () => {
     );
   });
 
-  it("Refuser expire l'invitation sans rien accepter", async () => {
+  it("Refuser, confirmé, expire l'invitation sans rien accepter", async () => {
     monde.invitations = [demande];
     rendre();
     fireEvent.click(await screen.findByText("cab.demandes.refuser"));
+    expect(appels.repondre).not.toHaveBeenCalled();
+    const refuser = within(screen.getByRole("dialog")).getByRole("button", {
+      name: "cab.demandes.refuser",
+    });
+    // Refuser ne se présente pas comme une acceptation.
+    expect(refuser.hasAttribute("data-plein")).toBe(false);
+    expect(refuser.hasAttribute("data-refus")).toBe(true);
+    fireEvent.click(refuser);
     await waitFor(() => expect(appels.repondre).toHaveBeenCalledWith("inv-1", false));
     expect(appels.accepter).not.toHaveBeenCalled();
   });

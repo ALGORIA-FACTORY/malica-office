@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import malicaRepos from "@/assets/malica-repos.jpg";
 import { LigneDeLAdresse } from "@/components/malica/adresse-du-compte";
 import { CadreArrivee, MalicaSourit } from "@/components/malica/cadre-arrivee";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EnTeteCabinet } from "@/components/malica/office-ui";
 import { usePme } from "@/components/malica/pme-context";
 import { RecapDuPaiement } from "@/components/malica/recap-du-paiement";
@@ -91,7 +92,7 @@ function BlocDuPayeur({
   const [matricule, setMatricule] = useState("");
   const [adresse, setAdresse] = useState("");
   const f = payeur.data;
-  if (!f) return null;
+  if (!f) return <LectureEnEchec lectures={[payeur]} ou={OU_CABINET} />;
   const manque = !f.complet;
   return (
     <section className="payeur" data-payeur aria-labelledby="payeur-titre">
@@ -192,7 +193,7 @@ function FactureA({
   const [matricule, setMatricule] = useState("");
   const [adresse, setAdresse] = useState("");
   const f = payeur.data;
-  if (!f) return null;
+  if (!f) return <LectureEnEchec lectures={[payeur]} ou={OU_SOCIETE} surface="societe" />;
   return (
     <>
       <div className="arv-payeur" data-payeur>
@@ -577,6 +578,11 @@ export function PayerEnLigneSociete() {
             </label>
           ) : null}
 
+          {prestataire && !cgv ? (
+            <p className="arv-msg" role="status">
+              {t("pme.payer.cgv.absentes")}
+            </p>
+          ) : null}
           {prestataire ? (
             <button
               type="button"
@@ -737,6 +743,12 @@ export function PayerEnLigneCabinet() {
             <div className="text-sm">
               <CaseDesCgv cgv={cgv} cochee={cgvAcceptees} cocher={accepterLesCgv} />
             </div>
+          ) : null}
+
+          {prestataire && !cgv ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("pme.payer.cgv.absentes")}
+            </p>
           ) : null}
 
           <ul className="space-y-2">

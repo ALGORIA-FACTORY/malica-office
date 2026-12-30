@@ -15,15 +15,15 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { CalendrierDesEcheances } from "@/components/malica/calendrier-des-echeances";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n, type MessageKey } from "@/i18n";
 import { regrouperParJour, tranchesDesEcheances } from "@/lib/echeances-par-jour";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { jourLocal } from "@/lib/lisible";
 import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
-import { jourLocal } from "@/lib/lisible";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
   staticData: { titre: "pme.nav.echeances" },
@@ -200,7 +200,17 @@ function PmeEcheances() {
   const prochaine = parJour.find((j) => !j.faites && j.premiere.status === "a_venir") ?? null;
   const libelle = (j: (typeof parJour)[number]) =>
     j.seule ?? t("pme.home.ech.groupe", { count: j.n });
-  const echec = derivation.error ?? echeances.error ?? null;
+  /*
+   * Le calendrier se prépare, puis se lit : quand la préparation a échoué, la relire relit aussi
+   * les échéances, qui en dépendent.
+   */
+  const preparation = {
+    ...derivation,
+    refetch: () => derivation.refetch().then(() => echeances.refetch()),
+  };
+  /** Préparées et lues : sans cela, l'écran ne conclut ni « aucune » ni « la prochaine ». */
+  const completes = derivation.isSuccess && echeances.isSuccess;
+  const enPanne = derivation.isError || echeances.isError;
 
   const jour = (iso: string) =>
     new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", timeZone: "UTC" }).format(
@@ -218,7 +228,7 @@ function PmeEcheances() {
    * « Aucune échéance dérivée du pack pour l'instant » pendant le chargement, avant
    * « 1 échéance dépassée ». En échec, la carte d'erreur parle seule.
    */
-  const phrase = !echeances.isSuccess
+  const phrase = !completes
     ? null
     : rows.length === 0
       ? t("pme.echeances.voice.empty")
@@ -279,9 +289,11 @@ function PmeEcheances() {
          * Le grand chiffre du dessin somme des dinars. Aucun montant n'est au
          * contrat : le chiffre est un `—` assumé, et le `<u>` le nomme.
          */}
-        <div className="chiffre">
-          —<u>{t("pme.echeances.sansMontant")}</u>
-        </div>
+        {enPanne ? null : (
+          <div className="chiffre">
+            —<u>{t("pme.echeances.sansMontant")}</u>
+          </div>
+        )}
 
         {/* Sa parole, dans la tranche. `.am` seulement si c'est vraiment dépassé. */}
         {phrase ? (
@@ -300,11 +312,7 @@ function PmeEcheances() {
           <span>{t("pme.echeances.source")}</span>
         </p>
 
-        {echec ? (
-          <div className="card" role="alert">
-            <p>{texteDeLErreur(echec, OU, t("common.error"))}</p>
-          </div>
-        ) : null}
+        <LectureEnEchec lectures={[preparation, echeances]} ou={OU} surface="societe" />
 
         {raison && FICHE_A_COMPLETER[raison] ? (
           <div className="card">
@@ -347,11 +355,11 @@ function PmeEcheances() {
         ) : null}
 
         <div className="ec-liste">
-          {echeances.isPending && !echec ? (
+          {echeances.isPending ? (
             <p className="regle">
               <span>{t("common.loading")}</span>
             </p>
-          ) : rows.length === 0 ? (
+          ) : rows.length === 0 && !completes ? null : rows.length === 0 ? (
             <div className="card">
               <p>{t("pme.echeances.empty")}</p>
             </div>
@@ -380,7 +388,9 @@ function PmeEcheances() {
                             ? t("pme.echeances.sous.deposee")
                             : retard
                               ? t("pme.echeances.sous.retard", { count: Math.abs(reste) })
-                              : t("pme.echeances.sous.avenir", { count: reste })}
+                              : reste === 0
+                                ? t("pme.home.ech.aujourdhui")
+                                : t("pme.echeances.sous.avenir", { count: reste })}
                         </span>
                         <OrigineDEcheance echeance={j.premiere} />
                         {/* Toutes les sociétés : chaque jour dit la sienne. */}

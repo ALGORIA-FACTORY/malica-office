@@ -67,7 +67,7 @@ export function Aide({
       {ouverte && typeof document !== "undefined"
         ? createPortal(
             <div
-              className="fixed inset-0 z-[60] flex flex-col justify-end bg-foreground/40"
+              className="fixed inset-0 z-[60] flex flex-col justify-end bg-voile"
               onClick={(e) => {
                 if (e.target === e.currentTarget) setOuverte(false);
               }}

@@ -27,7 +27,7 @@ const entree = (cle: string, taille: number) =>
 
 describe("le dépôt IndexedDB", () => {
   it("écrit, relit, garde les octets à travers une mise à jour, supprime", async () => {
-    const depot = creerDepotIdb();
+    const depot = creerDepotIdb("malica-file");
     const octets = new Blob([new Uint8Array([1, 2, 3])], { type: "application/pdf" });
     await depot.ecrire(entree("k1", 3), octets);
     await depot.ecrire(entree("k2", 5), new Blob([new Uint8Array(5)]));

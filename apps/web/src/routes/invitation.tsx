@@ -17,8 +17,10 @@ import { useEffect, useState } from "react";
 import { CadreConnexion } from "@/components/malica/cadre-connexion";
 import { BandeauDeLAdresse } from "@/components/malica/adresse-du-compte";
 import { CLE_DE_L_ADRESSE } from "@/hooks/use-adresse-du-compte";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useCleDuSecret } from "@/hooks/use-lien-d-app";
 import { useI18n } from "@/i18n";
+import { ouvrirLaSociete } from "@/lib/active-org";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -128,13 +130,14 @@ function Invitation({ ouverture }: { ouverture: number }) {
 
   const accepter = useMutation({
     mutationFn: () => office().identity.accepterInvitationParLien(jeton!),
-    onSuccess: () => {
+    onSuccess: ({ tenantId }) => {
       try {
         sessionStorage.removeItem(CLE);
       } catch {
         /* rien à ranger */
       }
       aRelire();
+      ouvrirLaSociete(tenantId);
       void navigate({ to: "/pme", replace: true });
     },
   });
@@ -162,14 +165,18 @@ function Invitation({ ouverture }: { ouverture: number }) {
         invitationId: null,
         cabinetTenantId: choisie!,
       }),
-    onSuccess: () => {
+    onSuccess: ({ cabinetTenantId }) => {
       try {
         sessionStorage.removeItem(CLE);
       } catch {
         /* rien à ranger */
       }
       aRelire();
-      void navigate({ to: "/cabinet/clients", replace: true });
+      void navigate({
+        to: "/cabinet/clients",
+        search: { societe: cabinetTenantId },
+        replace: true,
+      });
     },
   });
 
@@ -189,9 +196,10 @@ function Invitation({ ouverture }: { ouverture: number }) {
     inv && compte.data && inv.email.toLowerCase() !== compte.data.email?.toLowerCase();
 
   // Un lien qui n'ouvre rien ne s'annonce pas « Votre espace est prêt »
-  // (ANO-037) : le titre dit ce que le corps dit.
-  const introuvable =
-    jeton === null || Boolean(compte.data && (lue.isError || (lue.isSuccess && !inv)));
+  // (ANO-037) : le titre dit ce que le corps dit. Une lecture en panne n'est
+  // pas un lien mort : elle se dit et se relance.
+  const introuvable = jeton === null || Boolean(compte.data && lue.isSuccess && !inv);
+  const enPanne = [compte, lue].some((q) => q.isError && !q.data);
   const lienMort = introuvable || Boolean(inv && !inv.valable);
 
   let corps: React.ReactNode;
@@ -199,6 +207,8 @@ function Invitation({ ouverture }: { ouverture: number }) {
     corps = <p className="cx-sub">{t("common.loading")}</p>;
   } else if (introuvable) {
     corps = <p className="cx-sub">{t("invitation.introuvable")}</p>;
+  } else if (enPanne) {
+    corps = <LectureEnEchec lectures={[compte, lue]} ou="invitation" surface="societe" />;
   } else if (compte.isLoading || (compte.data && lue.isPending)) {
     corps = <p className="cx-sub">{t("common.loading")}</p>;
   } else if (!compte.data) {
@@ -223,7 +233,9 @@ function Invitation({ ouverture }: { ouverture: number }) {
         <p className="cx-sub">
           {inv.pourLaComptabilite
             ? t("invitation.comptabilite", { pme: inv.pme })
-            : t("invitation.dossier", { cabinet: inv.cabinet ?? "—", pme: inv.pme })}
+            : inv.pourUneEquipe
+              ? t("invitation.equipe", { par: inv.cabinet ?? inv.pme, pme: inv.pme })
+              : t("invitation.dossier", { cabinet: inv.cabinet ?? "—", pme: inv.pme })}
         </p>
         <p className="cx-sub">{t("invitation.adresse", { email: inv.email })}</p>
         {adresseDifferente ? (
@@ -259,7 +271,10 @@ function Invitation({ ouverture }: { ouverture: number }) {
                   {t("invitation.comptabilite.creer")}
                 </Link>
               </>
+            ) : mesOrgs.isPending ? (
+              <p className="cx-sub">{t("common.loading")}</p>
             ) : null}
+            <LectureEnEchec lectures={[mesOrgs]} ou="invitation : mandat" surface="societe" />
             {accepterLeMandat.isError ? (
               <p role="alert" className="cx-msg cx-err">
                 {texteDeLErreur(accepterLeMandat.error, "invitation : mandat", t("common.error"))}
@@ -306,8 +321,15 @@ function Invitation({ ouverture }: { ouverture: number }) {
       <div className="cx-form">
         <div className="cx-head">
           <p className="cx-kicker">{t("invitation.kicker")}</p>
+          {/* « Prêt » ne se dit que d'une invitation qu'on a pu lire. */}
           <h1 className="cx-title">
-            {t(lienMort ? "invitation.titreLienMort" : "invitation.titre")}
+            {t(
+              lienMort
+                ? "invitation.titreLienMort"
+                : enPanne
+                  ? "invitation.titrePanne"
+                  : "invitation.titre",
+            )}
           </h1>
         </div>
         {corps}

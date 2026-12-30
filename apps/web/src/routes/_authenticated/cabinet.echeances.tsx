@@ -15,14 +15,14 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, Plus } from "lucide-react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import { enregistrerUnFichier } from "@/capabilities/enregistrer-un-fichier";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { DeposerUnDocument } from "@/components/malica/deposer-un-document";
-import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState, MalicaNote } from "@/components/malica/office-ui";
 import { OrigineDEcheance } from "@/components/malica/origine-d-echeance";
 import {
@@ -43,7 +43,7 @@ import {
   useEcheancesDuPortefeuille,
 } from "@/lib/echeances-du-portefeuille";
 import { jourACompter } from "@/lib/echeances-par-jour";
-import { dateEnChiffres, jourLocal } from "@/lib/lisible";
+import { dateEnChiffres, echeanceEtPeriode, isoleEnLtr, jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { Echeance } from "@malica/socle/ports/repositories";
 
@@ -66,6 +66,8 @@ export const Route = createFileRoute("/_authenticated/cabinet/echeances")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  validateSearch: (s: Record<string, unknown>): { client?: string } =>
+    typeof s["client"] === "string" ? { client: s["client"] } : {},
   component: CabinetEcheances,
 });
 
@@ -82,8 +84,8 @@ function CabinetEcheances() {
   const { t, locale } = useI18n();
   const { org } = useCabinet();
   const qc = useQueryClient();
-  const dossierCourant = useDossierCourant();
-  const [choisi, setChoisi] = useState<string | null>(() => dossierCourant?.id ?? null);
+  const demande = Route.useSearch().client;
+  const naviguer = useNavigate({ from: Route.fullPath });
   const [toutVoir, setToutVoir] = useState(false);
   const [touchees, setTouchees] = useState<ReadonlySet<string>>(() => new Set());
   /** L'échéance ouverte à côté : sa base légale, son dépôt, ses gestes. */
@@ -101,6 +103,14 @@ function CabinetEcheances() {
     () => new Map((clients.data ?? []).map((c) => [c.tenantId, c.name] as const)),
     [clients.data],
   );
+
+  /*
+   * Le client choisi vit dans l'adresse ; sans choix, ou hors du portefeuille, tous les clients. Il
+   * filtre tout ce qui est dessous, et ne touche pas au dossier courant des livres.
+   */
+  const dossier = demande !== undefined && noms.has(demande) ? demande : null;
+  const choisirLeDossier = (id: string | null) =>
+    void naviguer({ search: id === null ? {} : { client: id } });
 
   const { derivation, echeances } = useEcheancesDuPortefeuille(org.id, ids);
 
@@ -121,17 +131,19 @@ function CabinetEcheances() {
   const rows = useMemo(() => {
     const nom = (id: string) => noms.get(id) ?? "";
     return (echeances.data ?? [])
-      .slice()
+      .filter((e) => dossier === null || e.tenantId === dossier)
       .sort((a, b) =>
         a.dueDate === b.dueDate
           ? nom(a.tenantId).localeCompare(nom(b.tenantId))
           : a.dueDate.localeCompare(b.dueDate),
       );
-  }, [echeances.data, noms]);
+  }, [echeances.data, noms, dossier]);
 
   const { enRetard, sousSept } = echeancesUrgentes(rows, today);
   const faites = rows.filter((e) => e.status === "fait");
-  const manques = (derivation.data ?? []).filter((d) => d.raison !== null);
+  const manques = (derivation.data ?? []).filter(
+    (d) => d.raison !== null && (dossier === null || d.tenantId === dossier),
+  );
 
   /*
    * Le tableau montre ce qui presse : le retard, les sept jours, à défaut la
@@ -153,14 +165,15 @@ function CabinetEcheances() {
     marquer.mutate({ id: e.id, fait: e.status !== "fait" }, { onSuccess: () => setOuverte(null) });
   };
 
-  // Ce qui a échoué se dit ; une requête muette laisserait croire à un calendrier vide.
-  const echec = [clients, derivation, echeances].find((q) => q.isError)?.error ?? null;
+  // Sans lecture, ni compte ni liste vide : une requête muette laisserait croire qu'il n'y a rien.
+  const lues = clients.data !== undefined && (ids.length === 0 || echeances.data !== undefined);
+  const compte = (n: number) => (lues ? n : "—");
 
   useMalicaPanel(
     <MalicaNote kicker={t("cab.echeances.panel.kicker")}>
-      {t("cab.echeances.panel", { late: enRetard.length, week: sousSept.length })}
+      {lues ? t("cab.echeances.panel", { late: enRetard.length, week: sousSept.length }) : null}
     </MalicaNote>,
-    [enRetard.length, sousSept.length, locale],
+    [lues, enRetard.length, sousSept.length, locale],
   );
 
   /** L'état d'une échéance : son mot et son ton, comme les pastilles de la maquette. */
@@ -190,15 +203,9 @@ function CabinetEcheances() {
     if (d === 0) return t("cab.echeances.jour");
     return d < 0 ? t("cab.echeances.jplus", { days: -d }) : t("cab.echeances.jmoins", { days: d });
   };
-  const obligation = (e: Echeance) => (e.period ? `${e.label} · ${e.period}` : e.label);
+  const obligation = (e: Echeance) => echeanceEtPeriode(e.label, e.period);
 
   const listeDesClients = (clients.data ?? []).map((c) => ({ id: c.tenantId, nom: c.name }));
-  const dossier = choisi && noms.has(choisi) ? choisi : (ids[0] ?? null);
-  const choisirLeDossier = (id: string) => {
-    setChoisi(id);
-    const c = (clients.data ?? []).find((x) => x.tenantId === id);
-    if (c) ecrireDossierCourant({ id: c.tenantId, name: c.name });
-  };
   const ouvrirLeDepot = (clientId: string, echeanceId: string | null) => {
     setAnnonce(null);
     setOuverte(null);
@@ -242,6 +249,7 @@ function CabinetEcheances() {
             clients={listeDesClients}
             courant={dossier}
             onChoisir={choisirLeDossier}
+            onTous={() => choisirLeDossier(null)}
           />
         </div>
         <div className="cb-livre-gestes">
@@ -253,6 +261,7 @@ function CabinetEcheances() {
           >
             {t("cab.echeances.calendrier")}
           </button>
+          {/* Tous les clients : le dépôt part de la ligne choisie, jamais d'un client supposé. */}
           {dossier ? (
             <button
               type="button"
@@ -269,28 +278,29 @@ function CabinetEcheances() {
 
       <TuilesDuLivre
         tuiles={[
-          { cle: "total", intitule: t("cab.echeances.kpi.total"), valeur: rows.length },
+          { cle: "total", intitule: t("cab.echeances.kpi.total"), valeur: compte(rows.length) },
           {
             cle: "late",
             intitule: t("cab.echeances.kpi.late"),
-            valeur: enRetard.length,
+            valeur: compte(enRetard.length),
             ton: "ko",
           },
           {
             cle: "week",
             intitule: t("cab.echeances.kpi.week"),
-            valeur: sousSept.length,
+            valeur: compte(sousSept.length),
             ton: "am",
           },
-          { cle: "done", intitule: t("cab.echeances.kpi.done"), valeur: faites.length, ton: "ok" },
+          {
+            cle: "done",
+            intitule: t("cab.echeances.kpi.done"),
+            valeur: compte(faites.length),
+            ton: "ok",
+          },
         ]}
       />
 
-      {echec ? (
-        <p role="alert" className="cb-note" data-ton="ko">
-          {texteDeLErreur(echec, OU, t("common.error"))}
-        </p>
-      ) : null}
+      <LectureEnEchec lectures={[clients, derivation, echeances]} ou={OU} />
       {exporter.isError ? (
         <p role="alert" className="cb-note" data-ton="ko">
           {texteDeLErreur(exporter.error, OU, t("common.error"))}
@@ -304,8 +314,8 @@ function CabinetEcheances() {
 
       {chargement ? (
         <p className="cb-note">{t("common.loading")}</p>
-      ) : rows.length === 0 ? (
-        <EmptyState>{t("cab.echeances.empty")}</EmptyState>
+      ) : !lues ? null : rows.length === 0 ? (
+        <EmptyState>{t(dossier ? "cab.echeances.vide.client" : "cab.echeances.empty")}</EmptyState>
       ) : (
         <>
           <TableauDuLivre
@@ -356,7 +366,9 @@ function CabinetEcheances() {
           lede={
             <>
               {nomDe(ouverte.tenantId)}
-              {ouverte.period ? ` · ${t("cab.echeances.periode", { period: ouverte.period })}` : ""}
+              {ouverte.period
+                ? ` · ${t("cab.echeances.periode", { period: isoleEnLtr(ouverte.period) })}`
+                : ""}
             </>
           }
           refus={marquer.isError ? texteDeLErreur(marquer.error, OU, t("common.error")) : null}

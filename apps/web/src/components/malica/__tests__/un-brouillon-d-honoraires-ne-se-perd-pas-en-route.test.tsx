@@ -90,6 +90,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           ],
         }),
         referential: depot({ activePack: async () => null }),
+        acces: depot({ monAcces: async () => ({ droits: ["honoraires.facturer"] }) }),
       } as Record<string, unknown>,
       { get: (c, n: string) => c[n] ?? depot({}) },
     ),
