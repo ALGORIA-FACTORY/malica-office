@@ -66,6 +66,15 @@ describe("les consignes de Malica", { skip: !ADRESSE }, () => {
       assert.ok(assistant.includes(`\n${titre}\n`), titre);
   });
 
+  it("appliquent aux faits passés la loi nouvelle qui adoucit une amende, et n'ajoutent pas de doute", () => {
+    const taux = assistant.split("LE TAUX DU JOUR DE L'OPÉRATION\n")[1]!.split("\n\n")[0]!;
+    assert.match(taux, /Une amende suit une autre règle/);
+    assert.match(taux, /profite aux faits antérieurs qui ne sont pas jugés définitivement/);
+    assert.match(taux, /article 34 de la Constitution du 25 juillet 2022/);
+    assert.match(taux, /Une loi plus sévère ne vaut que pour l'avenir/);
+    assert.match(taux, /tu n'ajoutes pas de doute sur une règle que tu appliques/);
+  });
+
   it("couvrent le travail, les conventions collectives et les métiers", () => {
     assert.match(assistant, /droit tunisien, fiscal, social et des métiers/);
     assert.match(conseil, /Le droit du travail et de la sécurité sociale/);
