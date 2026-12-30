@@ -5,6 +5,7 @@
     "(^|\\n)\\W*à faire\\W*(\\n|:|$)",
     "non vérifi[ée]",
     "(consult|adress|rapproch|voi[rst])\\S*[^.\\n]{0,30} expert-comptable",
+    "fai(te)?s[^.\\n]{0,20} vérifier",
     "peu[tx]\\S* faire des erreurs"
   ],
   "cas": [

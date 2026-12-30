@@ -111,6 +111,18 @@ describe("les consignes de Malica", { skip: !ADRESSE }, () => {
     assert.match(fiscal, /celle que tu retiens et pourquoi/);
   });
 
+  it("l'assiette d'une retenue se lit avant le calcul, et rien n'est laissé à vérifier à la personne", () => {
+    const fiscal = partie("fiscal");
+    assert.match(fiscal, /hors TVA ou TVA comprise\. Tu ne calcules pas avant de l'avoir lue/);
+    assert.match(fiscal, /celle de l'impôt et celle de la TVA elle-même/);
+    assert.match(fiscal, /tu ne demandes jamais à la personne de le faire vérifier/);
+  });
+
+  it("une écriture porte ses numéros de compte, et une action impossible se dit d'abord", () => {
+    assert.match(partie("comptable"), /un numéro de compte sur chaque ligne\. Tu les prends dans/);
+    assert.match(partie("garde_fous"), /se dit dès la première phrase : « Je ne peux pas/);
+  });
+
   it("une amende adoucie depuis profite aux faits antérieurs, sans doute ajouté", () => {
     const taux = partie("fiscal").split("LE TAUX DU JOUR DE L'OPÉRATION\n")[1]!.split("\n\n")[0]!;
     assert.match(taux, /Une amende suit une autre règle/);

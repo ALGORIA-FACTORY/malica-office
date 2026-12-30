@@ -304,7 +304,8 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "Rend le texte officiel, son état (en vigueur, abrogé, remplacé, suspendu) avec sa preuve, ce que les lois " +
       "postérieures y ont changé, y compris ce qui n'est pas encore applicable, et les notes communes qui le commentent. " +
       "À utiliser après conseil_fiscal quand un extrait est partiel, quand un texte en désigne un autre, ou quand la " +
-      "personne cite un article. Un texte long s'ouvre par parties : demande les suivantes avec `partie`.",
+      "personne cite un article. Dans un texte long (une note commune, une annexe), dis ce que tu y cherches avec " +
+      "`cherche` : tu lis le bon passage du premier coup. Sans lui, il s'ouvre par parties : demande les suivantes avec `partie`.",
     input_schema: {
       type: "object",
       properties: {
@@ -321,6 +322,12 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
           type: "string",
           pattern: "^\\d{4}-\\d{2}-\\d{2}$",
           description: "La date à laquelle lire le texte, AAAA-MM-JJ. Aujourd'hui par défaut.",
+        },
+        cherche: {
+          type: "string",
+          description:
+            "Ce que tu cherches dans ce texte, en quelques mots : « assiette de la retenue, TVA comprise, exemple ». " +
+            "Un texte long rend alors les passages qui en parlent.",
         },
         partie: { type: "integer", minimum: 1, description: "1 par défaut." },
       },
@@ -573,6 +580,7 @@ const ETAPES: Readonly<Record<string, MessageKey>> = {
   releves_bancaires: "pme.assistant.outil.releves_bancaires",
   etat_du_stock: "pme.assistant.outil.etat_du_stock",
   balance_comptable: "pme.assistant.outil.balance_comptable",
+  plan_comptable: "pme.assistant.outil.plan_comptable",
   immobilisations: "pme.assistant.outil.immobilisations",
   retenues_du_mois: "pme.assistant.outil.retenues_du_mois",
   fiche_du_dossier: "pme.assistant.outil.fiche_du_dossier",
@@ -2282,14 +2290,23 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
         .regex(/^\d{4}-\d{2}-\d{2}$/)
         .optional(),
       partie: z.number().int().min(1).optional(),
+      cherche: z.string().trim().min(1).max(300).optional(),
     })
     .safeParse(brut);
   if (!e.success) return erreur("corpus est obligatoire ; date_effet au format AAAA-MM-JJ.");
-  const { corpus, numero, date_effet, partie } = e.data;
+  const { corpus, numero, date_effet, partie, cherche } = e.data;
   const jour = date_effet ?? ctx.aujourdhui;
   if (numero === undefined) return sommaireOuvert(ctx, corpus, jour, partie ?? 1);
   const ouvert = await ctx.api.rpc<TexteOuvert | null>("corpus", "ouvrirLeTexte", [
-    { jurisdiction: ctx.organisation.jurisdiction, corpus, numero, jour, partie: partie ?? 1 },
+    {
+      jurisdiction: ctx.organisation.jurisdiction,
+      corpus,
+      numero,
+      jour,
+      partie: partie ?? 1,
+      // Une partie demandée se rend telle quelle.
+      ...(cherche && partie === undefined ? { cherche } : {}),
+    },
   ]);
   if (!ouvert) {
     const existe = (await lireLeSommaire(ctx, corpus, jour, 1)).total;
@@ -2301,7 +2318,7 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
             "Vérifie le code, ou pose la question à conseil_fiscal : il rend les codes des textes du sujet.",
     );
   }
-  const { passage: p, partie: rendue, parties } = ouvert;
+  const { passage: p, partie: rendue, parties, choisis } = ouvert;
   const nom = await nomDuCorpus(ctx, p.corpus);
   // Une date postérieure au jour demandé : le texte existe, il ne s'applique pas encore.
   const aVenir = p.validFrom !== null && p.validFrom > jour;
@@ -2309,12 +2326,12 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
     `${p.corpus} art. ${p.numero}, version du ${p.validFrom ? `${jourEnClair(p.validFrom, ctx.locale)} (${p.validFrom})` : "?"}` +
     `${p.validTo ? ` au ${p.validTo}` : ""}, texte en ${p.langue}, lecture ${p.provenance}` +
     `${aVenir ? " — À VENIR : pas encore applicable au jour demandé" : ""}` +
-    `${parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
+    `${choisis ? ` — les passages qui parlent de « ${cherche} », sur ${parties} parties` : parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
   return {
     ok: true,
     sources: [
       {
-        cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${rendue}`,
+        cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${choisis ? plat(cherche) : rendue}`,
         genre: "article",
         titre: `${nom}, article ${p.numero}${p.validFrom ? ` — ${jourEnClair(p.validFrom, ctx.locale)}` : ""}`,
         titreLu: nomDeLArticle(ctx.locale, nom, p.numero),

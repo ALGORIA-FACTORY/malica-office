@@ -553,6 +553,24 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     assert.equal(`${un?.passage.texte}${deux?.passage.texte}`, `Champ fermenté. ${LONG}`);
   });
 
+  it("un texte long se cherche : le passage qui porte le mot sort, sans tout le reste", async () => {
+    const chercherDans = async (cherche: string) =>
+      (await corpus.ouvrirLeTexte(db as unknown as Parameters<typeof corpus.ouvrirLeTexte>[0], {
+        jurisdiction: "TN",
+        corpus: "ESSAI-CODE",
+        numero: "88",
+        jour: JOUR,
+        cherche,
+      }))!;
+    const trouve = await chercherDans("un champ de houblon");
+    assert.equal(trouve.choisis, true);
+    assert.match(trouve.passage.texte, /^Champ fermenté\./);
+    assert.ok(trouve.passage.texte.length < LONG.length / 4);
+    const rien = await chercherDans("brasserie");
+    assert.equal(rien.choisis, undefined);
+    assert.equal(rien.partie, 1);
+  });
+
   it("le décret-loi de novembre 2022 et le recueil portent leur nom, sous le code de leurs articles", async () => {
     const { rows } = await db.query<{ code: string; nom_fr: string | null }>(
       `select code, nom_fr from legal.corpus_noms
