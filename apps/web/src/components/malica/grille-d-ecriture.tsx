@@ -15,6 +15,7 @@ import { flushSync } from "react-dom";
 import { ListeDesComptes, SaisieDeCompte } from "@/components/malica/saisie-compte";
 import { useI18n } from "@/i18n";
 import { montant, placeDansLaSaisie } from "@/lib/lisible";
+import { resteDansLeChamp } from "@/lib/utils";
 
 /** Une seule liste du plan pour l'écran. */
 const LISTE_DES_COMPTES = "plan-de-l-ecriture";
@@ -285,7 +286,8 @@ function MontantSaisi({
       onClick={entrer}
       onKeyDown={entrer}
       onContextMenu={entrer}
-      onBlur={() => {
+      onBlur={(e) => {
+        if (resteDansLeChamp(e)) return;
         auPointeur.current = false;
         setDedans(false);
       }}
