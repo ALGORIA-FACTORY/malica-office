@@ -452,6 +452,24 @@ describe("ce que le client a retenu", () => {
     });
   });
 
+  it("l'assiette se vide pour en taper une autre, et reprend le calcul si on la quitte vide", async () => {
+    await ouvrirLeFormulaire();
+    fireEvent.click(await screen.findByLabelText("cab.hono.retenue"));
+    await screen.findByText("824,016 TND");
+    const assiette = () => screen.getByLabelText<HTMLInputElement>("cab.hono.retenue.assiette");
+    fireEvent.change(assiette(), { target: { value: "" } });
+    expect(assiette().value).toBe("");
+    fireEvent.blur(assiette());
+    expect(assiette().value).toBe("848.470");
+    fireEvent.change(assiette(), { target: { value: "" } });
+    fireEvent.change(assiette(), { target: { value: "500" } });
+    await waitFor(() =>
+      expect(appels.calculer.mock.lastCall![0]).toMatchObject({
+        retenues: [{ code: "IR_3", assiette: "500" }],
+      }),
+    );
+  });
+
   it("aucune retenue possible : le formulaire n'en parle pas", async () => {
     rendre();
     appels.calculer.mockResolvedValue({

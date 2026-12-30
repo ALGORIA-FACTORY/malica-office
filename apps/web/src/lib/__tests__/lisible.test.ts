@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   jourDeLaPiece,
   montantASaisir,
+  placeDansLaSaisie,
   compteDuBadge,
   dateEnChiffres,
   echeanceEtPeriode,
@@ -267,6 +268,20 @@ describe("un montant proposé dans un champ", () => {
     expect(montantASaisir("1190.00", "fr")).toBe("1190,00");
     for (const l of ["fr", "en", "ar", "ar-TN"])
       expect(saisieDecimale(montantASaisir("1190.00", l))).toBe("1190.00");
+  });
+});
+
+describe("le curseur d'un montant affiché, reporté sur le montant saisi", () => {
+  it("reste après le même chiffre, dans les trois langues", () => {
+    for (const l of ["fr", "en", "ar"]) {
+      const affiche = montant("1234567.5", l);
+      const places = [0, 1, 5, 9, 10, 11].map((p) => placeDansLaSaisie(affiche, "1234567,5", p, l));
+      expect(places).toEqual([0, 1, 4, 7, 8, 9]);
+    }
+  });
+
+  it("compte aussi les espaces que la personne a tapées", () => {
+    expect(placeDansLaSaisie("1\u00a0500,5", "1 500,5", 5, "fr")).toBe(5);
   });
 });
 
