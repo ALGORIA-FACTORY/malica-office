@@ -14,6 +14,9 @@
  *     marie à UNE ligne de frais du même jour quand son montant est exactement celui des frais
  *     multipliés par UN taux du pack, arrondi à l'unité de la devise. Les deux lignes prennent
  *     alors ce code. Dans le doute (deux frais, deux taux, aucun), rien n'est marié ;
+ *   - une TVA dont le libellé ne nomme aucune commission n'est un frais qu'à côté de commissions du
+ *     même jour, et moindre qu'elles : sinon c'est peut-être celle que l'on doit à l'État, et la
+ *     ligne reste une question ;
  *   - un frais sans TVA prouvée garde sa reconnaissance, sans code de taxe : le régime que la
  *     comptabilité a dit pour ce libellé (`regime`), sinon rien — c'est au comptable de choisir.
  *
@@ -31,6 +34,8 @@ export interface LibelleDeFrais {
   grandeur: string;
   /** Le code de taxe d'un frais quand aucune TVA ne le prouve ; nul : il se prouve. */
   regime: string | null;
+  /** Le libellé ne suffit pas : la ligne n'est un frais qu'à côté d'une commission du même jour. */
+  avecUnFraisDuJour?: boolean;
 }
 
 /** Un taux de TVA du pack en vigueur à la date des lignes. */
@@ -70,6 +75,22 @@ export function reconnaitre<M extends { motif: string | null }>(
 }
 
 /**
+ * Un libellé reconnu est-il bien un frais ? `fraisDuJour` : les montants des commissions et agios du
+ * même jour. Un montant non lu ne contredit rien.
+ */
+export function estUnFrais(
+  libelle: Pick<LibelleDeFrais, "avecUnFraisDuJour">,
+  montant: string | null,
+  fraisDuJour: readonly (string | null)[],
+): boolean {
+  if (!libelle.avecUnFraisDuJour) return true;
+  if (fraisDuJour.length === 0) return false;
+  const lus = fraisDuJour.filter((m) => m !== null);
+  if (montant === null || lus.length < fraisDuJour.length) return true;
+  return D(montant).lt(lus.reduce((somme, m) => somme.plus(D(m)), D(0)));
+}
+
+/**
  * Les codes des taux qui, appliqués aux frais, donnent la TVA imprimée à l'arrondi près : l'écart
  * ne dépasse pas une demi-unité de la devise. Le mode d'arrondi de la banque n'est pas supposé.
  */
@@ -91,18 +112,31 @@ function tauxQuiProuvent(
     .map((t) => t.code);
 }
 
-/** Les frais que portent les lignes, mariés quand rien n'est ambigu. Les libellés vont par rang. */
+/**
+ * Les frais que portent les lignes, mariés quand rien n'est ambigu. Les libellés vont par rang.
+ * `releve` : toutes les lignes des mêmes jours, celles déjà inscrites comprises.
+ */
 export function fraisDesLignes(
   lignes: readonly BankLine[],
   libelles: readonly LibelleDeFrais[],
   taux: readonly TauxDeTva[],
   decimales: number,
+  releve: readonly BankLine[] = lignes,
 ): FraisDeLigne[] {
-  const reconnues = lignes.flatMap((l) => {
-    if (!D(l.montant).isNegative()) return [];
-    const lib = reconnaitre(l, libelles);
-    return lib ? [{ ligne: l, lib, montant: D(l.montant).abs().toString() }] : [];
-  });
+  const sorties = (de: readonly BankLine[]) =>
+    de.flatMap((l) => {
+      if (!D(l.montant).isNegative()) return [];
+      const lib = reconnaitre(l, libelles);
+      return lib ? [{ ligne: l, lib, montant: D(l.montant).abs().toString() }] : [];
+    });
+  const temoins = sorties(releve).filter((r) => r.lib.grandeur !== GRANDEUR_TVA);
+  const reconnues = sorties(lignes).filter((r) =>
+    estUnFrais(
+      r.lib,
+      r.montant,
+      temoins.filter((x) => x.ligne.at === r.ligne.at).map((x) => x.montant),
+    ),
+  );
   const frais = reconnues.filter((r) => r.lib.grandeur !== GRANDEUR_TVA);
   const tvas = reconnues.filter((r) => r.lib.grandeur === GRANDEUR_TVA);
 
