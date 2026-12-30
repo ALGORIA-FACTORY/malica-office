@@ -151,7 +151,12 @@ function dateLisible(iso: string | null, locale: string): string {
   );
 }
 
-/** « En vigueur au 8 novembre 2026 : CIRPPIS art. 52 (version du 1 janvier 2026). » */
+/**
+ * « En vigueur au 8 novembre 2026 : CIRPPIS art. 52 (version du 1 janvier 2026). »
+ *
+ * Un article dont le corpus n'établit pas l'état se nomme à part : le ranger sous « en vigueur »
+ * affirmerait ce que personne n'a vérifié.
+ */
 export function mentionDeVigueur(
   jour: string,
   sources: readonly SourceAffichee[],
@@ -161,17 +166,37 @@ export function mentionDeVigueur(
   const articles = sources.filter(
     (s) => s.type === "article" && !(s.validFrom && s.validFrom > jour),
   );
-  if (articles.length === 0) return null;
-  const liste = articles
-    .map((s) =>
-      texte(locale, "pme.conseil.cite.version", {
-        texte: s.nom ?? s.corpus,
-        numero: s.numero ?? "",
-        date: dateLisible(s.validFrom, locale),
-      }),
-    )
-    .join(" ; ");
-  return texte(locale, "pme.conseil.cite.enVigueurAu", { date: dateLisible(jour, locale), liste });
+  const phrase = (
+    cle: "pme.conseil.cite.enVigueurAu" | "pme.conseil.cite.etatNonEtabli",
+    cites: readonly SourceAffichee[],
+  ) =>
+    cites.length === 0
+      ? []
+      : [
+          texte(locale, cle, {
+            date: dateLisible(jour, locale),
+            liste: cites
+              .map((s) =>
+                texte(locale, "pme.conseil.cite.version", {
+                  texte: s.nom ?? s.corpus,
+                  numero: s.numero ?? "",
+                  date: dateLisible(s.validFrom, locale),
+                }),
+              )
+              .join(" ; "),
+          }),
+        ];
+  const phrases = [
+    ...phrase(
+      "pme.conseil.cite.enVigueurAu",
+      articles.filter((s) => s.vigueurEtablie),
+    ),
+    ...phrase(
+      "pme.conseil.cite.etatNonEtabli",
+      articles.filter((s) => !s.vigueurEtablie),
+    ),
+  ];
+  return phrases.length > 0 ? phrases.join(" ") : null;
 }
 
 /** Le message de l'erreur « le dossier n'a pas de juridiction » : la panne se reconnaît à lui. */

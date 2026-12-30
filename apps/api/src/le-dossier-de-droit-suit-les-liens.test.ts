@@ -305,6 +305,107 @@ describe("le dossier de droit", { skip: !ADRESSE }, () => {
     assert.equal(regle?.entier, true);
   });
 
+  it("un texte qui n'existe qu'en arabe se trouve par son nom français", async () => {
+    await db.query("reset role");
+    await db.query("savepoint entete");
+    await db.query(
+      `update legal.chunks c set entete = 'Convention des malteries, article 9'
+         from legal.article_versions v join legal.articles a on a.id = v.article_id
+        where v.id = c.article_version_id and a.corpus = 'ESSAI-CODE' and a.numero = '9'`,
+    );
+    await db.query("set local role authenticated");
+    const dossier = await chercher(["malterie"], { liensMax: 0 });
+    assert.ok(trouver(dossier, "ESSAI-CODE", "9"));
+    await db.query("rollback to savepoint entete");
+  });
+
+  const BASE = () => db as unknown as Parameters<typeof corpus.rechercherHybride>[0];
+
+  it("la question nomme son sujet : les textes entiers qui en traitent sont dits", async () => {
+    await db.query("reset role");
+    await db.query("savepoint sujet");
+    await db.query(
+      `insert into legal.corpus_noms (code, nom_fr, famille, porte_le_droit, ordre_de_lecture)
+       values ('ESSAI-NC-2023', 'note sur l''art du brasseur', 'doctrine', false, 5)`,
+    );
+    await db.query(
+      `update legal.corpus_noms set nom_fr = 'loi sur la fabrication de la bière' where code = 'ESSAI-LF-2022'`,
+    );
+    await db.query("set local role authenticated");
+    const textes = await corpus.textesDuSujet(BASE(), {
+      jurisdiction: "TN",
+      question: "Que dit la loi de la zymurgie ?",
+      mots: [],
+    });
+    assert.deepEqual(
+      textes.map((t) => [t.code, t.articles]),
+      [["ESSAI-LF-2022", 1]],
+    );
+    // Un mot rare d'un nom désigne son texte ; un mot que beaucoup de noms portent n'en désigne aucun.
+    const parLesMots = async (question: string, mots: string[]) =>
+      (await corpus.textesDuSujet(BASE(), { jurisdiction: "TN", question, mots })).map(
+        (t) => t.code,
+      );
+    assert.deepEqual(await parLesMots("Une bière ?", ["bière"]), ["ESSAI-LF-2022"]);
+    assert.deepEqual(await parLesMots("Le pays", ["pays"]), []);
+    await db.query("rollback to savepoint sujet");
+    assert.deepEqual(
+      await corpus.textesDuSujet(BASE(), { jurisdiction: "TN", question: "Bonjour", mots: [] }),
+      [],
+    );
+  });
+
+  it("le sommaire rend chaque article une fois, dans l'ordre des numéros, avec ses premiers mots", async () => {
+    const s = await corpus.sommaireDuTexte(BASE(), {
+      jurisdiction: "TN",
+      corpus: "essai-code",
+      jour: JOUR,
+    });
+    const numeros = s.articles.map((a) => a.numero);
+    assert.equal(
+      s.total,
+      new Set(TEXTES.filter((t) => t.corpus === "ESSAI-CODE").map((t) => t.numero)).size,
+    );
+    assert.deepEqual(numeros.slice(0, 5), ["7", "9", "12", "13 bis", "21"]);
+    assert.equal(s.articles[0]!.debut, "La zythomachie est taxée à 19 %.");
+    assert.equal(s.articles.find((a) => a.numero === "88")!.debut.length, 90);
+    const absent = await corpus.sommaireDuTexte(BASE(), {
+      jurisdiction: "TN",
+      corpus: "ABSENT",
+      jour: JOUR,
+    });
+    assert.deepEqual(absent, { total: 0, articles: [], partie: 1, parties: 1 });
+  });
+
+  it("un code entier, ses espaces rendus propres, se lit dans l'ordre malgré plus de neuf articles", async () => {
+    await db.query("reset role");
+    await db.query("savepoint sommaire");
+    await db.query(
+      `with a as (insert into legal.articles (jurisdiction, corpus, numero, statut)
+                  select 'TN', 'ESSAI-LONG', n::text, 'indetermine' from generate_series(1, 151) n returning id, numero)
+       insert into legal.article_versions
+         (article_id, version_num, valid_from, edition_min, texte_fr, langue_faisant_foi, extraction_confiance, source_sha256)
+       select id, 1, '2026-01-01', 2026, E'Les  assesseurs\n siègent.', 'ar', 'verbatim', repeat('0', 64) from a`,
+    );
+    await db.query("set local role authenticated");
+    const lire = (partie: number) =>
+      corpus.sommaireDuTexte(BASE(), {
+        jurisdiction: "TN",
+        corpus: "ESSAI-LONG",
+        jour: JOUR,
+        partie,
+      });
+    const une = await lire(1);
+    assert.deepEqual([une.total, une.parties, une.articles.length], [151, 2, 150]);
+    assert.equal(une.articles[9]!.numero, "10");
+    assert.equal(une.articles[0]!.debut, "Les assesseurs siègent.");
+    assert.deepEqual(
+      (await lire(2)).articles.map((a) => a.numero),
+      ["151"],
+    );
+    await db.query("rollback to savepoint sommaire");
+  });
+
   it("le mot de tous les jours trouve le texte qui emploie le mot de la loi, et l'inverse", async () => {
     await db.query("reset role");
     await db.query("savepoint glossaire");
