@@ -110,6 +110,15 @@ describe("les consignes de Malica", { skip: !ADRESSE }, () => {
     assert.match(fiscal, /celle que tu retiens et pourquoi/);
   });
 
+  it("une amende adoucie depuis profite aux faits antérieurs, sans doute ajouté", () => {
+    const taux = partie("fiscal").split("LE TAUX DU JOUR DE L'OPÉRATION\n")[1]!.split("\n\n")[0]!;
+    assert.match(taux, /Une amende suit une autre règle/);
+    assert.match(taux, /profite aux faits antérieurs qui ne sont pas jugés définitivement/);
+    assert.match(taux, /article 34 de la Constitution du 25 juillet 2022/);
+    assert.match(taux, /Une loi plus sévère ne vaut que pour l'avenir/);
+    assert.match(taux, /tu n'ajoutes pas de doute sur une règle que tu appliques/);
+  });
+
   it("le conseil cité couvre le travail, les conventions collectives et les métiers", () => {
     assert.match(partie("social"), /la convention collective du secteur/);
     assert.match(conseil, /Le droit du travail et de la sécurité sociale/);
