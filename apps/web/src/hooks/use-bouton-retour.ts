@@ -14,11 +14,17 @@ const OU_L_ON_QUITTE = new Set([
   "/",
   "/pme",
   "/office",
+  "/cabinet",
+  "/tour",
   "/auth",
   "/reinitialiser",
   "/invitation",
   "/confirmer-adresse",
 ]);
+
+/** L'accueil de l'espace où l'on est : un écran ouvert par un lien n'a rien derrière lui. */
+const accueilDe = (chemin: string) =>
+  /^\/cabinet\//.test(chemin) ? "/cabinet" : /^\/tour\//.test(chemin) ? "/tour" : "/pme";
 
 export function useBoutonRetour(): void {
   const router = useRouter();
@@ -32,7 +38,7 @@ export function useBoutonRetour(): void {
         const devantLaPorte = pathname === "/auth" && !("suite" in search);
         if (!devantLaPorte && router.history.canGoBack()) router.history.back();
         else if (OU_L_ON_QUITTE.has(pathname)) coque().app.quitter();
-        else void router.navigate({ to: "/pme", replace: true });
+        else void router.navigate({ to: accueilDe(pathname), replace: true });
       }),
     [router],
   );

@@ -414,10 +414,7 @@ function ChoixDeLOffre({
           >
             <span className="block text-[13px] font-medium">{String(o["libelle"])}</span>
             <span
-              className={cn(
-                "block text-[11.5px]",
-                choisie === o.code ? "opacity-80" : "text-muted-foreground",
-              )}
+              className={cn("block text-[11.5px]", choisie !== o.code && "text-muted-foreground")}
             >
               {comprend.join(" · ")}
             </span>

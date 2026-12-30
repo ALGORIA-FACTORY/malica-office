@@ -101,9 +101,7 @@ function DemandesDesSocietes() {
               onClick={() => setFamille(f.cle)}
             >
               {t(f.libelle)}{" "}
-              {compte[f.cle] === null ? null : (
-                <span className="num opacity-70">{compte[f.cle]}</span>
-              )}
+              {compte[f.cle] === null ? null : <span className="num">{compte[f.cle]}</span>}
             </button>
           ))}
         </div>

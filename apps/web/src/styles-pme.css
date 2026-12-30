@@ -1813,7 +1813,7 @@
 [data-surface="pme"] [data-ecran="charges"] .sgs button{flex:none;border:0;cursor:pointer;font-family:inherit;font-size:.8125rem;font-weight:500; padding:.5rem .875rem;border-radius:999px;background:var(--d2);color:var(--t2);white-space:nowrap; display:inline-flex;align-items:center;gap:.4375rem;transition:background .18s,color .18s}
 @media (hover: hover) and (pointer: fine){[data-surface="pme"] [data-ecran="charges"] .sgs button:hover{background:#ECEEEE}}
 [data-surface="pme"] [data-ecran="charges"] .sgs button.on{background:var(--acc);color:var(--on-acc);font-weight:600}
-[data-surface="pme"] [data-ecran="charges"] .sgs button em{font-style:normal;font-family:var(--mono);font-size:.6875rem;opacity:.62}
+[data-surface="pme"] [data-ecran="charges"] .sgs button em{font-style:normal;font-family:var(--mono);font-size:.6875rem}
 [data-surface="pme"] [data-ecran="charges"] .scope{display:flex;align-items:center;gap:.5rem;margin-top:1.125rem;font-size:.75rem;color:var(--t3)}
 [data-surface="pme"] [data-ecran="charges"] .scope b{font-weight:600;color:var(--t2)}
 [data-surface="pme"] [data-ecran="charges"] .scope button{margin-inline-start:auto;border:0;background:none;color:var(--acc);font-family:inherit; font-size:.75rem;font-weight:600;cursor:pointer;padding:0}
@@ -2321,6 +2321,7 @@
 [data-surface="pme"] [data-ecran="parametres"] .invite .champ :is(input,select){min-height:50px;padding:0 1rem;border-radius:14px;border:1px solid color-mix(in srgb,var(--tx) 14%,transparent);background:var(--d2);color:var(--tx);font-family:inherit;font-size:1rem}
 [data-surface="pme"] [data-ecran="parametres"] .invite .champ :is(input,select):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 [data-surface="pme"] [data-ecran="parametres"] .invite .cout{margin:0;font-size:.75rem;line-height:1.45;color:var(--t2);text-align:center}
+[data-surface="pme"] .refus{margin:.6875rem 0 0;font-size:.8125rem;line-height:1.45;color:var(--ve)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .ok{margin:0;font-size:.8125rem;color:var(--acc)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .attente{display:grid;gap:.5rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--tx) 8%,transparent)}
 [data-surface="pme"] [data-ecran="parametres"] .invite .attente ul{margin:0;padding:0;list-style:none;display:grid;gap:.375rem}

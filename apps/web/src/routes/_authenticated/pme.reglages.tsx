@@ -682,7 +682,7 @@ function PageAbonnement() {
               {bientot !== null ? (
                 <p className="warn">{t("pme.reglages.abo.bientot", { count: bientot })}</p>
               ) : null}
-              {abo.ennui ? <p className="warn">{abo.ennui}</p> : null}
+              {abo.ennui ? <p className="refus">{abo.ennui}</p> : null}
             </div>
           )}
 

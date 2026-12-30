@@ -214,7 +214,7 @@ export function InviterMaComptabilite({
         </>
       ) : null}
 
-      {erreur ? <p className="warn">{erreur}</p> : null}
+      {erreur ? <p className="refus">{erreur}</p> : null}
       {/* « Envoyée » ne se dit que si le courriel est parti ; le lien se copie dans tous les cas. */}
       {emise ? (
         <>

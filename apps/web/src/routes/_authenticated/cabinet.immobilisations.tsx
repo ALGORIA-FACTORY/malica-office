@@ -637,7 +637,7 @@ function CabinetImmobilisations() {
   const refusDuChamp = (texte: string) => {
     const cle = decimals === undefined ? null : phraseDuRefus(texte, decimals);
     return cle ? (
-      <span role="alert" className="block text-[12.5px] text-signal-warn">
+      <span role="alert" className="block text-[12.5px] text-signal-stop">
         {t(cle)}
       </span>
     ) : null;

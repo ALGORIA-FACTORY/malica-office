@@ -334,7 +334,7 @@ function Facturation({ mois, today, dateLongue, compteADate, somme, moisLong }: 
         {["", "brouillon", "emise", "payee", "annulee"].map((k) => (
           <Chip key={k} active={filtre === k} onClick={() => setFiltre(k)}>
             {k ? t(STATUTS[k]!) : t("cab.hono.filtre.toutes")}
-            <span className="num ms-1.5 opacity-70">{comptes[k] ?? 0}</span>
+            <span className="num ms-1.5">{comptes[k] ?? 0}</span>
           </Chip>
         ))}
       </div>

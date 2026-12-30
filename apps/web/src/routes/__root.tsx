@@ -4,12 +4,12 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
-  useRouterState,
+  redirect,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode, useSyncExternalStore } from "react";
 
 import policesCss from "../polices.css?url";
 import appCss from "../styles.css?url";
@@ -93,53 +93,51 @@ const INTROUVABLE = {
     titre: "Cette page n'existe pas.",
     corps: "L'adresse est peut-être ancienne, ou mal recopiée.",
     accueil: "Revenir à l'accueil",
-    ouverture: "Ouverture de Malica Office…",
   },
   en: {
     titre: "This page does not exist.",
     corps: "The address may be old, or mistyped.",
     accueil: "Back home",
-    ouverture: "Opening Malica Office…",
   },
   ar: {
     titre: "هذه الصفحة غير موجودة.",
     corps: "ربما يكون العنوان قديمًا أو منسوخًا بشكل خاطئ.",
     accueil: "العودة إلى الرئيسية",
-    ouverture: "جارٍ فتح Malica Office…",
   },
 } as const;
 
+/** Rien à suivre : la langue ne change pas pendant que cette page se lit. */
+const SANS_ABONNEMENT = () => () => undefined;
+
 function NotFoundComponent() {
-  const router = useRouter();
-  const langue = langueDeSecours();
-  const path = useRouterState({ select: (state) => state.location.pathname });
-
-  useEffect(() => {
-    if (path === "/index") void router.navigate({ to: "/", replace: true });
-  }, [path, router]);
-
-  if (path === "/index") {
-    return (
-      <div className="grid min-h-screen place-items-center bg-background px-4 text-foreground">
-        <p className="text-sm text-muted-foreground">{INTROUVABLE[langue].ouverture}</p>
-      </div>
-    );
-  }
+  // Le serveur ignore la langue rangée dans le navigateur : il ne dit que « 404 », et les phrases
+  // viennent avec elle. Il rendait le français, que l'écran remplaçait sous les yeux.
+  const langue = useSyncExternalStore<LangueDeSecours | null>(
+    SANS_ABONNEMENT,
+    langueDeSecours,
+    () => null,
+  );
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">{INTROUVABLE[langue].titre}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{INTROUVABLE[langue].corps}</p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            {INTROUVABLE[langue].accueil}
-          </Link>
-        </div>
+        {langue ? (
+          <>
+            <h2 className="mt-4 text-xl font-semibold text-foreground">
+              {INTROUVABLE[langue].titre}
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">{INTROUVABLE[langue].corps}</p>
+            <div className="mt-6">
+              <Link
+                to="/"
+                className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                {INTROUVABLE[langue].accueil}
+              </Link>
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -234,6 +232,10 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // `/index` n'est pas un écran : la réponse du serveur mène déjà à l'accueil.
+  beforeLoad: ({ location }) => {
+    if (location.pathname === "/index") throw redirect({ to: "/", replace: true });
+  },
   head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
@@ -251,7 +253,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "Malica Office" },
       {
         property: "og:description",
-        content: "Comptabilité augmentée, chiffre gouverné. Système Comptable Tunisien.",
+        content: "Comptabilité augmentée, chaque chiffre se vérifie. Système Comptable Tunisien.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

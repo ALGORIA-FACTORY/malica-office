@@ -182,7 +182,7 @@ export function PuceDeFiltre({
       )}
     >
       {libelle}
-      {compte !== undefined ? <span className="num text-[11px] opacity-70">{compte}</span> : null}
+      {compte !== undefined ? <span className="num text-[11px]">{compte}</span> : null}
     </button>
   );
 }

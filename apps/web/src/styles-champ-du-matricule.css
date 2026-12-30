@@ -27,7 +27,6 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
-  opacity: 0.55;
 }
 .champ-mf .champ-mf-tape {
   font-family: inherit;

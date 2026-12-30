@@ -1735,7 +1735,7 @@ function CabinetReviewDeLaPiece() {
         />
       ) : null}
 
-      {error ? <p className="num text-[12px] text-signal-warn">{error}</p> : null}
+      {error ? <p className="num text-[12px] text-signal-stop">{error}</p> : null}
     </div>
   );
 }

@@ -683,7 +683,7 @@ function GroupeClient({
             )
           }
           aria-label={t("cab.prop.groupe.tout", { client: groupe.client })}
-          className="size-[18px] shrink-0 accent-foreground"
+          className="cb-case shrink-0"
         />
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-semibold">{groupe.client}</p>
@@ -817,7 +817,7 @@ function GroupeClient({
                         checked={estRetenue(p.pieceId)}
                         onChange={(ev) => retenir([p.pieceId], ev.target.checked)}
                         aria-label={p.libelle ?? t("cab.queue.unread")}
-                        className="size-[18px] shrink-0 accent-foreground"
+                        className="cb-case shrink-0"
                       />
                       <span className="min-w-0 flex-1 truncate text-[12.5px]">
                         {p.libelle ?? "—"}

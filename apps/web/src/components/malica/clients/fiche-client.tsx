@@ -123,14 +123,14 @@ function Tiroir({
         type="button"
         aria-label={t("cab.cli.fermer")}
         onClick={fermer}
-        className="cab-voile absolute inset-0 cursor-default bg-[rgba(16,24,40,0.28)]"
+        className="cab-voile absolute inset-0 cursor-default bg-black/30"
       />
       <div
         ref={panneau}
         role="dialog"
         aria-modal="true"
         aria-labelledby="fiche-client-titre"
-        className="cab-tiroir absolute inset-y-0 end-0 flex w-full max-w-[680px] flex-col border-s border-border bg-card shadow-[-12px_0_40px_rgba(16,24,40,0.12)]"
+        className="cab-tiroir absolute inset-y-0 end-0 flex w-full max-w-[680px] flex-col border-s border-border bg-card shadow-[-12px_0_40px_rgba(10,10,10,0.12)]"
       >
         <div className="flex items-start justify-between gap-3 px-6 pb-1 pt-5">
           <div className="min-w-0">

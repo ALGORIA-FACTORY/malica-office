@@ -559,7 +559,7 @@ export function DocumentView({
           </div>
         ) : etat === "erreur" ? (
           <div className="space-y-3 p-6 text-center">
-            <p className="text-[13px] text-signal-warn">{t("pme.doc.error")}</p>
+            <p className="text-[13px] text-signal-stop">{t("pme.doc.error")}</p>
             <div className="flex justify-center gap-2">
               <button type="button" onClick={() => setEssai((n) => n + 1)} className={outil}>
                 {t("doc.retry")}

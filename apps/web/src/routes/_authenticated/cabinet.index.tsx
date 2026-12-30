@@ -331,7 +331,7 @@ function CabinetToday() {
             >
               <span className="cb-point" aria-hidden />
               {t("cab.prio.toutes")}
-              <span className="num text-[12px] opacity-75">{duCollab.length}</span>
+              <span className="num text-[12px]">{duCollab.length}</span>
             </button>
             {PRIORITES.map((p) => {
               const n = duCollab.filter((r) => prioriteDe(r) === p).length;
@@ -348,7 +348,7 @@ function CabinetToday() {
                 >
                   <span className="cb-point" aria-hidden />
                   {t(MOT_DE_LA_PRIORITE[p])}
-                  <span className="num text-[12px] opacity-75">{n}</span>
+                  <span className="num text-[12px]">{n}</span>
                 </button>
               );
             })}

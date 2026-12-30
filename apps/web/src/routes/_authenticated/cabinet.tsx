@@ -119,7 +119,7 @@ export const Route = createFileRoute("/_authenticated/cabinet")({
       { property: "og:title", content: "Supervision comptabilité — Malica Office" },
       {
         property: "og:description",
-        content: "File priorisée, revue côte-à-côte, retour avec motif gouverné.",
+        content: "File priorisée, revue côte à côte, retour motivé au client.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

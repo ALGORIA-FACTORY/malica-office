@@ -492,3 +492,52 @@ describe("un texte `text-[#xxxxxx]` écrit dans un composant tient 7:1 sur son f
     expect(fautes).toEqual([]);
   });
 });
+
+// ---- l'opacité -----------------------------------------------------------------------------------------
+
+/**
+ * Un texte pâli par `opacity` échappe à la mesure des jetons : 7:1 en tombe à 4,5. Un texte second prend
+ * une encre de la palette. Restent permis : ce qui est éteint, au repos, décoratif, ou en mouvement.
+ */
+describe("aucun texte n'est pâli par une opacité", () => {
+  const fichiers = (dossier: string): string[] =>
+    readdirSync(dossier).flatMap((nom) => {
+      const chemin = join(dossier, nom);
+      if (statSync(chemin).isDirectory()) return nom === "__tests__" ? [] : fichiers(chemin);
+      return [chemin];
+    });
+  const tous = fichiers(SRC);
+
+  it("dans les écrans", () => {
+    const fautes = tous
+      .filter((f) => f.endsWith(".tsx"))
+      .flatMap((f) =>
+        [...readFileSync(f, "utf8").matchAll(/<(?:span|p|b|small|em|dd|dt)\b[^>]*>/g)]
+          .map(([balise]) => balise)
+          .filter(
+            (b) => /["\s]opacity-[4-9]\d?["\s]/.test(b) && !/aria-hidden|border-current/.test(b),
+          )
+          .map((b) => `${f.slice(SRC.length)} ${b.replace(/\s+/g, " ")}`),
+      );
+    expect(fautes).toEqual([]);
+  });
+
+  it("dans les feuilles de style", () => {
+    const ETEINT =
+      /disabled|\.off\b|:hover|::?(?:before|after)|^(?:from|to|[\d.]+%)|data-(?:repos|vide|archive|mien|courant)|\b(?:img|svg|i|path|stroke)$|\.(?:ln|ini)$|google-cadre/;
+    const fautes = tous
+      .filter((f) => f.endsWith(".css"))
+      .flatMap((f) =>
+        [
+          ...readFileSync(f, "utf8")
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .matchAll(/([^{};]+)\{([^{}]*)\}/g),
+        ]
+          .filter(([, , corps]) => /(?:^|[;\s])opacity:\s*0?\.[4-9]/.test(corps!))
+          .map(([, selecteur]) => selecteur!.trim().replace(/\s+/g, " "))
+          .filter((s) => !ETEINT.test(s))
+          .map((s) => `${f.slice(SRC.length)} ${s}`),
+      );
+    expect(fautes).toEqual([]);
+  });
+});

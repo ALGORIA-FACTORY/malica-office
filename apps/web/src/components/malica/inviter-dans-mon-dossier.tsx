@@ -276,7 +276,7 @@ export function InviterDansMonDossier({
        * Ce qui s'est passé, dit tout de suite. Une invitation qui part sans
        * un mot laisse croire qu'on a mal cliqué, et on la renvoie trois fois.
        */}
-      {erreur ? <p className="warn">{erreur}</p> : null}
+      {erreur ? <p className="refus">{erreur}</p> : null}
       {/* « Envoyée » ne se dit que si le courriel est parti ; sinon, le lien se transmet. */}
       {emise?.courriel === "envoye" ? (
         <p className="ok" aria-live="polite">
@@ -378,7 +378,7 @@ function InvitationEnAttente({
         </button>
       )}
       {annuler.isError ? (
-        <p className="warn w-full" role="alert">
+        <p className="refus w-full" role="alert">
           {texteDeLErreur(annuler.error, OU, t("common.error"))}
         </p>
       ) : null}
