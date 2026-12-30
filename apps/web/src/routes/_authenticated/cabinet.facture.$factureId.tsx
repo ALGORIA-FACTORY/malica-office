@@ -1145,9 +1145,9 @@ function FormulaireEncaissement({
   const retenues = !retient
     ? []
     : [
-        ...(code ? [{ code, assiette: assiettes["ir"] ?? null }] : []),
+        ...(code ? [{ code, assiette: assiettes["ir"] || null }] : []),
         ...(surLaTva && avecTva
-          ? [{ code: surLaTva.code, assiette: assiettes["tva"] ?? null }]
+          ? [{ code: surLaTva.code, assiette: assiettes["tva"] || null }]
           : []),
       ];
   const reglement = useQuery({
@@ -1211,10 +1211,15 @@ function FormulaireEncaissement({
         }
         onChange={(e) => {
           const saisie = e.target.value;
-          setAssiettes(({ [famille]: _, ...autres }) =>
-            saisie === "" ? autres : { ...autres, [famille]: saisie },
-          );
+          setAssiettes((a) => ({ ...a, [famille]: saisie }));
         }}
+        // Vidé puis quitté, le champ reprend l'assiette calculée ; vidé, il attend la frappe.
+        onBlur={() =>
+          setAssiettes((a) => {
+            const { [famille]: saisie, ...autres } = a;
+            return saisie === "" ? autres : a;
+          })
+        }
         className={cn(CHAMP, "num mt-1.5 w-full text-end")}
       />
     </label>
