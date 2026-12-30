@@ -1710,7 +1710,8 @@
             "valeur": 1
           }
         ]
-      }
+      },
+      "glyphes": ["B", "G", "I", "L", "O", "Q", "S", "Z", "|"]
     },
     "matricule": {
       "noyau": 7,

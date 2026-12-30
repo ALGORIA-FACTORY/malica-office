@@ -61,6 +61,8 @@ export interface PieceLiee {
 
 export interface Lexique {
   readonly mois: ReadonlyMap<string, number>;
+  /** Les glyphes qu'une OCR rend à la place d'un chiffre (`ref.glyphes_confondus`), en capitale. */
+  readonly glyphes: readonly string[];
 }
 
 const SURES: ReadonlySet<string> = new Set(["prouve", "conforme"]);
@@ -83,7 +85,7 @@ export function periodeDe(
   const iso = /^(\d{4}-\d{2}-\d{2})(?:T.*)?$/u.exec(valeur)?.[1];
   if (iso) return { de: iso, a: iso };
   if (type === "montant" || type === "nombre" || type === "taux") return null;
-  return lireLaPeriode(valeur, lexique.mois, anneeAutour(piece));
+  return lireLaPeriode(valeur, lexique, anneeAutour(piece));
 }
 
 export function plusJours(jour: string, n: number): string {
