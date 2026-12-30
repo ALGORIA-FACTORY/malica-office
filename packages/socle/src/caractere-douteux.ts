@@ -15,15 +15,13 @@ export function chiffreDouteuxColle(
   fin: number,
   glyphes: readonly string[],
 ): { avant: boolean; apres: boolean } {
+  const imite = (c: string) => glyphes.includes(c.toUpperCase());
   const imitent = (depuis: number, pas: 1 | -1): boolean => {
     let i = depuis;
-    for (; texte[i] !== undefined; i += pas) {
-      const c = texte[i]!;
-      if (glyphes.includes(c.toUpperCase())) continue;
-      if (/\p{L}/u.test(c)) return false;
-      break;
-    }
-    return i !== depuis;
+    for (; texte[i] !== undefined && /\p{L}/u.test(texte[i]!); i += pas)
+      if (!imite(texte[i]!)) return false;
+    // Un signe (« | ») n'est d'aucun mot : contre le nombre il fait douter, plus loin il borne le mot.
+    return i !== depuis || (texte[i] !== undefined && imite(texte[i]!));
   };
   return { avant: imitent(debut - 1, -1), apres: imitent(fin, 1) };
 }

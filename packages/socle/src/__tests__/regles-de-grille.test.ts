@@ -158,6 +158,8 @@ describe("une période imprimée", () => {
   it("ne se lit pas quand un caractère touche un nombre qui peut encore recevoir un chiffre", () => {
     for (const douteuse of [
       "l2/2026",
+      "Date|Z3/11/2026",
+      "Mois|2/2026",
       "O6/2026",
       "lO/2026",
       "2026-1l",
