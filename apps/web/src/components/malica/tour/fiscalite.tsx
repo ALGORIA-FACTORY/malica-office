@@ -125,22 +125,28 @@ export function LaFiscaliteEnVigueur() {
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <dt className={TEXTE}>{t("tour.fiscalite.taux")}</dt>
-                <dd className="font-mono text-[15px] text-foreground" dir="ltr">
-                  {vigueur.taux ? `${quantite(fractionVersPourcent(vigueur.taux), locale)} %` : ""}
+                <dd className="font-mono text-[15px] text-foreground">
+                  <bdi dir="ltr">
+                    {vigueur.taux
+                      ? `${quantite(fractionVersPourcent(vigueur.taux), locale)} %`
+                      : ""}
+                  </bdi>
                 </dd>
               </div>
               <div>
                 <dt className={TEXTE}>{t("tour.fiscalite.timbre")}</dt>
-                <dd className="font-mono text-[15px] text-foreground" dir="ltr">
-                  {vigueur.timbre
-                    ? montantEtDevise(montant(vigueur.timbre, locale), vigueur.devise)
-                    : ""}
+                <dd className="font-mono text-[15px] text-foreground">
+                  <bdi dir="ltr">
+                    {vigueur.timbre
+                      ? montantEtDevise(montant(vigueur.timbre, locale), vigueur.devise)
+                      : ""}
+                  </bdi>
                 </dd>
               </div>
               <div>
                 <dt className={TEXTE}>{t("tour.fiscalite.code")}</dt>
-                <dd className="font-mono text-[15px] text-foreground" dir="ltr">
-                  {vigueur.code_tva}
+                <dd className="font-mono text-[15px] text-foreground">
+                  <bdi dir="ltr">{vigueur.code_tva}</bdi>
                 </dd>
               </div>
             </dl>

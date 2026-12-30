@@ -9,6 +9,7 @@ import "dotenv/config";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 
 import { app } from "./app.ts";
+import { arreterLEcoute } from "./arreter-l-ecoute.ts";
 import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
 import { fermerLePool, fermerLePoolDuJournal, horsRlsAuthentificationSeule } from "./db.ts";
 import { demarrerLaFacturation } from "./facturation/demarrer-la-facturation.ts";
@@ -111,8 +112,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     // Les requêtes en cours finissent, les lectures de fond aussi ou se rendent ; leurs
     // étapes rejoignent le journal, qui se vide en base ou sur disque avant que les
     // connexions ne tombent.
-    const requetes = new Promise<void>((fin) => serveur.close(() => fin()));
-    void Promise.all([requetes, arreterLesLectures()])
+    void Promise.all([arreterLEcoute(serveur), arreterLesLectures()])
       .then(() => arreterLeJournal())
       .then(() => Promise.all([fermerLePool(), fermerLePoolDuJournal()]))
       .then(() => process.exit(0));

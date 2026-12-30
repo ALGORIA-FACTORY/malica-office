@@ -13,6 +13,7 @@ export function PastilleATraiter() {
   return (
     <span
       data-compteur-a-traiter
+      role="img"
       className="min-w-[1.5rem] border border-border bg-background px-1.5 text-center font-mono text-[11px] text-foreground"
       aria-label={t("tour.atraiter.compteur", { count: n })}
     >

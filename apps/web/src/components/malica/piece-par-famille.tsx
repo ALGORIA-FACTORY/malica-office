@@ -986,7 +986,7 @@ function LigneDEcheance() {
         <span className="lb">{t("pme.famille.echeance")}</span>
         <span className="fam-az">{t("pme.famille.echeance.posee")}</span>
       </span>
-      <span className="vl" aria-label={t("pme.famille.echeance.posee")}>
+      <span className="vl" aria-hidden="true">
         —
       </span>
     </div>

@@ -467,7 +467,7 @@ function PmeNotifications() {
         ) : null}
 
         {notifs.isPending ? (
-          <div className="squel" aria-busy="true" aria-label={t("common.loading")}>
+          <div className="squel" role="status" aria-busy="true" aria-label={t("common.loading")}>
             <i />
             <i />
             <i />
