@@ -1245,9 +1245,49 @@
               "valeur": 1000000
             },
             {
+              "mot": "مليار",
+              "nature": "multiplicateur",
+              "valeur": 1000000000
+            },
+            {
+              "mot": "مليارا",
+              "nature": "multiplicateur",
+              "valeur": 1000000000
+            },
+            {
+              "mot": "مليارات",
+              "nature": "multiplicateur",
+              "valeur": 1000000000
+            },
+            {
+              "mot": "ملياران",
+              "nature": "nombre",
+              "valeur": 2000000000
+            },
+            {
+              "mot": "مليارين",
+              "nature": "nombre",
+              "valeur": 2000000000
+            },
+            {
               "mot": "مليون",
               "nature": "multiplicateur",
               "valeur": 1000000
+            },
+            {
+              "mot": "مليونا",
+              "nature": "multiplicateur",
+              "valeur": 1000000
+            },
+            {
+              "mot": "مليونان",
+              "nature": "nombre",
+              "valeur": 2000000
+            },
+            {
+              "mot": "مليونين",
+              "nature": "nombre",
+              "valeur": 2000000
             },
             {
               "mot": "و",
@@ -1263,6 +1303,171 @@
               "mot": "واحدة",
               "nature": "nombre",
               "valeur": 1
+            },
+            {
+              "mot": "and",
+              "nature": "liaison",
+              "valeur": 0
+            },
+            {
+              "mot": "billion",
+              "nature": "multiplicateur",
+              "valeur": 1000000000
+            },
+            {
+              "mot": "eight",
+              "nature": "nombre",
+              "valeur": 8
+            },
+            {
+              "mot": "eighteen",
+              "nature": "nombre",
+              "valeur": 18
+            },
+            {
+              "mot": "eighty",
+              "nature": "nombre",
+              "valeur": 80
+            },
+            {
+              "mot": "eleven",
+              "nature": "nombre",
+              "valeur": 11
+            },
+            {
+              "mot": "fifteen",
+              "nature": "nombre",
+              "valeur": 15
+            },
+            {
+              "mot": "fifty",
+              "nature": "nombre",
+              "valeur": 50
+            },
+            {
+              "mot": "five",
+              "nature": "nombre",
+              "valeur": 5
+            },
+            {
+              "mot": "forty",
+              "nature": "nombre",
+              "valeur": 40
+            },
+            {
+              "mot": "four",
+              "nature": "nombre",
+              "valeur": 4
+            },
+            {
+              "mot": "fourteen",
+              "nature": "nombre",
+              "valeur": 14
+            },
+            {
+              "mot": "hundred",
+              "nature": "centaine",
+              "valeur": 100
+            },
+            {
+              "mot": "million",
+              "nature": "multiplicateur",
+              "valeur": 1000000
+            },
+            {
+              "mot": "nine",
+              "nature": "nombre",
+              "valeur": 9
+            },
+            {
+              "mot": "nineteen",
+              "nature": "nombre",
+              "valeur": 19
+            },
+            {
+              "mot": "ninety",
+              "nature": "nombre",
+              "valeur": 90
+            },
+            {
+              "mot": "one",
+              "nature": "nombre",
+              "valeur": 1
+            },
+            {
+              "mot": "seven",
+              "nature": "nombre",
+              "valeur": 7
+            },
+            {
+              "mot": "seventeen",
+              "nature": "nombre",
+              "valeur": 17
+            },
+            {
+              "mot": "seventy",
+              "nature": "nombre",
+              "valeur": 70
+            },
+            {
+              "mot": "six",
+              "nature": "nombre",
+              "valeur": 6
+            },
+            {
+              "mot": "sixteen",
+              "nature": "nombre",
+              "valeur": 16
+            },
+            {
+              "mot": "sixty",
+              "nature": "nombre",
+              "valeur": 60
+            },
+            {
+              "mot": "ten",
+              "nature": "nombre",
+              "valeur": 10
+            },
+            {
+              "mot": "thirteen",
+              "nature": "nombre",
+              "valeur": 13
+            },
+            {
+              "mot": "thirty",
+              "nature": "nombre",
+              "valeur": 30
+            },
+            {
+              "mot": "thousand",
+              "nature": "multiplicateur",
+              "valeur": 1000
+            },
+            {
+              "mot": "three",
+              "nature": "nombre",
+              "valeur": 3
+            },
+            {
+              "mot": "twelve",
+              "nature": "nombre",
+              "valeur": 12
+            },
+            {
+              "mot": "twenty",
+              "nature": "nombre",
+              "valeur": 20
+            },
+            {
+              "mot": "two",
+              "nature": "nombre",
+              "valeur": 2
+            },
+            {
+              "mot": "zero",
+              "nature": "nombre",
+              "valeur": 0
             },
             {
               "mot": "cent",
@@ -1510,6 +1715,41 @@
               "mot": "يورو",
               "devise": "EUR",
               "unite": "majeure"
+            },
+            {
+              "mot": "dinar",
+              "devise": "TND",
+              "unite": "majeure"
+            },
+            {
+              "mot": "dinars",
+              "devise": "TND",
+              "unite": "majeure"
+            },
+            {
+              "mot": "euro",
+              "devise": "EUR",
+              "unite": "majeure"
+            },
+            {
+              "mot": "euros",
+              "devise": "EUR",
+              "unite": "majeure"
+            },
+            {
+              "mot": "millime",
+              "devise": "TND",
+              "unite": "mineure"
+            },
+            {
+              "mot": "millimes",
+              "devise": "TND",
+              "unite": "mineure"
+            },
+            {
+              "mot": "tunisian",
+              "devise": "TND",
+              "unite": "qualificatif"
             },
             {
               "mot": "centime",
@@ -2137,9 +2377,49 @@
           "valeur": 1000000
         },
         {
+          "mot": "مليار",
+          "nature": "multiplicateur",
+          "valeur": 1000000000
+        },
+        {
+          "mot": "مليارا",
+          "nature": "multiplicateur",
+          "valeur": 1000000000
+        },
+        {
+          "mot": "مليارات",
+          "nature": "multiplicateur",
+          "valeur": 1000000000
+        },
+        {
+          "mot": "ملياران",
+          "nature": "nombre",
+          "valeur": 2000000000
+        },
+        {
+          "mot": "مليارين",
+          "nature": "nombre",
+          "valeur": 2000000000
+        },
+        {
           "mot": "مليون",
           "nature": "multiplicateur",
           "valeur": 1000000
+        },
+        {
+          "mot": "مليونا",
+          "nature": "multiplicateur",
+          "valeur": 1000000
+        },
+        {
+          "mot": "مليونان",
+          "nature": "nombre",
+          "valeur": 2000000
+        },
+        {
+          "mot": "مليونين",
+          "nature": "nombre",
+          "valeur": 2000000
         },
         {
           "mot": "و",
@@ -2155,6 +2435,171 @@
           "mot": "واحدة",
           "nature": "nombre",
           "valeur": 1
+        },
+        {
+          "mot": "and",
+          "nature": "liaison",
+          "valeur": 0
+        },
+        {
+          "mot": "billion",
+          "nature": "multiplicateur",
+          "valeur": 1000000000
+        },
+        {
+          "mot": "eight",
+          "nature": "nombre",
+          "valeur": 8
+        },
+        {
+          "mot": "eighteen",
+          "nature": "nombre",
+          "valeur": 18
+        },
+        {
+          "mot": "eighty",
+          "nature": "nombre",
+          "valeur": 80
+        },
+        {
+          "mot": "eleven",
+          "nature": "nombre",
+          "valeur": 11
+        },
+        {
+          "mot": "fifteen",
+          "nature": "nombre",
+          "valeur": 15
+        },
+        {
+          "mot": "fifty",
+          "nature": "nombre",
+          "valeur": 50
+        },
+        {
+          "mot": "five",
+          "nature": "nombre",
+          "valeur": 5
+        },
+        {
+          "mot": "forty",
+          "nature": "nombre",
+          "valeur": 40
+        },
+        {
+          "mot": "four",
+          "nature": "nombre",
+          "valeur": 4
+        },
+        {
+          "mot": "fourteen",
+          "nature": "nombre",
+          "valeur": 14
+        },
+        {
+          "mot": "hundred",
+          "nature": "centaine",
+          "valeur": 100
+        },
+        {
+          "mot": "million",
+          "nature": "multiplicateur",
+          "valeur": 1000000
+        },
+        {
+          "mot": "nine",
+          "nature": "nombre",
+          "valeur": 9
+        },
+        {
+          "mot": "nineteen",
+          "nature": "nombre",
+          "valeur": 19
+        },
+        {
+          "mot": "ninety",
+          "nature": "nombre",
+          "valeur": 90
+        },
+        {
+          "mot": "one",
+          "nature": "nombre",
+          "valeur": 1
+        },
+        {
+          "mot": "seven",
+          "nature": "nombre",
+          "valeur": 7
+        },
+        {
+          "mot": "seventeen",
+          "nature": "nombre",
+          "valeur": 17
+        },
+        {
+          "mot": "seventy",
+          "nature": "nombre",
+          "valeur": 70
+        },
+        {
+          "mot": "six",
+          "nature": "nombre",
+          "valeur": 6
+        },
+        {
+          "mot": "sixteen",
+          "nature": "nombre",
+          "valeur": 16
+        },
+        {
+          "mot": "sixty",
+          "nature": "nombre",
+          "valeur": 60
+        },
+        {
+          "mot": "ten",
+          "nature": "nombre",
+          "valeur": 10
+        },
+        {
+          "mot": "thirteen",
+          "nature": "nombre",
+          "valeur": 13
+        },
+        {
+          "mot": "thirty",
+          "nature": "nombre",
+          "valeur": 30
+        },
+        {
+          "mot": "thousand",
+          "nature": "multiplicateur",
+          "valeur": 1000
+        },
+        {
+          "mot": "three",
+          "nature": "nombre",
+          "valeur": 3
+        },
+        {
+          "mot": "twelve",
+          "nature": "nombre",
+          "valeur": 12
+        },
+        {
+          "mot": "twenty",
+          "nature": "nombre",
+          "valeur": 20
+        },
+        {
+          "mot": "two",
+          "nature": "nombre",
+          "valeur": 2
+        },
+        {
+          "mot": "zero",
+          "nature": "nombre",
+          "valeur": 0
         },
         {
           "mot": "cent",
@@ -2402,6 +2847,41 @@
           "mot": "يورو",
           "devise": "EUR",
           "unite": "majeure"
+        },
+        {
+          "mot": "dinar",
+          "devise": "TND",
+          "unite": "majeure"
+        },
+        {
+          "mot": "dinars",
+          "devise": "TND",
+          "unite": "majeure"
+        },
+        {
+          "mot": "euro",
+          "devise": "EUR",
+          "unite": "majeure"
+        },
+        {
+          "mot": "euros",
+          "devise": "EUR",
+          "unite": "majeure"
+        },
+        {
+          "mot": "millime",
+          "devise": "TND",
+          "unite": "mineure"
+        },
+        {
+          "mot": "millimes",
+          "devise": "TND",
+          "unite": "mineure"
+        },
+        {
+          "mot": "tunisian",
+          "devise": "TND",
+          "unite": "qualificatif"
         },
         {
           "mot": "centime",
