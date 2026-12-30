@@ -44,6 +44,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           reste_du: "0",
           montant_ttc: "11.710",
           devise: "TND",
+          avoirs: [],
         },
       ],
       monSolde: async () => api.solde,
@@ -66,11 +67,17 @@ afterEach(cleanup);
 
 describe("le solde créditeur dans la liste des factures", () => {
   it("un solde se dit, avec son montant et sa devise", async () => {
-    api.solde = { solde: "11.710", devise: "TND", depuis: "2026-11-29T10:00:00Z" };
+    api.solde = {
+      solde: "11.710",
+      devise: "TND",
+      depuis: "2026-11-29T10:00:00Z",
+      avoirs: ["AV-1"],
+    };
     monter();
     const ligne = await screen.findByText(/^pme\.reglages\.factures\.solde /);
     expect(ligne.textContent).toContain("TND");
     expect(ligne.textContent).toContain("11");
+    expect(ligne.textContent).toContain("AV-1");
   });
 
   it("sans solde, aucune ligne n'est dite", async () => {

@@ -80,6 +80,16 @@ function totauxAttendus(lignes, taux, droits) {
   return { ht, tva, droits, ttc: ht + tva + droits };
 }
 
+/** Le taux du mois : l'argent reçu POUR ses factures encore valables, sur leur TTC ; sans facture, aucun. */
+function tauxAttendu(emises, encaissements) {
+  const vivantes = emises.filter((x) => !x.avoirDe && x.statut !== "annulee");
+  const facture = vivantes.reduce((a, x) => a + M(x.totalTtc), 0n);
+  const recu = encaissements
+    .filter((x) => vivantes.some((v) => v.id === x.factureId))
+    .reduce((a, x) => a + M(x.montant), 0n);
+  return facture > 0n ? depuisUnites(arrondi(recu * 10_000n, facture), 4) : null;
+}
+
 /* ------------------------------------------------ les dates */
 const aujourdhui = jourLocal();
 const MOIS = aujourdhui.slice(0, 7);
@@ -148,6 +158,12 @@ e.verdict(
   client?.name ?? "",
 );
 if (!client) e.conclure();
+// Une note ne s'émet pas sans l'adresse des deux parties : chacune complète la sienne.
+const SIEGE = "1 rue de l'Épreuve, Tunis";
+await e.rpc("identite", "poserAdresse", [cabinet.id, SIEGE]);
+await e.connecter(DIRIGEANT);
+await e.rpc("identite", "poserAdresse", [client.tenantId, SIEGE]);
+await e.connecter(COMPTE_DEV);
 
 /* ------------------------------------------------ le pack : taux et droits */
 const pack = await e.rpc("referentiel", "activePack", [cabinet.jurisdiction]);
@@ -425,24 +441,32 @@ const LIGNES_2 = [
   { libelle: "Forfait d'honoraires — épreuve", quantite: "1", prixUnitaire: "1000.5" },
   { libelle: "Heures de conseil", quantite: "3", prixUnitaire: "150" },
   { libelle: "Déplacement", quantite: "1", prixUnitaire: "0.333" },
-  { libelle: "   ", quantite: "9", prixUnitaire: "9" },
 ];
-await e.rpc("honoraires", "modifierBrouillon", [
+const MODIFICATION = {
+  id: brouillon.id,
+  periodeDu: `${MOIS}-01`,
+  periodeAu: `${MOIS}-27`,
+  tauxTvaCode: tauxChoisi.code,
+  lignes: LIGNES_2,
+};
+const refusSansIntitule = await e.rpcAttenduEnEchec("honoraires", "modifierBrouillon", [
   {
-    id: brouillon.id,
-    periodeDu: `${MOIS}-01`,
-    periodeAu: `${MOIS}-27`,
-    tauxTvaCode: tauxChoisi.code,
-    lignes: LIGNES_2,
+    ...MODIFICATION,
+    lignes: [...LIGNES_2, { libelle: "   ", quantite: "9", prixUnitaire: "9" }],
   },
 ]);
-f = await e.rpc("honoraires", "facture", [brouillon.id]);
-const LIGNES_2_UTILES = LIGNES_2.filter((l) => l.libelle.trim() !== "");
-attendu = totauxAttendus(LIGNES_2_UTILES, tauxChoisi.rate, droits);
 e.verdict(
-  "les lignes sont remplacées, la ligne sans libellé écartée, la période reprise",
+  "une ligne chiffrée sans intitulé est refusée, jamais perdue en silence",
+  refusSansIntitule !== null,
+  motif(refusSansIntitule),
+);
+await e.rpc("honoraires", "modifierBrouillon", [MODIFICATION]);
+f = await e.rpc("honoraires", "facture", [brouillon.id]);
+attendu = totauxAttendus(LIGNES_2, tauxChoisi.rate, droits);
+e.verdict(
+  "les lignes sont remplacées, la période reprise",
   f.lignes.length === 3 &&
-    f.lignes.every((l, i) => l.ordre === i + 1 && l.libelle === LIGNES_2_UTILES[i].libelle) &&
+    f.lignes.every((l, i) => l.ordre === i + 1 && l.libelle === LIGNES_2[i].libelle) &&
     f.periodeAu === `${MOIS}-27`,
 );
 e.verdict(
@@ -633,6 +657,12 @@ e.verdict(
 // Avant l'avoir, le mois a facturé et encaissé : le taux d'encaissement se lit.
 const sReglee = await e.rpc("honoraires", "synthese", [cabinet.id, MOIS]);
 const ecart = (apres, avant) => M(apres) - M(avant);
+const tauxRegle = tauxAttendu(
+  (await e.rpc("honoraires", "factures", [cabinet.id, { mois: MOIS }])).filter(
+    (x) => x.statut !== "brouillon" && x.emiseLe?.startsWith(MOIS),
+  ),
+  encDuMois,
+);
 e.verdict(
   "la synthèse compte la facture émise et réglée",
   ecart(sReglee.factureTtc, syntheseAvant.factureTtc) === M(totalTtc) &&
@@ -642,11 +672,10 @@ e.verdict(
   `${sReglee.factureTtc} facturé · ${sReglee.encaisse} encaissé`,
 );
 e.verdict(
-  "le taux d'encaissement est l'encaissé sur le facturé TTC, arrondi à quatre décimales",
-  M(sReglee.factureTtc) > 0n &&
+  "le taux d'encaissement rapporte l'argent reçu aux factures du mois, arrondi à quatre décimales",
+  tauxRegle !== null &&
     sReglee.tauxEncaissement !== null &&
-    enUnites(sReglee.tauxEncaissement, 4) ===
-      arrondi(M(sReglee.encaisse) * 10_000n, M(sReglee.factureTtc)),
+    enUnites(sReglee.tauxEncaissement, 4) === enUnites(tauxRegle, 4),
   sReglee.tauxEncaissement ?? "aucun",
 );
 
@@ -696,10 +725,11 @@ e.verdict("un avoir ne s'encaisse pas", refusEncAvoir !== null);
 e.section("La synthèse du mois reflète exactement les mouvements");
 const s = await e.rpc("honoraires", "synthese", [cabinet.id, MOIS]);
 e.verdict(
-  "facturé du mois : la facture et son avoir s'annulent, deux pièces de plus",
+  "facturé du mois : la facture et son avoir s'annulent, comptés chacun de son côté",
   ecart(s.factureHt, syntheseAvant.factureHt) === 0n &&
     ecart(s.factureTtc, syntheseAvant.factureTtc) === 0n &&
-    s.nbFactures === syntheseAvant.nbFactures + 2,
+    s.nbFactures === syntheseAvant.nbFactures + 1 &&
+    s.nbAvoirs === syntheseAvant.nbAvoirs + 1,
   `${syntheseAvant.factureTtc} → ${s.factureTtc}, ${syntheseAvant.nbFactures} → ${s.nbFactures}`,
 );
 e.verdict(
@@ -729,13 +759,12 @@ const attenduEnc = encDuMois.reduce((a, x) => a + M(x.montant), 0n);
 const attenduReste = ouvertes.reduce((a, x) => a + M(x.totalTtc) - M(x.encaisse), 0n);
 const retards = ouvertes.filter((x) => x.echeanceLe !== null && x.echeanceLe < aujourdhui);
 const attenduRetard = retards.reduce((a, x) => a + M(x.totalTtc) - M(x.encaisse), 0n);
-const attenduTaux =
-  attenduTtc > 0n ? depuisUnites(arrondi(attenduEnc * 10_000n, attenduTtc), 4) : null;
+const attenduTaux = tauxAttendu(emisesDuMois, encDuMois);
 e.verdict(
   "facturé, encaissé et taux d'encaissement concordent avec les listes",
   M(s.factureHt) === attenduHt &&
     M(s.factureTtc) === attenduTtc &&
-    s.nbFactures === emisesDuMois.length &&
+    s.nbFactures === emisesDuMois.filter((x) => !x.avoirDe).length &&
     M(s.encaisse) === attenduEnc &&
     s.nbEncaissements === encDuMois.length &&
     (s.tauxEncaissement === null

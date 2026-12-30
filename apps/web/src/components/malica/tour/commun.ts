@@ -14,7 +14,8 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 
 export const OU = "components/malica/tour";
-export const CHAMP = "h-[38px] min-w-0 flex-1 border border-border bg-background px-2 text-[13px]";
+export const CHAMP =
+  "h-[38px] min-h-[38px] min-w-0 flex-1 border border-border bg-background px-2 text-[13px]";
 export const CARTE = "space-y-2 border border-border bg-card p-5";
 /**
  * La grille des cartes d'une section. Sa colonne est bornée : sans `minmax(0, 1fr)`, une colonne

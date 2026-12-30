@@ -74,6 +74,7 @@ const ECHEANCE: Echeance = {
   label: "Cotisations sociales",
   period: "2026-T4",
   dueDate: "2026-12-31",
+  enRetardApres: "2026-12-31",
   status: "en_retard",
   faitLe: null,
   regle: null,

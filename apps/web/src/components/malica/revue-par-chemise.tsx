@@ -21,7 +21,7 @@ import type {
   SocleParams,
 } from "@malica/socle/ports/repositories";
 import type { ValeurDeLaVue, VueDeLaLecture } from "@malica/socle/vue-de-la-lecture";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { useId, useLayoutEffect, useState, type ReactNode } from "react";
@@ -33,7 +33,9 @@ import { CIBLE_DES_GESTES } from "@/components/malica/ecriture-du-cabinet";
 import type { RetourEnvoye } from "@/components/malica/envoye";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import { ValeurSituee, type Reperage } from "@/components/malica/valeur-situee";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
+import { deposerUnReleveLu, type CompteDuDepot } from "@/lib/deposer-un-releve-lu";
 import { montantAVerifier, rendreLaValeur, type MiseEnForme } from "@/lib/ecran-de-la-famille";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { dateEnChiffres, montant } from "@/lib/lisible";
@@ -48,6 +50,7 @@ import {
 } from "@/lib/revue-par-chemise";
 import { zoneDeLaLigne, zoneDeLaValeur } from "@/lib/zone-de-la-valeur";
 import { office } from "@/verticals/malica-office/composition";
+import type { useEnvoiAuRapprochement } from "@/hooks/use-envoi-au-rapprochement";
 
 const OU = "components/malica/revue-par-chemise";
 
@@ -427,53 +430,6 @@ function Rangees({
   );
 }
 
-/** Envoyer les lignes d'un relevé au compte choisi, ou à celui qu'on ouvre d'abord. */
-export function useEnvoiAuRapprochement({
-  pieceId,
-  client,
-  onEnvoye,
-}: {
-  pieceId: string;
-  client: ClientSummary | null;
-  onEnvoye: () => void;
-}) {
-  const { t } = useI18n();
-  const qc = useQueryClient();
-  const relire = () =>
-    Promise.all(
-      [["releve-lu", pieceId], ["banque-comptes"], ["banque-lignes"], ["cab-queue"]].map(
-        (queryKey) => qc.invalidateQueries({ queryKey }),
-      ),
-    );
-  const envoi = useMutation({
-    mutationFn: async (
-      vers:
-        { compteId: string } | { label: string; iban: string | null; devise: string; code: string },
-    ) => {
-      const tenantId = client!.tenantId;
-      const compteId =
-        "compteId" in vers
-          ? vers.compteId
-          : await office().banque.createAccount({
-              tenantId,
-              entityId: null,
-              label: vers.label,
-              iban: vers.iban,
-              devise: vers.devise,
-              accountCode: vers.code,
-            });
-      await office().banque.importerLeReleveLu({ tenantId, pieceId, compteId });
-    },
-    onSuccess: onEnvoye,
-    // Un compte ouvert dont l'envoi échoue se relit : la reprise ne l'ouvre pas deux fois.
-    onSettled: relire,
-  });
-  return {
-    envoyer: envoi.mutate,
-    enCours: envoi.isPending,
-    erreur: envoi.error ? texteDeLErreur(envoi.error, OU, t("common.error")) : null,
-  };
-}
 type Envoi = ReturnType<typeof useEnvoiAuRapprochement>;
 
 /** L'onglet « Rapprochement » d'un relevé. */
@@ -505,6 +461,7 @@ export function RapprochementDuReleve({
         client={client}
         jurisdiction={jurisdiction}
         locale={locale}
+        comptesLus={comptes}
       />
     );
   if (!releve?.importable || !client)
@@ -517,6 +474,7 @@ export function RapprochementDuReleve({
       </div>
     );
   if (comptes.isPending) return <p className="cb-rv-note">{t("common.loading")}</p>;
+  if (comptes.isError) return <LectureEnEchec lectures={[comptes]} ou={OU} />;
   return (
     <div className="flex flex-col gap-3">
       <CompteDuReleve
@@ -664,12 +622,14 @@ function LignesALaBanque({
   client,
   jurisdiction,
   locale,
+  comptesLus,
 }: {
   lignes: readonly BankStatementLine[];
   compte: BankAccount | null;
   client: ClientSummary;
   jurisdiction: string;
   locale: string;
+  comptesLus: UseQueryResult<BankAccount[]>;
 }) {
   const { t } = useI18n();
   const jours = lignes.map((l) => l.at.slice(0, 10)).sort();
@@ -699,6 +659,9 @@ function LignesALaBanque({
       }),
     enabled: compte !== null && params.data !== undefined,
   });
+  // Sans le journal ni les tolérances, « à classer » serait faux : la panne se dit à la place.
+  const lectures = [comptesLus, pack, params, ecritures];
+  if (lectures.some((l) => l.isError)) return <LectureEnEchec lectures={lectures} ou={OU} />;
   const paires =
     params.data && ecritures.data && compte
       ? pairesProposees(lignes, ecritures.data, compte.devise || client.currency, params.data)

@@ -17,6 +17,7 @@
  */
 
 import type {
+  AmendePourEspeces,
   MotifDAnnulation,
   NoteDeLaPiece,
   RangementPrive,
@@ -206,6 +207,21 @@ export function creerCaptureHttp(): CaptureRepository {
     },
     async soldeDUnePiece(pieceId: string) {
       return rpc<SoldeDUnePiece | null>("capture", "soldeDUnePiece", [pieceId]);
+    },
+    async amendePourEspeces(
+      pieceId: string,
+      moyenCode: string,
+      jour: string,
+      montantMineur: number,
+      corrigeId: string | null = null,
+    ) {
+      return rpc<AmendePourEspeces | null>("capture", "amendePourEspeces", [
+        pieceId,
+        moyenCode,
+        jour,
+        montantMineur,
+        corrigeId,
+      ]);
     },
 
     async paiementsDUnePiece(pieceId: string) {

@@ -6,6 +6,7 @@ import { echeancesParJour, regrouperParJour, tranchesDesEcheances } from "../ech
 const e = (id: string, dueDate: string, label: string, status = "a_faire", tenantId = "a") => ({
   id,
   dueDate,
+  enRetardApres: dueDate,
   label,
   status,
   tenantId,
@@ -96,6 +97,19 @@ describe("les tranches de l'écran des échéances (24 novembre 2026)", () => {
     expect(t.semaine.map((j) => j.dueDate)).toEqual(["2026-11-30"]);
     expect(t.mois.map((j) => j.dueDate)).toEqual(["2026-12-15"]);
     expect(t.suite.map((j) => j.dueDate)).toEqual(["2027-01-15"]);
+  });
+  it("une date prudente passée se compte jusqu'au dernier jour où elle n'est pas en retard", () => {
+    const prudente = { ...e("1", "2026-11-20", "Revenus", "a_venir"), enRetardApres: "2026-12-10" };
+    const jours = regrouperParJour(
+      [prudente, e("2", "2026-11-20", "TVA", "en_retard")],
+      "2026-11-24",
+    );
+    expect(jours.map((j) => [j.seule, j.enRetard, j.jours])).toEqual([
+      ["Revenus", false, 16],
+      ["TVA", true, -4],
+    ]);
+    const t = tranchesDesEcheances(jours, "2026-11-24");
+    expect([t.retard, t.mois].map((l) => l.map((j) => j.seule))).toEqual([["TVA"], ["Revenus"]]);
   });
   it("une échéance déposée d'avance n'est pas « dans les 7 jours » non plus", () => {
     const t = tranchesDesEcheances(

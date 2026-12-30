@@ -12,7 +12,7 @@ import { useState } from "react";
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { ImprimerPourClasser } from "@/components/malica/imprimer-pour-classer";
-import { ResumeDuReleve, useReleveDeLaPiece } from "@/components/malica/resume-du-releve";
+import { ResumeDuReleve } from "@/components/malica/resume-du-releve";
 import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDeLAction } from "@/lib/champ-lisible";
@@ -20,6 +20,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourOuInstant, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { ClientSummary, DocumentComptable } from "@malica/socle/ports/repositories";
+import { useReleveDeLaPiece } from "@/hooks/use-releve-de-la-piece";
 
 const OU = "components/malica/bibliotheque/piece-ouverte";
 const ONGLETS = ["original", "ecriture", "historique"] as const;

@@ -419,7 +419,7 @@ export const collab = {
     if (tenantIds.length === 0) return [];
     const { rows } = await db.query(
       `select e.id, e.tenant_id, e.kind, coalesce(l.value, e.label) as label, e.period,
-              e.due_date, e.status, e.fait_le, e.echeance_regle, e.texte_source, e.article,
+              e.due_date, e.en_retard_apres, e.status, e.fait_le, e.echeance_regle, e.texte_source, e.article,
               e.periodicite, e.date_legale, e.date_origine, e.report_motif, e.report_source,
               e.depot_piece_id, e.document_type, e.grille_code, e.est_tva,
               e.tva_a_revoir, c.value as nom_court
@@ -438,6 +438,7 @@ export const collab = {
       label: texte(e["label"]),
       period: (e["period"] as string | null) ?? null,
       dueDate: e["due_date"] as string,
+      enRetardApres: e["en_retard_apres"] as string,
       status: (e["status"] as string) ?? "a_venir",
       faitLe: (e["fait_le"] as string | null) ?? null,
       regle: (e["echeance_regle"] as string | null) ?? null,
@@ -630,17 +631,13 @@ export const collab = {
    * part, ou rien, et le refus dit pourquoi.
    */
   async transmettreLesPieces(db: Requete, pieceIds: string[]): Promise<{ transmises: number }> {
-    let transmises = 0;
-    for (const id of pieceIds) {
-      // Le lot n'envoie que ce qui reste à envoyer : un retour se renvoie par
-      // sa carte (`piece_envoyer_en_lot`).
-      const { rows } = await db.query<{ deja: boolean }>(
-        `select coalesce((public.piece_envoyer_en_lot($1) ->> 'deja')::boolean, false) as deja`,
-        [id],
-      );
-      if (!rows[0]!.deja) transmises += 1;
-    }
-    return { transmises };
+    // Le lot n'envoie que ce qui reste à envoyer : un retour se renvoie par sa carte
+    // (`piece_envoyer_en_lot`). La base écrit un seul courriel par destinataire.
+    const { rows } = await db.query<{ transmises: number }>(
+      `select public.pieces_envoyer_en_lot($1::uuid[]) as transmises`,
+      [pieceIds],
+    );
+    return { transmises: rows[0]!.transmises };
   },
 
   /**

@@ -301,7 +301,7 @@ describe("une pièce ne s'inscrit qu'une fois", { skip: !BASE_CONFIGUREE }, () =
        on conflict (tenant_id, kind, period) do update set status = 'fait', fait_le = excluded.fait_le`,
       [pme, pack],
     );
-    // Le jour est celui du dossier, à Tunis : de 23 h à minuit UTC, celui du serveur a une date de retard.
+    // Le jour du dossier, pas celui du serveur : entre 23 h et minuit UTC, Tunis est au lendemain.
     const aujourdHui = (
       await admin.query<{ d: string }>(`select public.jour_du_dossier($1)::text as d`, [pme])
     ).rows[0]!.d;

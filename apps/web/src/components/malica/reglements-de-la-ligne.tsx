@@ -7,15 +7,12 @@ import type { ReglementAInscrire } from "@malica/socle/ports/repositories";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
-import {
-  RetenueDuReglement,
-  SAISIE_DE_RETENUE_VIDE,
-  type SaisieDeRetenue,
-} from "@/components/malica/retenue-du-reglement";
+import { RetenueDuReglement } from "@/components/malica/retenue-du-reglement";
 import { useI18n } from "@/i18n";
 import { direUnRefus, texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, montant } from "@/lib/lisible";
+import { montant } from "@/lib/lisible";
 import {
+  nomDeLaFacture,
   qualifierLaFacture,
   reglementsAQualifier,
   repartirAvecRetenues,
@@ -29,10 +26,7 @@ import {
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import type { QualificationDeRetenue } from "@malica/socle/use-cases/retenue-au-reglement";
 import { estNul } from "@malica/socle/somme-decimale";
-
-/** Une facture, comme on la nomme : son numéro et son tiers, sinon sa date. */
-export const nomDeLaFacture = (f: FactureOuverte, locale: string): string =>
-  [f.reference, f.tiers].filter(Boolean).join(" · ") || dateEnChiffres(f.date, locale);
+import { SAISIE_DE_RETENUE_VIDE, type SaisieDeRetenue } from "@/lib/saisie-de-retenue";
 
 /** Les lignes d'une écriture : compte, libellé, sens, montant. */
 export function LignesDeLEcriture({

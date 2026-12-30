@@ -87,6 +87,11 @@ function facture(champs: Partial<FactureDuTitulaire> = {}): FactureDuTitulaire {
     piece_id: null,
     offre_code: "solo",
     objet: null,
+    avoir_de: null,
+    origine_numero: null,
+    origine_le: null,
+    motif: null,
+    avoirs: [],
     ...champs,
   };
 }

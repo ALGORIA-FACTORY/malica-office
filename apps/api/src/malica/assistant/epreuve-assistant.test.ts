@@ -487,6 +487,7 @@ function dossierFictif(
               label: "Acompte provisionnel",
               period: "2026",
               dueDate: "2026-06-25",
+              enRetardApres: "2026-06-25",
               status: "fait",
             },
             {
@@ -494,6 +495,7 @@ function dossierFictif(
               label: "Déclaration des retenues à la source",
               period: "2026-10",
               dueDate: "2026-11-15",
+              enRetardApres: "2026-11-15",
               status: "a_venir",
               texteSource: "Code d'essai",
               article: "art. 52",
@@ -503,6 +505,7 @@ function dossierFictif(
               label: "Déclaration mensuelle de TVA",
               period: "2026-10",
               dueDate: "2026-11-28",
+              enRetardApres: "2026-11-28",
               status: "a_venir",
               texteSource: "Code d'essai",
               article: "art. 18",

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { computeRapprochement } from "../engines/banque/rapprochement.ts";
+import { computeRapprochement, ecrituresPossibles } from "../engines/banque/rapprochement.ts";
 import type { BankLine, BookLine } from "../contracts/rapprochement.v1.ts";
 
 const params = {
@@ -75,5 +75,61 @@ describe("rapprochement bancaire", () => {
   it("expose l'écart global entre les deux bords", () => {
     const res = computeRapprochement(params, bank, book);
     expect(res.totals.ecart).toBe("887.500");
+  });
+
+  it("n'apparie jamais une sortie à une entrée, même sous la tolérance", () => {
+    const res = computeRapprochement(
+      params,
+      [{ id: "b1", at: "2026-02-03", label: "FRAIS", montant: "-0.500", reference: null }],
+      [{ id: "k1", at: "2026-02-03", label: "Intérêts", montant: "0.400", reference: null }],
+    );
+    expect(res.paires).toEqual([]);
+    expect(res.ambigues).toEqual([]);
+  });
+
+  const loyer = (id: string, at = "2026-02-03") => ({
+    id,
+    at,
+    label: "LOYER",
+    montant: "-500.000",
+    reference: null,
+  });
+
+  it("deux écritures aussi probables : la ligne est une question, aucune n'est retenue", () => {
+    const res = computeRapprochement(params, [loyer("b1")], [loyer("k1"), loyer("k2")]);
+    expect(res.paires).toEqual([]);
+    expect(res.ambigues).toEqual([{ bank_id: "b1", book_ids: ["k1", "k2"] }]);
+  });
+
+  it("deux lignes pour une même écriture : aucune ne la reçoit", () => {
+    const res = computeRapprochement(params, [loyer("b1"), loyer("b2")], [loyer("k1")]);
+    expect(res.paires).toEqual([]);
+    expect(res.ambigues.map((a) => a.bank_id)).toEqual(["b1", "b2"]);
+  });
+
+  it("une écriture nettement meilleure départage, l'autre reste sans ligne", () => {
+    const res = computeRapprochement(
+      params,
+      [loyer("b1")],
+      [loyer("k1"), loyer("k2", "2026-02-06")],
+    );
+    expect(res.paires.map((p) => p.book_id)).toEqual(["k1"]);
+    expect(res.book_orphelines).toEqual(["k2"]);
+  });
+
+  it("à la main, la date ne limite plus : les écritures possibles, la plus proche d'abord", () => {
+    const [ligne] = [loyer("b1", "2026-02-28")];
+    const possibles = ecrituresPossibles(params, ligne!, [
+      loyer("loin", "2026-01-03"),
+      loyer("proche", "2026-02-10"),
+      { ...loyer("presque", "2026-02-28"), montant: "-500.900" },
+      { ...loyer("entree", "2026-02-28"), montant: "500.000" },
+      { ...loyer("autre", "2026-02-28"), montant: "-700.000" },
+    ]);
+    expect(possibles.map((p) => [p.book_id, p.ecart_montant, p.ecart_jours])).toEqual([
+      ["proche", "0.000", 18],
+      ["loin", "0.000", 56],
+      ["presque", "0.900", 0],
+    ]);
   });
 });

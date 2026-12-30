@@ -24,6 +24,7 @@ import type {
 import { texte } from "@malica/socle/conseil";
 import type { AchatsParFournisseur } from "@malica/socle/engines/achats/par-fournisseur";
 import type { PiecesParMois } from "@malica/socle/engines/pieces/par-mois";
+import { estEnRetard } from "@malica/socle/engines/tva/declaree";
 import type { MessageKey } from "@malica/socle/messages";
 import type { Echeance } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
@@ -156,6 +157,7 @@ export function blocDeLaTva(
 export interface EcheanceDuCalendrier {
   label: string;
   dueDate: string;
+  enRetardApres: string;
   status: string;
   tvaARevoir?: Echeance["tvaARevoir"];
 }
@@ -178,7 +180,7 @@ export function blocDesEcheances(
       ? LIBELLE_A_REVOIR[e.tvaARevoir]
       : e.status === "fait"
         ? "pme.bloc.ech.faite"
-        : e.dueDate < aujourdhui
+        : estEnRetard(e, aujourdhui)
           ? "pme.bloc.ech.retard"
           : "pme.bloc.ech.afaire";
   return {
