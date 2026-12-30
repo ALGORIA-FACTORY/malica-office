@@ -161,7 +161,6 @@ export const en: Dict = {
     "This link has expired or has already been used. Request a new one from the sign-in page.",
   "auth.reset.back": "Back to sign in",
 
-
   "onboarding.name": "Legal name",
   "plan.nct.empty": "No account for this search.",
   "plan.classe.1": "1 · Equity",

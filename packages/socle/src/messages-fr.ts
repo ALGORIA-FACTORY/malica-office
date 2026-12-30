@@ -166,7 +166,6 @@ export const fr = {
     "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau depuis la page de connexion.",
   "auth.reset.back": "Retour à la connexion",
 
-
   "onboarding.name": "Raison sociale",
   "plan.nct.empty": "Aucun compte pour cette recherche.",
   "plan.classe.1": "1 · Capitaux",
