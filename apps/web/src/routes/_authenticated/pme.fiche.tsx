@@ -26,6 +26,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { RegimeDisponible } from "@malica/socle/ports/repositories";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useDossiers } from "@/hooks/use-dossiers";
@@ -490,7 +491,7 @@ function FicheFiscale() {
   const rien = remplis === 0;
   const dateLisible = (iso: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(iso)
-      ? new Intl.DateTimeFormat(locale, {
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
           day: "2-digit",
           month: "2-digit",
           year: "numeric",
@@ -925,7 +926,7 @@ function ChampJourEtMois({
           readOnly
           value={
             lue
-              ? new Intl.DateTimeFormat(locale, {
+              ? new Intl.DateTimeFormat(langueDesNombres(locale), {
                   day: "numeric",
                   month: "long",
                   timeZone: "UTC",

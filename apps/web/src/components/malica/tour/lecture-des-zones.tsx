@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { FournisseurIa, MaillonDesZones } from "@malica/socle/ports/repositories";
 
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
@@ -38,9 +39,10 @@ export function LaLectureDesZones() {
   const { t, locale } = useI18n();
   const etat = useQuery({ queryKey: CLE_DE_LA_TOUR, queryFn: () => office().tour.zones() });
   const quand = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-      new Date(iso),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(iso));
 
   return (
     <div className={CARTE} data-lecture-des-zones>

@@ -26,6 +26,7 @@ import { sansCoupure } from "@/lib/ecriture-de-la-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 const OU = "components/malica/MalicaChat";
 
@@ -180,7 +181,9 @@ export function MalicaChat({
   }
 
   const dateCourte = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" }).format(new Date(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { day: "2-digit", month: "short" }).format(
+      new Date(iso),
+    );
 
   /* ------------------------------------------------------------- la liste */
   if (vue === "liste") {

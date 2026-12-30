@@ -38,6 +38,7 @@ import { ceQueLaLigneRegle } from "@/lib/reglements-de-la-ligne";
 import { choixParCode, lignesARapprocher, type LigneARapprocher } from "@/lib/releve-a-rapprocher";
 import { lignesReglees, validerLaReponse } from "@/lib/valider-une-ligne";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import { facturesDuCompte } from "@malica/socle/engines/banque/reglement-de-ligne";
 import { operationsDejaAuCompte } from "@malica/socle/engines/banque/operations-du-releve";
@@ -669,9 +670,11 @@ function CabinetRapprochement() {
       : null;
 
   const nomDuMois = (mois: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${mois}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${mois}-01T00:00:00Z`));
 
   const champ = "cb-champ-bloc";
   const erreurVisible = error ? (

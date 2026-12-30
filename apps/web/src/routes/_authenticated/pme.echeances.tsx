@@ -24,6 +24,7 @@ import { jourLocal } from "@/lib/lisible";
 import { societesMontrees } from "@/lib/mes-societes";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 export const Route = createFileRoute("/_authenticated/pme/echeances")({
   staticData: { titre: "pme.nav.echeances" },
@@ -213,9 +214,11 @@ function PmeEcheances() {
   const enPanne = derivation.isError || echeances.isError;
 
   const jour = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(`${iso}T00:00:00Z`));
 
   /** Le jour même se dit avant l'accord : en français, zéro prendrait le singulier, « demain ». */
   const direLaProchaine = (label: string, count: number) =>

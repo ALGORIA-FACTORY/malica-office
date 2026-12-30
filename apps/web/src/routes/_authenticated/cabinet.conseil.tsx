@@ -24,6 +24,7 @@ import { Search, ThumbsUp } from "lucide-react";
 import { MalicaAvatar, MalicaNote } from "@/components/malica/office-ui";
 import { TexteReplie } from "@/components/malica/texte-replie";
 import { useI18n, type MessageKey } from "@/i18n";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { certitudeEnPourcent, messagePourLeClient, nomDeLaSource } from "@malica/socle/conseil";
 import { direAuClient } from "@/lib/dire-au-client";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -106,7 +107,7 @@ const JOUR_MS = 24 * HEURE_MS;
 function depuis(iso: string, locale: string, maintenant: number): string {
   const ecart = new Date(iso).getTime() - maintenant;
   const abs = Math.abs(ecart);
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(langueDesNombres(locale), { numeric: "auto" });
   if (abs < HEURE_MS) return rtf.format(Math.round(ecart / MINUTE_MS), "minute");
   if (abs < JOUR_MS) return rtf.format(Math.round(ecart / HEURE_MS), "hour");
   return rtf.format(Math.round(ecart / JOUR_MS), "day");
@@ -122,7 +123,7 @@ function duree(iso: string, locale: string, maintenant: number): string {
     Math.round(abs / (unite === "minute" ? MINUTE_MS : unite === "hour" ? HEURE_MS : JOUR_MS)),
   );
   const uniteNombre = unite === "minute" ? "minute" : unite === "hour" ? "hour" : "day";
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(langueDesNombres(locale), {
     style: "unit",
     unit: uniteNombre,
     unitDisplay: "long",
@@ -262,9 +263,11 @@ function QuestionsDesClients() {
   const justesse = arbitrees > 0 ? Math.round(((totaux?.approuvees ?? 0) / arbitrees) * 100) : null;
 
   const dateCourte = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(
-      new Date(iso),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(new Date(iso));
 
   const commencerCorrection = (a: Arbitrage) => {
     setEnEdition(a.id);
@@ -683,7 +686,7 @@ function CorpusReglementaire() {
   });
 
   const dateLongue = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

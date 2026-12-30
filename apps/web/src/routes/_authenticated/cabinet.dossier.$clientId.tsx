@@ -34,6 +34,7 @@ import { useSyntheseClient } from "@/hooks/use-synthese-client";
 import { useI18n, type MessageKey } from "@/i18n";
 import { libelleDeLAction } from "@/lib/champ-lisible";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/declaree";
 import { arreteDuCumul } from "@malica/socle/exercice";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
@@ -248,7 +249,7 @@ function CabinetClient() {
   }, [echeances.data]);
 
   const dateLisible = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -352,9 +353,11 @@ function CabinetClient() {
         JOUR_MS,
     );
   const jourEtMois = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
-      new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso));
   // La conformité : les obligations échues des quarante-cinq derniers jours, et leur sort.
   const recentes = (echeances.data ?? []).filter((e) => {
     const d = joursAvant(e.dueDate);
@@ -780,7 +783,7 @@ function CabinetClient() {
             <select value={periode} onChange={(e) => setPeriode(e.target.value)} className="num">
               {moisChoisissables(moisDuCabinet, periode).map((m) => (
                 <option key={m} value={m}>
-                  {new Intl.DateTimeFormat(locale, {
+                  {new Intl.DateTimeFormat(langueDesNombres(locale), {
                     month: "long",
                     year: "numeric",
                     timeZone: "UTC",

@@ -7,6 +7,7 @@
  * et un motif vide, et journalise chaque décision sous son auteur. Un accès dont le
  * titulaire n'est plus opérateur est signalé inactif.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { AccesTotalEnVigueur } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -116,7 +117,7 @@ function UnAcces({ acces }: { acces: AccesTotalEnVigueur }) {
     },
     onError: echec,
   });
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
+  const date = new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(
     new Date(acces.depuis),
   );
 

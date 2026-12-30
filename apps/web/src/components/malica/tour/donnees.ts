@@ -6,6 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 export const CLE_CLIENTS = ["tour-clients"] as const;
 /** Les sociétés archivées : la liste des PME ne les montre plus, c'est d'ici qu'on les réactive. */
@@ -26,7 +27,7 @@ export function useSocietesArchivees() {
 /** Une date « AAAA-MM-JJ » de la base, dans la langue du lecteur ; « — » sans date. */
 export function dateCourte(iso: string | null, locale: string): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(langueDesNombres(locale), {
     day: "numeric",
     month: "short",
     year: "numeric",

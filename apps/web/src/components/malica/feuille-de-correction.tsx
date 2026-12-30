@@ -33,6 +33,7 @@ import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { jourLocal } from "@/lib/lisible";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ChoixDeRetenue, JugementDUneCorrection } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
@@ -162,8 +163,11 @@ export function FeuilleDeCorrection({
   /** Ce qui est parti : une confirmation se dit sans « votre correction ». */
   const [envoiConfirme, setEnvoiConfirme] = useState(false);
   const peutEnregistrer = !enCours && canonique !== null && refus === null;
-  const pourcent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 3 });
-  const montantDuSeuil = new Intl.NumberFormat(locale, {
+  const pourcent = new Intl.NumberFormat(langueDesNombres(locale), {
+    style: "percent",
+    maximumFractionDigits: 3,
+  });
+  const montantDuSeuil = new Intl.NumberFormat(langueDesNombres(locale), {
     minimumFractionDigits: decimales,
     maximumFractionDigits: decimales,
   });

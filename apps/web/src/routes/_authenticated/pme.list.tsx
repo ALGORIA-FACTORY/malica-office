@@ -34,6 +34,7 @@ import { useI18n } from "@/i18n";
 import { motifDeLEtat, refusDuPlafond } from "@/lib/champ-lisible";
 import { piecesALire, statutDeLaPieceLue } from "@/lib/lecture";
 import { aLireHorsDeLaFile } from "@/lib/lot-de-capture";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { statutDuCircuit, TON_PME, type StatutPme } from "@malica/socle/statut-d-envoi";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { MOT_PME, motDuStatut } from "@/lib/statut";
@@ -344,9 +345,11 @@ function Bibliotheque() {
   const mois = useMemo(() => groupesParMois(ici), [ici]);
 
   const nomDuMois = (p: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${p}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${p}-01T00:00:00Z`));
 
   /** Les dossiers présents dans un lot, dans l'ordre de l'accueil. */
   const dossiersDe = (ps: readonly PieceLue[]) =>
@@ -876,7 +879,7 @@ function TableauDuBureau({
     groupes.map(([cle]) => cle),
     false,
     (cle, avecAnnee) =>
-      new Intl.DateTimeFormat(locale, {
+      new Intl.DateTimeFormat(langueDesNombres(locale), {
         month: "short",
         ...(avecAnnee ? { year: "numeric" } : {}),
         timeZone: "UTC",

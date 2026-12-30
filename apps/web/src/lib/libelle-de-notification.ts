@@ -7,6 +7,7 @@
 import type { MessageKey } from "@/i18n";
 import { libelleDuChamp } from "@/lib/champ-lisible";
 import { phraseDeLaReponse } from "@/lib/demande-sur-piece";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Les genres que la base pose sur le dossier d'une PME, et leur phrase. */
 const GENRES: Record<string, MessageKey> = {
@@ -177,7 +178,7 @@ export function variablesDuGenre(
     count: Number.isFinite(nombre) && nombre > 0 ? nombre : 1,
     date:
       jour && !Number.isNaN(jour.getTime())
-        ? new Intl.DateTimeFormat(locale, {
+        ? new Intl.DateTimeFormat(langueDesNombres(locale), {
             day: "numeric",
             month: "long",
             timeZone: "UTC",

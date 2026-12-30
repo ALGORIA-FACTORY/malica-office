@@ -23,6 +23,7 @@ import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { usePme } from "@/components/malica/pme-context";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant } from "@/lib/lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 import { TON_PME, type StatutPme } from "@malica/socle/statut-d-envoi";
 import { attendLaPersonne, statutDeLaPieceLue } from "@/lib/lecture";
@@ -193,7 +194,7 @@ function Dossier() {
   const nomDePeriode = (cle: string, avecAnnee: boolean) =>
     annuel
       ? cle
-      : new Intl.DateTimeFormat(locale, {
+      : new Intl.DateTimeFormat(langueDesNombres(locale), {
           month: "long",
           ...(avecAnnee ? { year: "numeric" } : {}),
           timeZone: "UTC",

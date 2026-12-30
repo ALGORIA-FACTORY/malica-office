@@ -9,6 +9,7 @@
 import { useChoixAuCentre } from "@/hooks/use-choix-au-centre";
 import type { MoisDExercice } from "@/hooks/use-mois-de-l-exercice";
 import { useI18n } from "@/i18n";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 export function ClasseurDesMois({
   mois,
@@ -24,9 +25,11 @@ export function ClasseurDesMois({
 }) {
   const { locale } = useI18n();
   const court = (p: string) =>
-    new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit", timeZone: "UTC" }).format(
-      new Date(`${p}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "short",
+      year: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(`${p}-01T00:00:00Z`));
   // La bande défile au téléphone : le mois regardé s'y place au milieu.
   const bande = useChoixAuCentre<HTMLDivElement>(`${periode} ${mois.length}`);
   return (

@@ -7,6 +7,7 @@
  */
 import { useI18n } from "@/i18n";
 import { libelleDuChamp, valeurLisible } from "@/lib/champ-lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ConfirmationDeLecture, CorrectionDeLecture } from "@malica/socle/ports/repositories";
 
 /**
@@ -23,7 +24,10 @@ export function CorrectionsDeLaLecture({
   const { t, locale } = useI18n();
   const corrections = toutes.filter((c) => !c.confirme);
   if (corrections.length === 0 && confirmations.length === 0) return null;
-  const moment = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+  const moment = new Intl.DateTimeFormat(langueDesNombres(locale), {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
   const liste = new Intl.ListFormat(locale, { style: "long", type: "conjunction" });
   return (
     <>

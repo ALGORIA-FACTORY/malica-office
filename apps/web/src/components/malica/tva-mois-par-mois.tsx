@@ -5,6 +5,7 @@
  * mois d'avant, et la fenêtre d'Échéances, où le PDF est obligatoire. Un mois déposé montre les
  * montants déposés, son PDF, et se rectifie.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { DeclarationDeTva, Echeance } from "@malica/socle/ports/repositories";
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
@@ -25,7 +26,7 @@ import { moisDeTva, tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/dec
 const OU = "components/malica/tva-mois-par-mois";
 
 const nomDuMois = (mois: string, locale: string, annee: boolean) =>
-  new Intl.DateTimeFormat(locale, {
+  new Intl.DateTimeFormat(langueDesNombres(locale), {
     month: "long",
     ...(annee ? { year: "numeric" } : {}),
     timeZone: "UTC",

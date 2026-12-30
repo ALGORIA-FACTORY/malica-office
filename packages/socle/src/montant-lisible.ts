@@ -20,6 +20,7 @@
  * Les décimales ne sont ni ajoutées ni retirées : « 1240.500 » garde ses trois
  * décimales parce que le dinar en a trois, et c'est le Socle qui l'a décidé.
  */
+import { langueDesNombres } from "./langue-des-nombres.ts";
 export function montantLisible(valeur: string | null | undefined, locale: string): string {
   /*
    * ================================================== UN MONTANT PEUT MANQUER
@@ -39,7 +40,7 @@ export function montantLisible(valeur: string | null | undefined, locale: string
   const sansSigne = negatif ? propre.slice(1) : propre;
   const [entiere = "0", decimale] = sansSigne.split(".");
 
-  const separateurs = new Intl.NumberFormat(locale).formatToParts(12345.6);
+  const separateurs = new Intl.NumberFormat(langueDesNombres(locale)).formatToParts(12345.6);
   const brut = separateurs.find((p) => p.type === "group")?.value ?? " ";
   // U+202F, l'espace fine insécable du français, s'efface dans une police
   // proportionnelle. U+00A0 dit la même chose et se voit partout.

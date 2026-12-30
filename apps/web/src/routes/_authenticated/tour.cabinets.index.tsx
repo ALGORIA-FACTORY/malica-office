@@ -28,6 +28,7 @@ import {
   offresEnUneLigne,
 } from "@/lib/clients-de-la-tour";
 import { cn } from "@/lib/utils";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 export const Route = createFileRoute("/_authenticated/tour/cabinets/")({
   staticData: { titre: "tour.menu.cabinets" },
@@ -46,7 +47,7 @@ function LesCabinets() {
     [clients.data],
   );
   const lignes = tous.filter((c) => correspond(recherche, c.cabinet.nom, c.cabinet.matricule));
-  const n = new Intl.NumberFormat(locale);
+  const n = new Intl.NumberFormat(langueDesNombres(locale));
   const somme = (f: (c: (typeof tous)[number]) => number) => tous.reduce((s, c) => s + f(c), 0);
   const vide = clients.isPending ? "—" : null;
   // Une liste jamais lue ne se compte pas : ni zéro, ni « aucun ».

@@ -16,6 +16,7 @@ import { useImpression } from "@/hooks/use-impression";
 import { useNomDeLaDeclaration } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { DocumentComptable } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/imprimer-pour-classer";
@@ -74,7 +75,7 @@ export function ImprimerPourClasser({
   };
   const erreur = impression.erreur ?? marquer.error;
   const exemple = liste[0];
-  const jour = new Date().toLocaleDateString(locale, {
+  const jour = new Date().toLocaleDateString(langueDesNombres(locale), {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -152,7 +153,7 @@ export function ImprimerPourClasser({
             <p role="alert" className="cb-fen-alerte">
               {t("cab.biblio.imprimer.volume", {
                 pages: issue.pages,
-                taille: (issue.octets / (1024 * 1024)).toLocaleString(locale, {
+                taille: (issue.octets / (1024 * 1024)).toLocaleString(langueDesNombres(locale), {
                   maximumFractionDigits: 1,
                 }),
               })}

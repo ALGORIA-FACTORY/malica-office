@@ -9,6 +9,7 @@
  * `office().tour` : la base décide, et refuse à qui n'est pas opérateur (R3). L'écran
  * ne calcule aucune facture.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type {
   EtatDuPerimetreDeFacturation,
   PerimetreDeFacturation,
@@ -131,7 +132,7 @@ function UnPerimetre({
   });
 
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(new Date(iso));
   const qui = r?.decide_par_nom ?? r?.decide_par_email ?? null;
   // Le passage met à payer et n'émet rien (D7, D8) : la facture naît au paiement. Seule une
   // échéance réglée d'elle-même par un solde créditeur est émise par lui.

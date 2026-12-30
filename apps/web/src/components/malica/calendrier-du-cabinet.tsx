@@ -20,6 +20,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { dateEnChiffres, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ManqueDeLaFiche, ObligationDuCalendrier } from "@malica/socle/ports/repositories";
 
 const OU = "components/malica/calendrier-du-cabinet";
@@ -137,7 +138,10 @@ export function CalendrierDuCabinet() {
     o.propre
       ? t("cab.settings.cal.scope.propre")
       : [o.article, o.texteSource].filter(Boolean).join(" · ");
-  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const nomDuMois = new Intl.DateTimeFormat(langueDesNombres(locale), {
+    month: "long",
+    timeZone: "UTC",
+  });
   const liste = new Intl.ListFormat(locale, { type: "conjunction" });
   /** Le jour, puis le ou les mois : civils, ou comptés depuis la clôture de chaque dossier. */
   const jourLimite = (o: ObligationDuCalendrier) => {

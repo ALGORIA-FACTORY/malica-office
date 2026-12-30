@@ -16,6 +16,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ChampObserve, LectureObservee } from "@malica/socle/ports/repositories";
 
 import {
@@ -84,7 +85,7 @@ export function CeQueLeLecteurALu({ pieceId }: { pieceId: string }) {
             {l.grille ? <span>{t("cab.lecteur.grille", { grille: l.grille.libelle })}</span> : null}
             <span>
               {t("cab.lecteur.le", {
-                date: new Intl.DateTimeFormat(locale, {
+                date: new Intl.DateTimeFormat(langueDesNombres(locale), {
                   day: "2-digit",
                   month: "2-digit",
                   year: "numeric",

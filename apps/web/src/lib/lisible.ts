@@ -11,6 +11,7 @@
  * pour formater perdrait de la précision au-delà de quinze chiffres, et un
  * grand livre en centimes y arrive.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { montantLisible as montant } from "@malica/socle/montant-lisible";
 import { noterAuJournal } from "./journal-atelier";
 
@@ -138,7 +139,9 @@ function jourDuSocle(
     noterAuJournal("lib/lisible : date", new RangeError(`date illisible : ${iso}`));
     return DATE_ILLISIBLE;
   }
-  return new Intl.DateTimeFormat(locale, { ...forme, timeZone: "UTC" }).format(jour);
+  return new Intl.DateTimeFormat(langueDesNombres(locale), { ...forme, timeZone: "UTC" }).format(
+    jour,
+  );
 }
 
 /** Une date du Socle (« 2026-11-30 »), en chiffres, dans la langue du lecteur. */
@@ -187,7 +190,7 @@ export function nomDeLaPeriode(
   const [annee = periode, reste] = periode.split("-");
   if (!reste) return periode;
   if (reste.startsWith("T")) return trimestre(reste.slice(1), annee);
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(langueDesNombres(locale), {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
@@ -209,10 +212,10 @@ export function jourOuInstant(
   forme: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit" },
 ): string {
   return iso.length === 10
-    ? new Intl.DateTimeFormat(locale, { ...forme, timeZone: "UTC" }).format(
+    ? new Intl.DateTimeFormat(langueDesNombres(locale), { ...forme, timeZone: "UTC" }).format(
         new Date(`${iso}T00:00:00Z`),
       )
-    : new Intl.DateTimeFormat(locale, forme).format(new Date(iso));
+    : new Intl.DateTimeFormat(langueDesNombres(locale), forme).format(new Date(iso));
 }
 
 /**
@@ -265,7 +268,7 @@ export function momentDeLEnvoi(
     d.getMonth() === maintenant.getMonth() &&
     d.getDate() === maintenant.getDate();
   const quand = new Intl.DateTimeFormat(
-    locale,
+    langueDesNombres(locale),
     aujourdhui ? { hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "2-digit" },
   ).format(d);
   return { quand, aujourdhui };

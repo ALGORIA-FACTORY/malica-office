@@ -7,6 +7,7 @@
  * Le téléchargement rend les mêmes fichiers, sans lot nouveau, et dit si leur empreinte a
  * changé. Le journal est en ajout seul : rien ne s'efface.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ExportGenere, LotDEcritures } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
@@ -51,7 +52,7 @@ const ETAT: Readonly<Record<LotDEcritures["statut"], { mot: MessageKey; ton: str
 /** La période d'un lot : son mois quand il tient dans un mois, sinon ses deux dates. */
 function periodeDuLot(l: LotDEcritures, locale: string): string {
   if (l.du.slice(0, 7) === l.au.slice(0, 7)) {
-    const mois = new Intl.DateTimeFormat(locale, {
+    const mois = new Intl.DateTimeFormat(langueDesNombres(locale), {
       month: "long",
       year: "numeric",
       timeZone: "UTC",

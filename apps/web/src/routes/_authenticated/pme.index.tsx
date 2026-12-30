@@ -35,6 +35,7 @@ import {
   piecesTenuesParLaFile,
 } from "@/lib/lot-de-capture";
 import { useDestinationDeLEnvoi } from "@/hooks/use-destination-de-l-envoi";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { MessageKey } from "@malica/socle/messages";
 import { reprisesDesLots, type AttenteDuLot } from "@/lib/lots-en-cours";
 import { useLotsEnCours } from "@/hooks/use-lots-en-cours";
@@ -339,7 +340,7 @@ function PmeHome() {
    */
 
   const mois = (p: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
+    new Intl.DateTimeFormat(langueDesNombres(locale), { month: "long", timeZone: "UTC" }).format(
       new Date(`${p}-01T00:00:00Z`),
     );
   const moisCourant = mois(periode);
@@ -347,9 +348,11 @@ function PmeHome() {
   const moisDeLaCarte = (p: string) =>
     p.slice(0, 4) === periode.slice(0, 4)
       ? mois(p)
-      : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-          new Date(`${p}-01T00:00:00Z`),
-        );
+      : new Intl.DateTimeFormat(langueDesNombres(locale), {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(`${p}-01T00:00:00Z`));
 
   /*
    * ============================================ LE PETIT LIBELLÉ DE LA CARTE DE TVA
@@ -1037,7 +1040,7 @@ function Salut() {
   return (
     <>
       <span className="nav-desktop date">
-        {new Intl.DateTimeFormat(locale, {
+        {new Intl.DateTimeFormat(langueDesNombres(locale), {
           weekday: "long",
           day: "numeric",
           month: "long",
@@ -1246,9 +1249,10 @@ function AccueilDesSocietes() {
   const pme = usePme();
   const navigate = useNavigate();
   const periode = currentPeriod();
-  const mois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
-    new Date(`${periode}-01T00:00:00Z`),
-  );
+  const mois = new Intl.DateTimeFormat(langueDesNombres(locale), {
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${periode}-01T00:00:00Z`));
 
   // Les sociétés dans l'ordre du sélecteur : épinglées, récentes, puis de A à Z.
   const [ordre] = useState(() => {

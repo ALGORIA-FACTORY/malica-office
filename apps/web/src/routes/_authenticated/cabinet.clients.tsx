@@ -47,6 +47,7 @@ import { initialesDe } from "@/lib/initiales";
 import { montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/clients")({
@@ -490,7 +491,10 @@ function Ligne({
   const { client, etat } = l;
   const date = (iso: string | null) =>
     iso
-      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(iso))
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+          day: "numeric",
+          month: "short",
+        }).format(new Date(iso))
       : "";
 
   // Un mandat seulement demandé ne dit rien de la société (3.3) : la base ne
@@ -686,9 +690,11 @@ function Termines({
   const { t, locale } = useI18n();
   const date = (iso: string | null) =>
     iso
-      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(
-          new Date(`${iso.slice(0, 10)}T00:00:00Z`),
-        )
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`))
       : "—";
   return (
     <details

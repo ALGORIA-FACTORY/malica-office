@@ -56,6 +56,7 @@ import {
 import { cn } from "@/lib/utils";
 import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type {
   ClientSummary,
   EtatDuClient,
@@ -1016,7 +1017,10 @@ function OngletAcces({
 
   const date = (iso: string | null) =>
     iso
-      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(iso))
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+          day: "numeric",
+          month: "short",
+        }).format(new Date(iso))
       : "";
   const jauge =
     etat?.siegesInclus && etat.siegesOccupes !== null
@@ -1211,7 +1215,7 @@ function OngletFactures({ client }: { client: ClientSummary }) {
   });
   const date = (iso: string | null) =>
     iso
-      ? new Intl.DateTimeFormat(locale, {
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
           day: "numeric",
           month: "short",
           year: "numeric",

@@ -39,6 +39,7 @@ import {
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourLocal, montant, montantSigne, quantite } from "@/lib/lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { finDuMois } from "@malica/socle/exercice";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
@@ -566,20 +567,24 @@ function CabinetStocks() {
 
   // ---------------------------------------------------------------- lecture
   const jourCourt = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
-      new Date(`${iso.slice(0, 10)}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
   const dateLisible = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
   const moisLong = (mois: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${mois}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${mois}-01T00:00:00Z`));
   const signe = (valeur: string) =>
     Number(valeur) > 0 ? "text-signal-ok" : Number(valeur) < 0 ? "text-signal-stop" : "";
 

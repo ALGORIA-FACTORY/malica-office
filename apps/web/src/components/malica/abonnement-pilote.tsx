@@ -49,6 +49,7 @@ import {
   type FiltreDePaiement,
 } from "@/lib/mes-factures";
 import { ETAT_DE_FACTURE, libelleDuPaiement } from "@/lib/paiement";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
@@ -1716,8 +1717,11 @@ export function MesFactures() {
   const toutes = factures.data;
   const compte = compterLesFactures(toutes, paiement, lecture);
   const annees = rangerLesFactures(toutes, paiement, lecture);
-  const entier = new Intl.NumberFormat(locale);
-  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const entier = new Intl.NumberFormat(langueDesNombres(locale));
+  const nomDuMois = new Intl.DateTimeFormat(langueDesNombres(locale), {
+    month: "long",
+    timeZone: "UTC",
+  });
   const puce = (actif: boolean, libelle: string, n: number, choisir: () => void) => (
     <button type="button" aria-pressed={actif} onClick={choisir}>
       {libelle} <i>{entier.format(n)}</i>

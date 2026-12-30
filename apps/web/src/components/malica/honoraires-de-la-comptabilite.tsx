@@ -29,6 +29,7 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { finDuMois } from "@malica/socle/exercice";
 import { jourLocal, montant } from "@/lib/lisible";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
@@ -108,16 +109,18 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
   });
 
   const dateLongue = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(`${iso}T00:00:00Z`));
   const moisLong = (ym: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${ym}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${ym}-01T00:00:00Z`));
   const jours = (iso: string) =>
     Math.round(
       (new Date(`${iso}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / JOUR_MS,
@@ -222,7 +225,7 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
               })
             : t("cab.hono.taux", {
                 mois: moisLong(mois),
-                taux: new Intl.NumberFormat(locale, {
+                taux: new Intl.NumberFormat(langueDesNombres(locale), {
                   style: "percent",
                   maximumFractionDigits: 1,
                 }).format(Number(s.tauxEncaissement)),
@@ -885,7 +888,7 @@ export function MandatDuClient({
     queryFn: () => office().honoraires.mandats(org.id),
   });
   const dateLongue = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

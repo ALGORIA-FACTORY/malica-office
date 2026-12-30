@@ -11,6 +11,7 @@
  * dessin demande et que les données ne servent pas s'affiche « — », jamais inventé.
  */
 import { sensDuSolde } from "@/lib/sens-du-solde";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { CONVERSION_REFUSEE, EXTRAIT_EN_DEVISE } from "@malica/socle/engines/tva/des-extraits";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -160,7 +161,7 @@ function PmeTva() {
 
   /** « Octobre 2026 » — un formatage de locale, pas un calcul. */
   const moisEtAnnee = (() => {
-    const rendu = new Intl.DateTimeFormat(locale, {
+    const rendu = new Intl.DateTimeFormat(langueDesNombres(locale), {
       month: "long",
       year: "numeric",
       timeZone: "UTC",
@@ -174,9 +175,10 @@ function PmeTva() {
    * sert à FORMATER, jamais à arithmétiser : la valeur reste celle du pack.
    */
   const pourcent = (taux: string) =>
-    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
-      Number(taux),
-    );
+    new Intl.NumberFormat(langueDesNombres(locale), {
+      style: "percent",
+      maximumFractionDigits: 2,
+    }).format(Number(taux));
 
   // Déposée, la déclaration donne le chiffre ; avant, le calcul du mois en est l'estimation.
   const deposees = useDeclarationsDeTva(pme.tenantId);

@@ -4,6 +4,7 @@
  *
  * La base calcule et refait le compte ; ici la comptabilité répond, choisit et confirme.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ProrataDeLAnnee, ReponsesDuProrata } from "@malica/socle/ports/repositories";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -248,7 +249,7 @@ function Prorata({ clientId, annee }: { clientId: string; annee: number }) {
         <section className="grid gap-3" aria-labelledby={`${ids}-ecriture`}>
           <h3 id={`${ids}-ecriture`} className="cb-surtitre-maj">
             {t("cab.prorata.ecriture", {
-              mois: new Intl.DateTimeFormat(locale, {
+              mois: new Intl.DateTimeFormat(langueDesNombres(locale), {
                 month: "long",
                 year: "numeric",
                 timeZone: "UTC",

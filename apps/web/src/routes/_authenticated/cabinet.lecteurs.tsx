@@ -67,6 +67,7 @@ import {
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { MessageKey } from "@malica/socle/messages";
 import type {
   DeriveConstatee,
@@ -294,7 +295,7 @@ function CabinetLecteurs() {
       : clients.isLoading || rubrique.isLoading
         ? "encours"
         : "echec";
-  const nombre = (n: number) => new Intl.NumberFormat(locale).format(n);
+  const nombre = (n: number) => new Intl.NumberFormat(langueDesNombres(locale)).format(n);
 
   return (
     <div className="cb-page">
@@ -457,7 +458,9 @@ function CabinetLecteurs() {
 
 /** Un jour lisible, dans la langue de l'écran. Rien d'autre n'est inventé. */
 function jourLisible(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso));
+  return new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "medium" }).format(
+    new Date(iso),
+  );
 }
 
 /* ----------------------------------------- un format, ses exemples, son manque */
@@ -598,7 +601,7 @@ function CarteDeRecette({ tenantId, version }: { tenantId: string; version: Rece
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const nombre = (n: number) => new Intl.NumberFormat(locale).format(n);
+  const nombre = (n: number) => new Intl.NumberFormat(langueDesNombres(locale)).format(n);
   const pret = motif.trim().length > 0 && !promouvoir.isPending;
 
   return (

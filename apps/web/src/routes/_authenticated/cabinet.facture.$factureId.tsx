@@ -31,6 +31,7 @@ import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourLocal, montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { cn, resteDansLeChamp } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -257,7 +258,7 @@ function CabinetFacture() {
   });
 
   const dateLongue = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -1100,9 +1101,10 @@ function ChampsDuCertificat({
 }
 
 const tauxLisible = (taux: string, locale: string) =>
-  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
-    Number(taux),
-  );
+  new Intl.NumberFormat(langueDesNombres(locale), {
+    style: "percent",
+    maximumFractionDigits: 2,
+  }).format(Number(taux));
 
 /**
  * De l'argent reçu, ou rendu quand la note est annulée : un fait daté, qui s'ajoute et ne se

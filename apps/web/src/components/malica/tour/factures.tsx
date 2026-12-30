@@ -28,6 +28,7 @@ import { jourLocal, jourOuInstant, montant, montantEtDevise } from "@/lib/lisibl
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type {
   EnteteDeFacture,
   FactureDeLaTour,
@@ -172,9 +173,10 @@ export function ReglerLesFactures() {
     }));
   const { chiffres } = saisie;
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      dateStyle: "long",
+      timeZone: "UTC",
+    }).format(new Date(`${iso}T00:00:00Z`));
   const v = reglage.data?.en_vigueur ?? null;
   const exemple =
     chiffres === null

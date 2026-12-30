@@ -14,6 +14,7 @@ import { imprimerUnPdf } from "@/capabilities/imprimer-un-pdf";
 import { useI18n } from "@/i18n";
 import { transport } from "@/lib/transport";
 import { ErreurApi } from "@/lib/transport/erreurs";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 type PorteeDImpression = "piece" | "dossier" | "selection";
 
@@ -111,5 +112,7 @@ export function useImpression(demande: DemandeDImpression) {
 
 /** « 12,4 » : des mégaoctets, à une décimale, dans la langue de la personne. */
 export function megaoctets(octets: number, locale: string): string {
-  return (octets / (1024 * 1024)).toLocaleString(locale, { maximumFractionDigits: 1 });
+  return (octets / (1024 * 1024)).toLocaleString(langueDesNombres(locale), {
+    maximumFractionDigits: 1,
+  });
 }

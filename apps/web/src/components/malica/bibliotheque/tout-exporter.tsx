@@ -17,6 +17,7 @@ import { useI18n } from "@/i18n";
 import { archiverUnClient, nomDArchive } from "@/lib/archive-d-un-client";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Aucune pièce à exporter pour la période : dit par l'écran, pas une panne. */
 class RienAExporter extends Error {}
@@ -69,9 +70,11 @@ export function ToutExporter({
   const cleDesNonLus = nonLus.map((c) => c.id).join("|");
   const accorde = accordPour === cleDesNonLus;
   const nomDuMois = (m: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${m}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${m}-01T00:00:00Z`));
 
   const exporter = useMutation({
     mutationFn: async () => {

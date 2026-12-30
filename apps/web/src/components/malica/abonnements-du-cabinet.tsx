@@ -42,6 +42,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { isoleEnLtr, jourLocal, montant as montantDuSocle, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { cn } from "@/lib/utils";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { initialesDe } from "@/lib/initiales";
 import { office } from "@/verticals/malica-office/composition";
@@ -153,9 +154,11 @@ export function AbonnementsDuCabinet({
     montantEtDevise(montantDuSocle(v, locale), devise);
   const date = (iso: string | null) =>
     iso
-      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(
-          new Date(`${iso.slice(0, 10)}T12:00:00`),
-        )
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(new Date(`${iso.slice(0, 10)}T12:00:00`))
       : "—";
 
   const lignes = attribues.data ?? [];
@@ -369,7 +372,7 @@ export function AbonnementsDuCabinet({
         ? sommeDecimale(prixCouverts)
         : null);
     const abonnementsDuMois = releve?.abonnements ?? (abonnementsLus ? actives.length : null);
-    const mois = new Intl.DateTimeFormat(locale, { month: "long" }).format(
+    const mois = new Intl.DateTimeFormat(langueDesNombres(locale), { month: "long" }).format(
       new Date(`${(releve?.periode ?? aujourdHui).slice(0, 7)}-15T12:00:00`),
     );
     return (

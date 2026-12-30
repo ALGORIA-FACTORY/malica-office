@@ -6,6 +6,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour, montantTape } from "./commun";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /**
  * Le plafond de dépense des modèles, par organisation et par mois (ANO-029).
@@ -44,7 +45,7 @@ export function ReglerLePlafondIa() {
         <p className={TEXTE}>
           {t("tour.ia.enVigueur", {
             plafond: String(reglage.data.plafond_usd_par_org_mois),
-            date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
+            date: new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(
               new Date(reglage.data.decide_le),
             ),
           })}

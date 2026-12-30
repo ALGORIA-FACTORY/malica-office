@@ -7,6 +7,7 @@
  *   - elle a une flèche de retour : l'historique quand il existe, la racine
  *     sinon (qui trie déjà entre la coque, la connexion et les espaces).
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -221,7 +222,9 @@ describe("les deux textes de la page disent la même chose", () => {
     expect([ar![1], ar![3]]).toEqual([fr![1], fr![3]]);
     const mois = Array.from({ length: 12 }, (_, m) =>
       ["fr", "ar-TN"].map((l) =>
-        new Intl.DateTimeFormat(l, { month: "long", timeZone: "UTC" }).format(Date.UTC(2026, m, 1)),
+        new Intl.DateTimeFormat(langueDesNombres(l), { month: "long", timeZone: "UTC" }).format(
+          Date.UTC(2026, m, 1),
+        ),
       ),
     );
     expect(mois).toContainEqual([fr![2], ar![2]]);

@@ -5,6 +5,7 @@ import { ChampDHeure } from "@/components/malica/champ-d-heure";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { PassageDeNuit } from "@malica/socle/ports/repositories";
 
 import {
@@ -125,7 +126,7 @@ export function LaPasseDeNuit() {
 
   const r = reglage.data?.reglage;
   const date = (iso: string, style: "long" | "short" = "long") =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       dateStyle: style,
       timeStyle: style === "short" ? "short" : undefined,
     }).format(new Date(iso));

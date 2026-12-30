@@ -33,6 +33,7 @@ import { sansCoupure, texteSansMiseEnForme } from "@/lib/ecriture-de-la-reponse"
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cabinetsDesSocietes } from "@/lib/votre-comptabilite";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 export const Route = createFileRoute("/_authenticated/pme/malica")({
   staticData: { titre: "malica.chat.her" },
@@ -235,7 +236,9 @@ function PmeMalica() {
   }
 
   const dateCourte = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" }).format(new Date(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { day: "2-digit", month: "short" }).format(
+      new Date(iso),
+    );
 
   const cabinetNom = conseil.data?.cabinetNom ?? null;
   const aUnCabinet = Boolean(conseil.data?.cabinetId);

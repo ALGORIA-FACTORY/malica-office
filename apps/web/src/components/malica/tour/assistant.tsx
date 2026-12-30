@@ -10,6 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { EtatDeLAssistant, ReglageDeLAssistant } from "@malica/socle/ports/repositories";
 
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
@@ -183,7 +184,7 @@ export function LePlafondDeLAssistant() {
             {
               depense: String(Math.round(Number(enVigueur.depense) * 100) / 100),
               plafond: String(enVigueur.plafond),
-              date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
+              date: new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(
                 new Date(enVigueur.decide_le),
               ),
             },
@@ -292,7 +293,7 @@ export function LaRelectureDeLAssistant() {
       {enVigueur ? (
         <p className={TEXTE}>
           {t("tour.assistant.relecture.enVigueur", {
-            date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
+            date: new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(
               new Date(enVigueur.decide_le),
             ),
             motif: enVigueur.motif,

@@ -17,6 +17,7 @@ import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Les papiers par mois `AAAA-MM`, dans l'ordre reçu (le plus récent d'abord). */
 function parMois<T>(papiers: readonly T[], moisDe: (p: T) => string) {
@@ -61,7 +62,7 @@ export function GrilleDesMois<T extends { id: string }>({
   const { t, locale } = useI18n();
   const anneeCourante = String(new Date().getUTCFullYear());
   const nomDuMois = (mois: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       month: "long",
       ...(mois.startsWith(anneeCourante) ? {} : { year: "numeric" }),
       timeZone: "UTC",

@@ -35,6 +35,7 @@ import { useLogoDeLOrganisation } from "@/hooks/use-logo-de-l-organisation";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { finDuMois } from "@malica/socle/exercice";
 import { jourLocal, montant } from "@/lib/lisible";
 import { CHIFFRES_PV as CHIFFRES, sourceDuChiffre } from "@/lib/pv-chiffres";
@@ -117,11 +118,12 @@ function CabinetPv() {
   const nomDe = (id: string | null) =>
     id ? ((clients.data ?? []).find((c) => c.tenantId === id)?.name ?? "") : "";
   const dateLongue = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
-      new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      dateStyle: "long",
+      timeZone: "UTC",
+    }).format(new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso));
   const dateCourte = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

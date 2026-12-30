@@ -1,4 +1,5 @@
 /** Les déclarations de TVA déposées par la comptabilité de la société, et ce qui s'en dit. */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { DeclarationDeTva, TvaADeclarer } from "@malica/socle/ports/repositories";
 import { moisDecale } from "@malica/socle/exercice";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import { office } from "@/verticals/malica-office/composition";
 
 /** « octobre » : le mois qui contient ce jour (`AAAA-MM-JJ`). */
 const nomDuMois = (jour: string, locale: string) =>
-  new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
+  new Intl.DateTimeFormat(langueDesNombres(locale), { month: "long", timeZone: "UTC" }).format(
     new Date(`${jour}T00:00:00Z`),
   );
 

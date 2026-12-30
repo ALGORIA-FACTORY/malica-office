@@ -14,6 +14,7 @@
  * le lot reste remis et seul ce fichier se redemande. L'issue de l'import se constate dans
  * l'Historique.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type {
   ConstatsDExport,
   EcritureALExporter,
@@ -68,9 +69,10 @@ function periodes(
   const auj = new Date();
   const mois = (decalage: number): Periode => {
     const debut = new Date(auj.getFullYear(), auj.getMonth() + decalage, 1);
-    const libelle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
-      debut,
-    );
+    const libelle = new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+    }).format(debut);
     return {
       id: `mois${decalage}`,
       libelle: libelle.charAt(0).toLocaleUpperCase(locale) + libelle.slice(1),
@@ -294,7 +296,7 @@ export function ExporterVersLeLogiciel({
     },
   });
 
-  const nombre = (n: number) => new Intl.NumberFormat(locale).format(n);
+  const nombre = (n: number) => new Intl.NumberFormat(langueDesNombres(locale)).format(n);
   const extension = (libelle: string) =>
     (formatsDuLogiciel.find((f) => f.libelle === libelle)?.separateur ?? ";") === "tab"
       ? "TXT"
