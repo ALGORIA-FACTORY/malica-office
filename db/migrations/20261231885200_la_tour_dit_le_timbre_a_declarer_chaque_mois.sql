@@ -28,14 +28,14 @@ begin
   return query
     with pieces as (
       select f.id, f.numero, f.emise_le, f.created_at, f.devise, f.avoir_de is not null as avoir,
-             greatest(f.timbre::numeric, coalesce(m.timbre_declare::numeric, 0), 0) as timbre
+             nullif(greatest(f.timbre::numeric, m.timbre_declare::numeric, 0), 0) as timbre
         from facturation.factures f
         left join facturation.avoirs_manuels m on m.avoir_id = f.id
     ), dues as (
       select date_trunc('month', p.emise_le)::date as mois, p.devise, p.avoir, false as oublie,
              p.numero, p.timbre
         from pieces p
-       where p.timbre > 0
+       where p.timbre is not null
       union all
       select date_trunc('month', r.jour)::date, p.devise, true, true, p.numero, t.timbre
         from pieces p
@@ -46,7 +46,7 @@ begin
           where g.timbre = 'a_charge_emetteur' and g.decide_le >= p.created_at
           order by g.decide_le limit 1) r
        cross join lateral facturation.fiscalite_en_vigueur(p.emise_le) t
-       where p.avoir and p.timbre = 0
+       where p.avoir and p.timbre is null
     )
     select d.mois, d.devise,
            (count(*) filter (where not d.avoir))::integer,
