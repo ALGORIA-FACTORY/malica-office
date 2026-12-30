@@ -1480,6 +1480,7 @@ export const en: Dict = {
   "cab.banque.match": "Match",
   "cab.banque.lines": "Statement lines",
   "cab.banque.nolines": "No imported line.",
+  "cab.banque.toutTraite": "All done: no line of this account is waiting.",
   "cab.banque.label": "Label",
   "cab.banque.status.ignoree": "Ignored",
   "cab.banque.ignore": "Ignore",

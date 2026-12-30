@@ -1541,6 +1541,7 @@ export const fr = {
   "cab.banque.match": "Lettrer",
   "cab.banque.lines": "Lignes du relev\u00e9",
   "cab.banque.nolines": "Aucune ligne import\u00e9e.",
+  "cab.banque.toutTraite": "Tout est traité : plus aucune ligne de ce compte n'attend.",
   "cab.banque.label": "Libell\u00e9",
   "cab.banque.status.ignoree": "Ignor\u00e9e",
   "cab.banque.ignore": "Ignorer",
