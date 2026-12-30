@@ -10,7 +10,7 @@ import { after, before, describe, it } from "node:test";
 import pg from "pg";
 
 import { creerCompte, type Utilisateur } from "./auth.ts";
-import { fermerLePool, sousIdentite } from "./db.ts";
+import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
 import { banque } from "./depots/banque.ts";
 import { conseil } from "./depots/conseil.ts";
 import { identite } from "./depots/identite.ts";
@@ -225,7 +225,8 @@ describe("le cabinet tient le dossier", { skip: !BASE_CONFIGUREE }, () => {
   });
 
   it("ANO-029 : le conseil s'arrête au plafond de dépense du mois", async () => {
-    const budget = (u: Utilisateur) => sousIdentite(u.id, (db) => conseil.exigerBudget(db, pme));
+    const budget = (u: Utilisateur) =>
+      sousIdentiteDuServeur(u.id, (db) => conseil.exigerBudget(db, pme));
     const avant = await budget(dirigeant);
     assert.ok(Number(avant.plafond) > 0, "un plafond est en vigueur");
     // Le plafond propre de l'organisation abaisse celui de la tour.

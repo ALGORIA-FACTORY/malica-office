@@ -10,17 +10,23 @@
  *             licence. Absent quand un mandat est déjà actif.
  *   Interne — le comptable salarié, sur la place « Comptable interne »
  *             comprise dans l'offre (7.2). Absent quand la place est prise.
+ *             Il reçoit le même e-mail et le même lien.
  *
- * Suivi : « invitation envoyée le … · Relancer · Copier le lien ». Le jeton
- * n'est jamais gardé en clair : le lien se copie à l'émission, et « Relancer »
- * en émet un neuf. Aucun prix : rien ici ne se vend, la coque le montre aussi.
+ * Suivi : « invitation en attente depuis le … · Relancer · Copier le lien ». Le
+ * jeton n'est jamais gardé en clair : le lien se copie à l'émission, et
+ * « Relancer » en émet un neuf. L'écran n'annonce un envoi que si le serveur
+ * confirme que l'e-mail est parti. Aucun prix : rien ici ne se vend, la coque le montre aussi.
  *
  * La base décide (propriétaire seul, place de trop, mandat déjà actif) ;
  * l'écran montre le refus.
  */
+import type { StatutCourriel } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
+import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
+import { LienDInvitation, type LienEmis } from "@/components/malica/lien-d-invitation";
 import { clePlaceComptable, usePlaceComptable } from "@/hooks/use-comptable-interne";
 import {
   cleInvitation,
@@ -45,12 +51,13 @@ export function InviterMaComptabilite({
   const qc = useQueryClient();
   const place = usePlaceComptable(tenantId).data;
   const derniere = useInvitationDeMaComptabilite(tenantId);
+  const adresseDuCompte = useAdresseDuCompte({ attendre: true }).data;
   const [email, setEmail] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
-  const [envoyee, setEnvoyee] = useState<string | null>(null);
-  /** Le lien de la dernière émission : il ne se relit pas, il se copie maintenant. */
-  const [lien, setLien] = useState<string | null>(null);
-  const [copie, setCopie] = useState(false);
+  /** La dernière émission : son lien ne se relit pas, il se copie maintenant. */
+  const [emise, setEmise] = useState<
+    ({ email: string; courriel: StatutCourriel } & LienEmis) | null
+  >(null);
 
   const interneLibre = place ? place.engagees < place.incluses : false;
   const choixOfferts: Choix[] = [
@@ -60,51 +67,37 @@ export function InviterMaComptabilite({
   const [choisi, setChoisi] = useState<Choix | null>(null);
   const choix = choisi && choixOfferts.includes(choisi) ? choisi : (choixOfferts[0] ?? null);
 
-  const lienDe = (r: { jeton: string; lien: string | null }) =>
-    r.lien ?? `${window.location.origin}/invitation#${r.jeton}`;
-
   const externe = useMutation({
     mutationFn: (adresse: string) => office().identity.inviterMaComptabilite(tenantId, adresse),
     onSuccess: async (r) => {
       setErreur(null);
-      setEnvoyee(r.email);
-      setLien(lienDe(r));
-      setCopie(false);
+      setEmise(r);
       setEmail("");
       await qc.invalidateQueries({ queryKey: cleInvitation(tenantId) });
     },
     onError: (e: unknown) => {
-      setEnvoyee(null);
+      setEmise(null);
       setErreur(texteDeLErreur(e, "components/malica/inviter-ma-comptabilite", t("common.error")));
     },
   });
   const interne = useMutation({
-    mutationFn: () => office().facturation.inviterComptableInterne(email.trim(), tenantId),
+    mutationFn: (adresse: string) =>
+      office().facturation.inviterComptableInterne(adresse, tenantId),
     onSuccess: async (r) => {
       setErreur(null);
-      setEnvoyee(r.email);
-      setLien(null);
+      setEmise(r);
       setEmail("");
       await qc.invalidateQueries({ queryKey: clePlaceComptable(tenantId) });
     },
     onError: (e: unknown) => {
-      setEnvoyee(null);
+      setEmise(null);
       setErreur(texteDeLErreur(e, "components/malica/inviter-ma-comptabilite", t("common.error")));
     },
   });
 
   const enAttente = derniere.data?.statut === "en_attente" ? derniere.data : null;
+  const interneAttendu = place?.invitations[0] ?? null;
   const occupe = externe.isPending || interne.isPending;
-
-  const copier = async () => {
-    if (!lien) return;
-    try {
-      await navigator.clipboard.writeText(lien);
-      setCopie(true);
-    } catch {
-      setCopie(false);
-    }
-  };
 
   return (
     <div className="invite">
@@ -124,12 +117,18 @@ export function InviterMaComptabilite({
           >
             {t("pme.inviterCompta.relancer")}
           </button>
-          {lien ? (
-            <button type="button" className="btn btn-sec mt-2" onClick={() => void copier()}>
-              {t(copie ? "pme.inviterCompta.copie" : "pme.inviterCompta.copier")}
-            </button>
-          ) : null}
         </>
+      ) : null}
+      {/* La ligne du comptable interne, au-dessus, dit déjà qui est attendu et depuis quand. */}
+      {interneAttendu ? (
+        <button
+          type="button"
+          className="btn btn-sec mt-2"
+          onClick={() => interne.mutate(interneAttendu.email)}
+          disabled={occupe}
+        >
+          {t("pme.inviterCompta.relancerInterne")}
+        </button>
       ) : null}
 
       {choix ? (
@@ -187,11 +186,12 @@ export function InviterMaComptabilite({
               placeholder={t("pme.membres.adresse")}
             />
           </label>
+          <AdresseAProuver etat={adresseDuCompte} />
           <button
             type="button"
             className="btn"
-            onClick={() => (choix === "externe" ? externe.mutate(email.trim()) : interne.mutate())}
-            disabled={occupe || email.trim().length === 0}
+            onClick={() => (choix === "externe" ? externe : interne).mutate(email.trim())}
+            disabled={occupe || email.trim().length === 0 || adresseDuCompte?.attendue}
           >
             {t("pme.inviterCompta.envoyer")}
           </button>
@@ -199,10 +199,17 @@ export function InviterMaComptabilite({
       ) : null}
 
       {erreur ? <p className="warn">{erreur}</p> : null}
-      {envoyee ? (
-        <p className="ok" aria-live="polite">
-          {t("pme.membres.envoyee", { email: envoyee })}
-        </p>
+      {/* « Envoyée » ne se dit que si le courriel est parti ; le lien se copie dans tous les cas. */}
+      {emise ? (
+        <>
+          <p className={emise.courriel === "envoye" ? "ok" : "warn"} aria-live="polite">
+            {t(
+              emise.courriel === "envoye" ? "pme.membres.envoyee" : "pme.inviterCompta.nonPartie",
+              { email: emise.email },
+            )}
+          </p>
+          <LienDInvitation key={emise.jeton} emis={emise} className="btn btn-sec" />
+        </>
       ) : null}
     </div>
   );

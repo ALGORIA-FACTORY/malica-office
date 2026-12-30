@@ -12,6 +12,7 @@ import { after, before, describe, it } from "node:test";
 
 import pg from "pg";
 
+import { ClientEnFile } from "../../../client-en-file.ts";
 import { chargerLePlan, contexteDeLaGrille, DOSSIER_FICTIF } from "./jeu.ts";
 import { planDesLignes } from "./pieces-juridiques.ts";
 import {
@@ -235,7 +236,7 @@ describe("un titre arabe et le type déclaré (pilote du 8 décembre 2026)", () 
 describe("les titres de la base", { skip: !BASE }, () => {
   let pool: pg.Pool;
   before(() => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
   });
   after(async () => {
     await pool.end();

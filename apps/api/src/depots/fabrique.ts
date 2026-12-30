@@ -42,7 +42,7 @@ import { enregistrerTravail, etatDuTravail, proposerUneGeneration } from "../fab
 import type { PageToken } from "../malica/lecture/token-plan.ts";
 
 import { referentiel } from "./referentiel.ts";
-import { refusMetier } from "./refus-metier.ts";
+import { lireLaSaisie, refusMetier } from "./refus-metier.ts";
 
 /**
  * Les états sous lesquels une version S'EXÉCUTE.
@@ -206,8 +206,12 @@ export const fabrique = {
    * clé étrangère refuse par construction un exemple d'évaluation. La
    * frontière n'est donc pas tenue par cette requête — elle est tenue par la
    * base, et cette requête ne peut pas la contourner.
+   *
+   * Réservée au serveur : elle rend les réglages de la reconnaissance, que l'écran
+   * de l'expert ne lit pas (il lit `recettes`). La base le vérifie d'abord.
    */
   async contexteDeDesignation(db: Requete, tenantId: string) {
+    await db.query("select app.exiger_le_serveur()");
     const [reglages, bornes] = await Promise.all([
       lireLesReglages(db, tenantId),
       lireLesBornesDeRecette(db, tenantId),
@@ -519,7 +523,7 @@ export const fabrique = {
    * qu'une pièce corrigée se relit.
    */
   async piecesLuesParRecette(db: Requete, saisie: unknown) {
-    const ids = Pieces.parse(saisie);
+    const ids = lireLaSaisie(Pieces, saisie);
     if (ids.length === 0) return [];
     const { rows } = await db.query<{
       piece_id: string;
@@ -666,7 +670,7 @@ export const fabrique = {
     db: Requete,
     saisie: unknown,
   ): Promise<{ exempleId: string; generationProposee: string | null }> {
-    const e = ExempleQualifie.parse(saisie);
+    const e = lireLaSaisie(ExempleQualifie, saisie);
     const exempleId = await qualifierUnExemple(db, e);
     /*
      * ET C'EST ICI QUE LA FABRIQUE SE MET EN MARCHE.
@@ -722,7 +726,8 @@ export const fabrique = {
       `select jurisdiction from organizations_v where id = $1`,
       [tenantId],
     );
-    const juridiction = orgs[0]?.jurisdiction;
+    if (!orgs[0]) throw new Error("refus.introuvable.dossier");
+    const juridiction = orgs[0].jurisdiction;
     if (!juridiction) {
       throw new Error(
         `fabrique : organisation sans juridiction (${tenantId}) — aucun pack ne s'en déduit, ` +
@@ -856,7 +861,7 @@ export const fabrique = {
    * qui se contourne.
    */
   async promouvoir(db: Requete, saisie: unknown): Promise<void> {
-    const d = Decision.parse(saisie);
+    const d = lireLaSaisie(Decision, saisie);
     await promouvoir(db, d);
   },
 

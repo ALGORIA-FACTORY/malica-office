@@ -217,9 +217,10 @@ describe("une lecture vide se relit", { skip: !BASE_CONFIGUREE }, () => {
       await demander(piece);
       await lireParLaFile(piece, vide);
     }
+    // Un refus que l'écran sait dire, pas une panne : il porte sa clé jusqu'à la personne.
     await assert.rejects(
       demander(piece),
-      (e) => refusLisible(e) === "refus.lecture.relectures_du_jour",
+      (e: unknown) => refusLisible(e) === "refus.lecture.relectures_du_jour",
     );
     // La porte directe refuse aussi, avant tout lecteur.
     await assert.rejects(

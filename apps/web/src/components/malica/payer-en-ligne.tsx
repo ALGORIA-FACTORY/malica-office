@@ -14,8 +14,8 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import malicaRepos from "@/assets/malica-repos.jpg";
-import malicaSourire from "@/assets/malica-sourire.webp";
-import { CadreArrivee } from "@/components/malica/cadre-arrivee";
+import { LigneDeLAdresse } from "@/components/malica/adresse-du-compte";
+import { CadreArrivee, MalicaSourit } from "@/components/malica/cadre-arrivee";
 import { EnTeteCabinet } from "@/components/malica/office-ui";
 import { usePme } from "@/components/malica/pme-context";
 import { RecapDuPaiement } from "@/components/malica/recap-du-paiement";
@@ -201,7 +201,7 @@ function FactureA({
           {f.nom}
           {f.matricule ? <small>{t("facture.pdf.mf", { mf: f.matricule })}</small> : null}
           {f.adresse ? (
-            <span className="arv-payeur-adresse" data-adresse>
+            <span className="arv-payeur-adresse" dir="auto" data-adresse>
               {f.adresse}
             </span>
           ) : null}
@@ -335,13 +335,12 @@ export function PayerEnLigneSociete() {
   });
 
   const revenuIci = retour.revenu === paiementId;
-  const etape = apres.enArrivee ? ("offre" as const) : undefined;
   const titre = t("arrivee.payer.titre");
 
   // D3 — le prestataire dit « payé ».
   if (revenuIci && retour.verdict === "paye") {
     return (
-      <CadreArrivee etape={etape}>
+      <CadreArrivee>
         <span className="arv-espace" />
         <span className="arv-rond">
           <svg viewBox="0 0 24 24" aria-hidden>
@@ -371,7 +370,7 @@ export function PayerEnLigneSociete() {
   if (revenuIci && retour.verdict === "refuse") {
     const enEssai = essai.data?.etat === "en_cours";
     return (
-      <CadreArrivee etape={etape}>
+      <CadreArrivee>
         <span className="arv-espace" />
         <span className="arv-rond" data-ton="erreur">
           <svg viewBox="0 0 24 24" aria-hidden>
@@ -423,7 +422,7 @@ export function PayerEnLigneSociete() {
   const listeDesMoyens = new Intl.ListFormat(locale, { type: "disjunction" }).format(ouverts);
 
   return (
-    <CadreArrivee titre={titre} etape={etape} retour={() => revenir("/pme/reglages")}>
+    <CadreArrivee titre={titre} retour={() => revenir("/pme/reglages")}>
       <h1 className="arv-titre-pc">{titre}</h1>
       {attente || (paiement?.etat === "remplace" && suite.isFetching) ? (
         <p className="arv-msg" aria-busy>
@@ -457,7 +456,7 @@ export function PayerEnLigneSociete() {
                   lancer();
                 }}
               >
-                <img src={malicaSourire} alt="" width={208} height={208} />
+                <MalicaSourit cote={208} />
               </a>
             ) : (
               <span className="arv-malica-portrait" data-repos>
@@ -491,6 +490,14 @@ export function PayerEnLigneSociete() {
           </div>
 
           <FactureA payeur={payeur} completer={completerPayeur} />
+          <LigneDeLAdresse
+            dire={(adresse) => (
+              <div className="arv-payeur" data-facture-envoyee-a>
+                <span>{t("arrivee.payer.facture")}</span>
+                <span>{adresse}</span>
+              </div>
+            )}
+          />
 
           {/* Une société paie en ligne, jamais par virement (11 décembre 2026) : sans prestataire en
               service, la page le dit, sans banque ni bouton de paiement. */}

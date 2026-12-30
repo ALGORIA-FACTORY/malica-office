@@ -16,6 +16,7 @@ import pg from "pg";
 
 import { moteurDisponible } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../../client-en-file.ts";
 import { deviseDEssai } from "../../../scan/devise-d-essai.ts";
 import { recollerLesMilliers } from "../recoller-les-milliers.ts";
 import { jetonsDuSudoku, type ContexteDuSudoku } from "../sudoku.ts";
@@ -29,7 +30,7 @@ describe("le montant versé d'une quittance", { skip: !(BASE && moteurDisponible
   let pool: pg.Pool;
   let contexte: ContexteDuSudoku;
   before(async () => {
-    pool = new pg.Pool({ connectionString: BASE });
+    pool = new pg.Pool({ Client: ClientEnFile, connectionString: BASE });
     contexte = (await contexteDeLaGrille(pool, "recu_quittance")).contexte;
   });
   after(async () => {

@@ -66,6 +66,7 @@ vi.mock("@/capabilities/files", () => {
   };
 });
 vi.mock("@/lib/deposer-un-papier", () => ({
+  TYPE_DE_LA_CARTE: "carte_identification_fiscale",
   deposerUnPapier: (pris: unknown, p: unknown) => api.deposer(pris, p),
 }));
 vi.mock("@/components/malica/CameraScanner", () => ({

@@ -22,6 +22,7 @@ import pg from "pg";
 import type { PoolClient } from "pg";
 
 import { faireLesPreparatifs } from "./avant-la-premiere-transaction.ts";
+import { ClientEnFile } from "./client-en-file.ts";
 import { ATTENTE_MAX_EN_TRANSACTION_MS } from "./delais.ts";
 import { retenirLeFuseau } from "./horloge.ts";
 
@@ -47,6 +48,7 @@ export type Requete = PoolClient;
  * RLS et rendraient les politiques décoratives.
  */
 const pool = new Pool({
+  Client: ClientEnFile,
   connectionString: url(),
   statement_timeout: 30_000,
   idle_in_transaction_session_timeout: ATTENTE_MAX_EN_TRANSACTION_MS,
@@ -344,6 +346,50 @@ export async function lireLeReferentielDuJournal(): Promise<unknown> {
 export async function purgerLeJournal(): Promise<number> {
   const { rows } = await poolDuJournal.query<{ n: number }>("select observabilite.purger() as n");
   return rows[0]!.n;
+}
+
+/** Purge un paquet du compteur des vérifications de matricules, au-delà de sa conservation. */
+export async function purgerLesVerifications(): Promise<number> {
+  const { rows } = await poolDuJournal.query<{ n: number }>(
+    "select plateforme.verifications_purger() as n",
+  );
+  return rows[0]!.n;
+}
+
+/** Purge un paquet des essais de connexion et des appareils connus qui ne servent plus. */
+export async function purgerLesEssais(): Promise<number> {
+  const { rows } = await poolDuJournal.query<{ n: number }>("select auth.essais_purger() as n");
+  return rows[0]!.n;
+}
+
+/**
+ * Le plafond de vérification qu'un cabinet vient d'atteindre, pour « À traiter » de la tour. Par la
+ * connexion du journal : le refus annule la transaction de l'appel, et ce fait doit lui survivre.
+ */
+export async function inscrireLaVerificationDepassee(
+  cabinetId: string,
+  plafond: string,
+): Promise<void> {
+  await poolDuJournal.query("select plateforme.verification_depassee_inscrire($1, $2)", [
+    cabinetId,
+    plafond,
+  ]);
+}
+
+/**
+ * Compte un matricule avant la porte qui en répond, ou lève le refus du plafond. Par la connexion du
+ * journal : un refus de la porte annule sa transaction, pas ce compte.
+ */
+export async function compterUnMatricule(
+  acteurId: string,
+  cabinetId: string,
+  matricule: string,
+): Promise<void> {
+  await poolDuJournal.query("select plateforme.matricule_compter($1, $2, $3)", [
+    acteurId,
+    cabinetId,
+    matricule,
+  ]);
 }
 
 /**

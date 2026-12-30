@@ -74,6 +74,7 @@ import {
 } from "./codes-de-taxe.ts";
 import { dec } from "./decimal.ts";
 import { extraitsEnDeviseDuDossier } from "./en-devise-du-dossier.ts";
+import { estUnRefusParCle } from "@malica/socle/refus-a-dire";
 import { refusMetier } from "./refus-metier.ts";
 import { avecLesMontantsCorriges } from "./tva-des-montants-corriges.ts";
 import {
@@ -258,6 +259,14 @@ function memesLignes(
  * L'écriture VIVANTE de la pièce (toutes ses versions), son pack, sa devise,
  * et si un cabinet l'a prise en charge — `null` si la pièce n'en porte pas.
  */
+/**
+ * Rien ne se propose pour cette pièce. L'écran en montre déjà la raison, traduite, avant le geste ;
+ * le refus y renvoie par sa clé, sans la phrase : elle peut citer une valeur de la pièce.
+ */
+function refusSansEcriture(raison: string): Error {
+  return refusMetier(estUnRefusParCle(raison) ? raison : "refus.proposition.absente");
+}
+
 /**
  * L'ACCORD DU CABINET APPREND À LA LECTURE (9 décembre 2026) : la pièce validée devient un
  * exemple de son format (`fabrique/apprendre-de-l-accord.ts`). Apprendre ne bloque jamais la
@@ -606,15 +615,21 @@ export const office = {
     // Ouvrir une pièce jugée sous des règles plus anciennes la rejuge, si
     // l'appelant la supervise : quelques requêtes, et aucune ligne si rien ne
     // change (`scan/rejeu.ts`).
+    let r: Proposee;
     try {
       await rejugerALOuverture(db, pieceId);
+      r = await propositionDePiece(db, pieceId, dateSaisie);
     } catch (e) {
       // Datée hors de tout pack, elle ne se juge pas : la proposition le dit.
-      if (e instanceof PackUnavailable) return propositionHorsDuReferentiel(db, pieceId, e);
-      throw e;
+      if (!(e instanceof PackUnavailable)) throw e;
+      r = await propositionHorsDuReferentiel(db, pieceId, e);
     }
-    const r = await propositionDePiece(db, pieceId, dateSaisie);
-    return r.ok ? { ...r, empreinte: empreinteDe(r)! } : r;
+    const { rows } = await db.query<{ a_controler: boolean }>(
+      "select app.piece_non_controlee($1) as a_controler",
+      [pieceId],
+    );
+    const dite = rows[0]?.a_controler ? { ...r, aControler: true } : r;
+    return dite.ok ? { ...dite, empreinte: empreinteDe(dite)! } : dite;
   },
 
   /**
@@ -645,7 +660,7 @@ export const office = {
   ): Promise<string> {
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, dateSaisie);
-    if (!r.ok) throw Object.assign(new Error(r.raison), { code: "22023" });
+    if (!r.ok) throw refusSansEcriture(r.raison);
     exigerLaNature(r);
     return office.propose(db, {
       pieceId,
@@ -688,7 +703,7 @@ export const office = {
     // corrigé depuis l'affichage le rejuge, et l'empreinte ne tient plus.
     await rejugerALOuverture(db, pieceId);
     const r = await propositionDePiece(db, pieceId, null);
-    if (!r.ok) throw refusMetier(r.raison);
+    if (!r.ok) throw refusSansEcriture(r.raison);
     if (empreinte === null || empreinteDe(r) !== empreinte)
       throw refusMetier("refus.proposition.changee");
     // La nature d'un achat ou d'une vente se choisit : la comptabilité ne valide pas un compte
@@ -719,6 +734,20 @@ export const office = {
     if (etaitEnRetour) await closLeRetour(db, pieceId, id);
     await apprendreALAccord(db, pieceId);
     return id;
+  },
+
+  /**
+   * « J'ai contrôlé cette pièce » : le contrôle automatique n'a pas tourné sur sa dernière lecture
+   * (`app.piece_non_controlee`), et une personne qui supervise le dossier a comparé chaque valeur à
+   * la pièce. Un fait daté, à son nom ; la base refuse l'inscription sans lui
+   * (`refus.ecriture.piece_non_controlee`). Une pièce à la fois, jamais un lot.
+   */
+  async confirmerLeControle(db: Requete, pieceId: string): Promise<void> {
+    if (!ID.safeParse(pieceId).success) throw refusMetier("refus.saisie.mal_formee");
+    await db.query(
+      `select public.fait_consigner('piece.controlee', app.version_courante($1), '{}'::jsonb)`,
+      [pieceId],
+    );
   },
 
   /**

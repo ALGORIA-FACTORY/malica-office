@@ -71,6 +71,15 @@ describe("refus lisible", () => {
       assert.equal(refusLisible({ code: "42501", message }), REFUS_SANS_CLE, message);
   });
 
+  it("dit une valeur dont le moteur refuse la forme", () => {
+    const scalaire = { code: "22023", message: "cannot extract elements from a scalar" };
+    assert.equal(
+      refusLisible({ ...scalaire, routine: "elements_worker_jsonb" }),
+      "refus.saisie.mal_formee",
+    );
+    assert.equal(refusLisible({ ...scalaire, routine: "exec_stmt_raise" }), REFUS_SANS_CLE);
+  });
+
   it("tait le message d'une contrainte détectée par PostgreSQL — sans taire le refus", () => {
     // Même code d'erreur, mais les champs de localisation sont peuplés : c'est
     // le moteur qui parle, et son message nomme un index. Depuis le 20 octobre

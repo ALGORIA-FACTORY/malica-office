@@ -8,9 +8,8 @@
  *   4.3  La bienvenue ne promet le forfait et l'invitation de la comptabilité
  *        qu'au propriétaire principal d'une société qui paie seule.
  *
- * Et le parcours intuitif du 6 décembre 2026 : la bienvenue après l'accès, la
- * reprise d'un compte sans société, la société créée qui mène droit à l'offre,
- * l'invitation de la comptabilité à l'étape 4.
+ * Et l'entrée du 29 décembre 2026 : la bienvenue d'un compte sans société, la
+ * carte fiscale qui remplit la fiche, la société créée qui ouvre l'accueil.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -76,6 +75,26 @@ vi.mock("@/components/malica/pme-context", () => ({
   }),
 }));
 
+const adresse = vi.hoisted(() => ({
+  etat: {
+    confirmee: false,
+    adresse: "samia@essai.test" as string | null,
+    rendue: null as string | null,
+    attendue: true,
+    bandeau: false,
+    mot_de_passe: true,
+  },
+}));
+const carte = vi.hoisted(() => ({ choisir: vi.fn(), lire: vi.fn(), deposer: vi.fn() }));
+vi.mock("@/capabilities/files", async (original) => {
+  const vrai = await original<{ files: object }>();
+  return { ...vrai, files: { ...vrai.files, choisir: carte.choisir } };
+});
+vi.mock("@/lib/deposer-un-papier", async (original) => ({
+  ...(await original<object>()),
+  deposerUnPapier: carte.deposer,
+}));
+
 const nav = vi.hoisted(() => ({ aller: vi.fn() }));
 const recherche = vi.hoisted(() => ({ valeur: {} as Record<string, unknown> }));
 const arrivee = vi.hoisted(() => ({ marquer: vi.fn(async (..._a: unknown[]) => true) }));
@@ -138,6 +157,8 @@ vi.mock("@/verticals/malica-office/composition", () => ({
           monCabinet: async () => null,
           marquerMonArriveeVue: arrivee.marquer,
         }),
+        auth: depot({ adresse: async () => adresse.etat }),
+        malica: depot({ lireCarte: carte.lire }),
         tour: depot({ suisJePlateforme: async () => monde.operateur }),
         collab: depot({ invitationsPourMoi: async () => monde.invitationsRecues }),
         facturation: depot({
@@ -305,46 +326,103 @@ describe("4.1 — vos espaces : Société, Comptabilité, Tour", () => {
   });
 });
 
-describe("la bienvenue, juste après l'accès (maquette A3)", () => {
-  it("un accès par e-mail : le compte est créé, et le lien de confirmation est parti", async () => {
-    recherche.valeur = { accueil: "email" };
-    rendre(composant(RouteOnboarding));
-    expect(await screen.findByText("arrivee.bienvenue.cree")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
-    expect(await screen.findByText(/arrivee\.societe\.juridiction/)).toBeTruthy();
-  });
-});
+describe("la bienvenue d'un compte sans société", () => {
+  const sansCarte = () =>
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.bienvenue.sansCarte" }));
 
-describe("la reprise d'un compte sans société (maquette A4)", () => {
-  it("un compte sans société qui revient voit où il en était, puis reprend", async () => {
+  it("salue, propose de photographier la carte, et mène à la fiche vide sans elle", async () => {
     rendre(composant(RouteOnboarding));
-    expect(await screen.findByText("arrivee.reprise.sous")).toBeTruthy();
-    expect(screen.getByText("arrivee.etape.societe").closest("li")?.dataset["etat"]).toBe(
-      "courante",
-    );
-    expect(screen.getByText("arrivee.etape.acces").closest("li")?.dataset["etat"]).toBe("fait");
-    fireEvent.click(screen.getByRole("button", { name: "arrivee.reprise.reprendre" }));
-    expect(await screen.findByText(/arrivee\.societe\.juridiction/)).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "arrivee.bienvenue.photographier" }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("onboarding.name")).toBeNull();
+    sansCarte();
+    expect((screen.getByLabelText("onboarding.name") as HTMLInputElement).value).toBe("");
+    expect(await screen.findByText("arrivee.societe.titre")).toBeTruthy();
   });
 
-  it("un compte qui a déjà une organisation va droit au formulaire", async () => {
+  it("dit l'adresse du compte, avec « Modifier », tant qu'elle peut se corriger", async () => {
+    rendre(composant(RouteOnboarding));
+    expect(await screen.findByText("samia@essai.test")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "adresse.modifier" }));
+    expect(screen.getByText("adresse.changer.titre")).toBeTruthy();
+  });
+
+  it("une comptabilité se crée depuis la bienvenue", async () => {
+    rendre(composant(RouteOnboarding));
+    expect(
+      (await screen.findByText("arrivee.bienvenue.comptable")).closest("a")?.getAttribute("href"),
+    ).toBe("/onboarding");
+  });
+
+  it("un compte qui a déjà une organisation va droit à la fiche", async () => {
     monde.orgs = [SOCIETE];
     rendre(composant(RouteOnboarding));
     expect(await screen.findByText(/arrivee\.societe\.juridiction/)).toBeTruthy();
-    expect(screen.queryByText("arrivee.reprise.sous")).toBeNull();
+    expect(screen.queryByText("arrivee.bienvenue.photographier")).toBeNull();
+  });
+
+  // Recette du 3 décembre 2026 (A-03) : un compte sans société arrivait ici sans aucun moyen de
+  // se déconnecter. Sur un poste partagé, la session restait ouverte.
+  it("on peut toujours partir : dès la bienvenue, par « Modifier », et depuis la fiche", async () => {
+    adresse.etat = { ...adresse.etat, confirmee: true };
+    rendre(composant(RouteOnboarding));
+    expect(await screen.findByRole("button", { name: "app.signout" })).toBeTruthy();
+    sansCarte();
+    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
+    cleanup();
+    adresse.etat = { ...adresse.etat, confirmee: false };
+    rendre(composant(RouteOnboarding));
+    fireEvent.click(await screen.findByRole("button", { name: "adresse.modifier" }));
+    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
   });
 });
 
-describe("A-03 — partir avant d'avoir créé sa société", () => {
-  // Recette du 3 décembre 2026 : un compte sans société arrivait ici sans aucun moyen de se
-  // déconnecter. Sur un poste partagé, la session restait ouverte.
-  it("la reprise et la création de la société offrent « Se déconnecter »", async () => {
+describe("la carte remplit la société, la personne confirme", () => {
+  const PRIS = { blob: new Blob(["%PDF-1.7"]), source: "import" };
+  const importer = async () => {
     rendre(composant(RouteOnboarding));
-    await screen.findByText("arrivee.reprise.sous");
-    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "arrivee.reprise.reprendre" }));
-    await screen.findByText(/arrivee\.societe\.juridiction/);
-    expect(screen.getByRole("button", { name: "app.signout" })).toBeTruthy();
+    const bouton = await screen.findByRole("button", { name: "arrivee.bienvenue.importer" });
+    await waitFor(() => expect((bouton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(bouton);
+  };
+
+  it("lue : le nom et le matricule sont là, rien n'est créé avant « C'est bien moi », puis la carte se range", async () => {
+    carte.choisir.mockResolvedValue([PRIS]);
+    carte.lire.mockResolvedValue({
+      carte: { raison_sociale: "Atelier Samia", matricule_fiscal: "1234567A/M/000" },
+    });
+    await importer();
+    expect(await screen.findByText("arrivee.societe.lue")).toBeTruthy();
+    // La lecture d'une carte n'exige pas de société : il n'y en a pas encore.
+    expect(carte.lire).toHaveBeenCalledWith({ jurisdiction: "TN", fichier: PRIS.blob });
+    expect((screen.getByLabelText("onboarding.name") as HTMLInputElement).value).toBe(
+      "Atelier Samia",
+    );
+    expect(appels.creer).not.toHaveBeenCalled();
+    fireEvent.change(await telephoneDeLaSociete(), { target: { value: "20123456" } });
+    await screen.findByText("+21620123456");
+    fireEvent.click(screen.getByRole("button", { name: "arrivee.societe.confirmer" }));
+    await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" }));
+    expect(appels.creer.mock.calls[0]![0]).toMatchObject({ kind: "pme", name: "Atelier Samia" });
+    await waitFor(() =>
+      expect(carte.deposer).toHaveBeenCalledWith(
+        PRIS,
+        expect.objectContaining({
+          tenantId: "org-1",
+          documentKind: "carte_identification_fiscale",
+        }),
+      ),
+    );
+  });
+
+  it("illisible : l'écran le dit et garde les deux chemins", async () => {
+    carte.choisir.mockResolvedValue([PRIS]);
+    carte.lire.mockResolvedValue({ carte: { raison_sociale: null, matricule_fiscal: null } });
+    await importer();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "arrivee.bienvenue.sansCarte" })).toBeTruthy();
+    expect(appels.creer).not.toHaveBeenCalled();
   });
 });
 
@@ -358,7 +436,7 @@ const telephoneDeLaSociete = async () => {
   return screen.getByLabelText("onboarding.telephone") as HTMLInputElement;
 };
 
-describe("la société créée mène droit à l'offre (maquette B)", () => {
+describe("la société créée ouvre l'accueil", () => {
   const remplir = async () => {
     monde.orgs = [SOCIETE];
     rendre(composant(RouteOnboarding));
@@ -373,12 +451,11 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
     await screen.findByText("+21620123456");
   };
 
-  it("la société naît en mandat, devient celle de l'en-tête, l'arrivée est vue, et l'offre suit", async () => {
+  it("la société naît en mandat, devient celle de l'en-tête, l'arrivée est vue, et l'accueil s'ouvre", async () => {
     await remplir();
     fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
-    await waitFor(() =>
-      expect(nav.aller).toHaveBeenCalledWith({ to: "/pme/suite", search: { etape: "forfait" } }),
-    );
+    await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/pme" }));
+    expect(carte.deposer).not.toHaveBeenCalled();
     const saisie = appels.creer.mock.calls[0]![0] as Record<string, unknown>;
     expect(saisie).toMatchObject({
       kind: "pme",
@@ -412,8 +489,9 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
   });
 
   it("une comptabilité créée entre par le choix des espaces", async () => {
+    recherche.valeur = { nature: "cabinet" };
     await remplir();
-    fireEvent.click(screen.getByRole("radio", { name: "arrivee.societe.cabinet" }));
+    expect(screen.getByText("arrivee.compta.titre")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
     await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/office" }));
     expect(appels.creer.mock.calls[0]![0]).toMatchObject({ kind: "cabinet" });
@@ -423,9 +501,6 @@ describe("la société créée mène droit à l'offre (maquette B)", () => {
   it("une comptabilité créée depuis une invitation revient à l'invitation (11 déc. 2026)", async () => {
     recherche.valeur = { nature: "cabinet", suite: "/invitation" };
     await remplir();
-    expect(
-      screen.getByRole("radio", { name: "arrivee.societe.cabinet" }).getAttribute("aria-checked"),
-    ).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "arrivee.continuer" }));
     await waitFor(() => expect(nav.aller).toHaveBeenCalledWith({ to: "/invitation" }));
     expect(appels.creer.mock.calls[0]![0]).toMatchObject({ kind: "cabinet" });

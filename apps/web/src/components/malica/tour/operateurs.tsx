@@ -6,8 +6,8 @@
  */
 import { useQuery } from "@tanstack/react-query";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
-import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 import { CARTE, OU, TEXTE, TITRE, dateLisible } from "./commun";
@@ -22,9 +22,7 @@ export function LesOperateurs() {
       <h2 className={TITRE}>{t("tour.operateurs.titre")}</h2>
       <p className={TEXTE}>{t("tour.operateurs.roleUnique")}</p>
       {q.isError ? (
-        <p role="alert" className="text-[12.5px] text-signal-stop">
-          {texteDeLErreur(q.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec lectures={[q]} ou={`${OU}/operateurs`} />
       ) : q.isPending ? (
         <Squelette lignes={3} />
       ) : liste.length === 0 ? (

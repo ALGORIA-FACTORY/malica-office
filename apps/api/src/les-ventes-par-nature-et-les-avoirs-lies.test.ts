@@ -31,6 +31,7 @@ import type {
 } from "@malica/socle/ports/repositories";
 import pg from "pg";
 
+import { ClientEnFile } from "./client-en-file.ts";
 import { propositionDePiece } from "./scan/proposition.ts";
 import { creerCompte, type Utilisateur } from "./auth.ts";
 import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "./db.ts";
@@ -52,7 +53,10 @@ type Ligne = [string, string, string, string | null];
 describe("les ventes par nature, les avoirs liés", { skip: !BASE_CONFIGUREE }, () => {
   const marque = `ventes-avoirs-${Date.now()}`;
   const mdp = "MotDePasseTresLong2026!";
-  const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
+  const admin = new pg.Pool({
+    Client: ClientEnFile,
+    connectionString: process.env["DATABASE_URL_ADMIN"],
+  });
   const archiver: string[] = [];
   let packId = "";
   let n = 0;

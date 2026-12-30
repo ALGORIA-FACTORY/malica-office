@@ -455,6 +455,52 @@ describe("la tour voit ses clients, et personne d'autre", { skip: !ADMIN }, () =
     });
   });
 
+  it("des lectures se donnent pour le mois en cours ou à venir, jamais pour un mois écoulé", async () => {
+    await aBlanc(async (db, m) => {
+      await db.query("reset role");
+      // Le jour de la plateforme, posé pour l'épreuve : le premier d'un mois, la veille est un mois écoulé.
+      await db.query(
+        `create or replace function plateforme.jour_de_la_plateforme() returns date
+           language sql stable security definer set search_path to '' as $$ select date '2027-03-01' $$`,
+      );
+      await sous(db, m.operateur);
+      const donner = (mois: string) =>
+        tour.avantagesAccorder(
+          db,
+          [m.licenceDirecte],
+          { geste: "lectures", nombre: 10, mois },
+          "Geste",
+          randomUUID(),
+        );
+      const inscrits = async () =>
+        (await tour.interventions(db, m.licenceDirecte)).map((g) => g.effet_du).sort();
+
+      for (const passe of ["2020-01", "2027-02"]) {
+        const attendu = {
+          licence: m.licenceDirecte,
+          ok: false as const,
+          refus: "refus.avantage.mois_passe",
+        };
+        assert.deepEqual(await donner(passe), [attendu], passe);
+        assert.deepEqual(
+          await tour.avantagesApercu(
+            db,
+            [m.licenceDirecte],
+            { geste: "lectures", nombre: 10, mois: passe },
+            randomUUID(),
+          ),
+          [attendu],
+          "l'aperçu dit le même refus que le geste",
+        );
+      }
+      assert.deepEqual(await inscrits(), [], "un refus n'inscrit rien");
+
+      for (const ouvert of ["2027-03", "2027-04"])
+        assert.equal((await donner(ouvert))[0]!.ok, true, ouvert);
+      assert.deepEqual(await inscrits(), ["2027-03-01", "2027-04-01"]);
+    });
+  });
+
   it("sans émetteur désigné, la liste des clients se lit quand même", async () => {
     await aBlanc(async (db, m) => {
       await db.query("reset role");

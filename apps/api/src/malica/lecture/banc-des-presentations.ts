@@ -14,6 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { resoudre, type SortieDuSudoku } from "@malica/sudoku";
 
+import { ClientEnFile } from "../../client-en-file.ts";
 import {
   JOUR_PAR_DEFAUT,
   mesurerLaPiece,
@@ -53,7 +54,11 @@ export function jetonsDuPlan(fragments: readonly FragmentDuPlan[]): PageToken[] 
 
 async function banc(corpus: string, sortie: string): Promise<void> {
   const cas = JSON.parse(readFileSync(corpus, "utf8")) as CasDuBanc[];
-  const db = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"], max: 2 });
+  const db = new pg.Pool({
+    Client: ClientEnFile,
+    connectionString: process.env["DATABASE_URL_ADMIN"],
+    max: 2,
+  });
   try {
     const { rows } = await db.query<{ id: string; currency: string }>(
       `select id, currency from ref_packs_v where jurisdiction = 'TN' and effective_from <= $1::date order by effective_from desc limit 1`,

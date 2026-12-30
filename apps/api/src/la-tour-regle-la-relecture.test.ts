@@ -77,10 +77,8 @@ describe("the tower sets the review mode of the assistant", { skip: !ADMIN }, ()
       assert.equal(etat["sans_texte"], "marquer");
       assert.ok(String(etat["motif"]).length > 0);
 
-      await sous(db, m.dirigeant);
-      assert.equal(await conseil.relecture(db), "annoncer");
-
       await sous(db, m.dirigeant, true);
+      assert.equal(await conseil.relecture(db), "annoncer");
       const c = await configuration(db);
       assert.equal(c["relecture"], "annoncer");
       assert.equal(c["sans_texte"], "marquer");
@@ -132,9 +130,8 @@ describe("the tower sets the review mode of the assistant", { skip: !ADMIN }, ()
       ).rows[0]!.n;
       assert.equal(Number(apres), Number(avant) + 1, "the previous decision was rewritten");
 
-      await sous(db, m.dirigeant);
-      assert.equal(await conseil.relecture(db), "retenir");
       await sous(db, m.dirigeant, true);
+      assert.equal(await conseil.relecture(db), "retenir");
       const c = await configuration(db);
       assert.equal(c["relecture"], "retenir");
       assert.equal(c["sans_texte"], "retirer");

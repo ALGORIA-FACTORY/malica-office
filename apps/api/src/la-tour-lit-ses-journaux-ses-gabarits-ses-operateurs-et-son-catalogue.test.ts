@@ -192,8 +192,13 @@ describe(
         // Le filtre par préfixe, et la page « avant ».
         const licences = await tour.journal(db, null, 50, "licence.");
         assert.ok(licences.length >= 1 && licences.every((l) => l.action.startsWith("licence.")));
-        const avant = await tour.journal(db, new Date(instants.at(-1)!).toISOString(), 50, null);
-        assert.ok(avant.every((l) => new Date(l.le).getTime() < instants.at(-1)!));
+        const avant = await tour.journal(db, lignes.at(-1)!, 50, null);
+        assert.ok(avant.every((l) => l.le <= lignes.at(-1)!.le));
+        const vus = new Set(lignes.map((l) => l.id));
+        assert.ok(
+          avant.every((l) => !vus.has(l.id)),
+          "une ligne déjà lue ne revient pas",
+        );
 
         // Aucune écriture, aucune modification : ni la route, ni le rôle n'en ont la porte.
         await revenir(db);
@@ -205,6 +210,34 @@ describe(
           "insert into audit.journal_plateforme (acte, utilisateur_poste) values ('a.b', 'c')",
         ])
           assert.notEqual(await refus(db, () => db.query(sql)), null, sql);
+      });
+    });
+
+    it("page après page, aucun geste du journal ne se saute ni ne revient, même inscrits au même instant", async () => {
+      await aBlanc(async (db, m) => {
+        // Sept actes : cinq à la même heure, deux dans la même milliseconde qu'elle.
+        await db.query(
+          `insert into audit.journal_plateforme (acte, utilisateur_poste, horodatage)
+           select 'essai.page', 'recette', timestamptz '2099-01-01 00:00:00Z' + make_interval(secs => s)
+             from unnest(array[0.0005, 0.0005, 0.0005, 0.0005, 0.0005, 0.0009, 0.0001]::float8[]) s`,
+        );
+        await sous(db, m.operateur);
+        const tout = await tour.journal(db, null, 50, "essai.");
+        assert.equal(tout.length, 7);
+        for (const taille of [1, 2, 3]) {
+          const lus: string[] = [];
+          let page = await tour.journal(db, null, taille, "essai.");
+          while (page.length > 0) {
+            assert.ok(!page.some((l) => lus.includes(l.id)), "aucune ligne ne revient");
+            lus.push(...page.map((l) => l.id));
+            page = await tour.journal(db, page.at(-1)!, taille, "essai.");
+          }
+          assert.deepEqual(
+            lus,
+            tout.map((l) => l.id),
+            `par pages de ${taille}`,
+          );
+        }
       });
     });
 

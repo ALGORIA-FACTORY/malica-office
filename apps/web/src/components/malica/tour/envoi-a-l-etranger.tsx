@@ -7,6 +7,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ import {
   SECONDAIRE,
   TEXTE,
   TITRE,
+  OU,
   dateLisible,
   ltr,
   useRetour,
@@ -119,11 +121,12 @@ export function LEnvoiPourTous() {
     <section className={CARTE}>
       <h2 className={TITRE}>{t("tour.envoi.tous")}</h2>
       <p className={TEXTE}>{t("tour.envoi.aide")}</p>
+      <LectureEnEchec lectures={[envois]} ou={`${OU}/envoi-a-l-etranger`} />
       {niveau ? (
         <ChoisirLeNiveau niveau={niveau} choisir={setChoix} libelle={t("tour.envoi.tous")} />
-      ) : (
+      ) : envois.isPending ? (
         <Squelette lignes={2} />
-      )}
+      ) : null}
       {change ? (
         <form
           className="flex flex-wrap items-end gap-3"
@@ -177,6 +180,7 @@ export function LesEnvoisPropres() {
   return (
     <section className={CARTE}>
       <h2 className={TITRE}>{t("tour.envoi.propres")}</h2>
+      <LectureEnEchec lectures={[envois]} ou={`${OU}/envoi-a-l-etranger`} />
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -184,7 +188,14 @@ export function LesEnvoisPropres() {
           if (prete) regler.mutate(organisation);
         }}
       >
-        <ChoisirUneOrganisation choisie={organisation} choisir={setOrganisation} />
+        <ChoisirUneOrganisation
+          choisie={organisation}
+          choisir={(o) => {
+            setOrganisation(o);
+            setMotif("");
+            setRetour(null);
+          }}
+        />
         {organisation ? (
           <>
             <ChoisirLeNiveau niveau={niveau} choisir={setNiveau} libelle={organisation.nom} />

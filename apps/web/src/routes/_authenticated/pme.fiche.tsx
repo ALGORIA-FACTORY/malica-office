@@ -30,7 +30,7 @@ import type { RegimeDisponible } from "@malica/socle/ports/repositories";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
-import { deposerUnPapier } from "@/lib/deposer-un-papier";
+import { deposerUnPapier, TYPE_DE_LA_CARTE } from "@/lib/deposer-un-papier";
 import { vidage } from "@/lib/hors-ligne";
 import { MatriculeDeLaFiche } from "@/components/malica/matricule-de-la-fiche";
 import type { CasesDuMatriculeLues } from "@/lib/etat-du-matricule";
@@ -81,7 +81,6 @@ const OU = "routes/_authenticated/pme.fiche";
  * `ref.document_types.dossier`, et la base refuse un code qu'elle ne connaît pas
  * (`refus.referentiel.type_de_document`).
  */
-const TYPE_DE_LA_CARTE = "carte_identification_fiscale";
 
 /** Ce que la lecture a lu, et de quoi le ranger — le PDF n'est fabriqué qu'après une lecture réussie. */
 interface CarteALire {

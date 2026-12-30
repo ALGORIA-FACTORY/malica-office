@@ -300,6 +300,9 @@ export function EcritureDuCabinet({
   };
   const telleQuelle = decimales !== null && inchangee({ ...saisie, lignes }, depart, decimales);
   const prise = statut === "validee" || statut === "forcee";
+  /** Le moteur n'a pas contrôlé la lecture : la comptabilité dit l'avoir fait, pièce par pièce. */
+  const aControler = !prise && proposition?.aControler === true;
+  const [controlee, setControlee] = useState(false);
   const deja = useQuery({
     queryKey: ["deja-comptabilisee", pieceId],
     queryFn: () => office().office.dejaComptabilisee(pieceId),
@@ -380,7 +383,9 @@ export function EcritureDuCabinet({
                           ? t(`refus.ecriture.${controle.defaut}`)
                           : motifAChoisir
                             ? t("refus.ecriture.taxe_motif")
-                            : null;
+                            : aControler && !controlee
+                              ? t("cab.file.alerte.non_controlee")
+                              : null;
 
   /*
    * Une saisie encore vierge (une écriture libre qui s'ouvre) : ce qui manque se lit comme un
@@ -410,8 +415,9 @@ export function EcritureDuCabinet({
   const validation =
     telleQuelle && (depart.depart === "proposee" || (depart.depart === "inscrite" && !prise));
   const inscrire = useMutation({
-    mutationFn: () =>
-      validation
+    mutationFn: async () => {
+      if (aControler) await office().office.confirmerLeControle(pieceId);
+      return validation
         ? // L'empreinte de la proposition affichée : le serveur inscrit celle-là,
           // ou refuse si elle a changé depuis (`refus.proposition.changee`).
           office().office.valider(
@@ -427,7 +433,8 @@ export function EcritureDuCabinet({
             libelle: saisie.libelle.trim(),
             lignes,
             typeDeDocument: libre ? libre.type : typeAEtablir ? type : null,
-          }),
+          });
+    },
     onMutate: () => setErreur(null),
     onSuccess: async () => {
       setTampon(true);
@@ -1210,7 +1217,14 @@ export function EcritureDuCabinet({
             totalCredit={controle?.totalCredit ?? ""}
             etat={{
               id: RAISON_DU_BOUTON,
-              ton: manque === null ? "ok" : compteAChoisir ? "am" : vierge ? "nu" : "ko",
+              ton:
+                manque === null
+                  ? "ok"
+                  : compteAChoisir || (aControler && !controlee && !controle?.defaut)
+                    ? "am"
+                    : vierge
+                      ? "nu"
+                      : "ko",
               texte: manque ?? t("cab.ecriture.debit_egal_credit"),
             }}
           />
@@ -1257,6 +1271,23 @@ export function EcritureDuCabinet({
           ) : null}
         </div>
       )}
+
+      {aControler && !libreFermee ? (
+        <div className="grid gap-1">
+          <p className="text-[12.5px] text-muted-foreground">
+            {t("refus.ecriture.piece_non_controlee")}
+          </p>
+          <label className="flex min-h-[40px] items-center gap-2 text-[13px] font-semibold">
+            <input
+              type="checkbox"
+              checked={controlee}
+              disabled={inscrire.isPending || tampon}
+              onChange={(e) => setControlee(e.target.checked)}
+            />
+            {t("cab.ecriture.controlee")}
+          </label>
+        </div>
+      ) : null}
 
       {/*
        * La barre des gestes, comme la maquette : retourner au client à gauche, en rouge ; puis

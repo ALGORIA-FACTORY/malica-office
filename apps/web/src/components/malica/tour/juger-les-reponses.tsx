@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ReponseDeMalica } from "@/components/malica/conversation-malica";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useConversationMalica } from "@/hooks/use-conversation-malica";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useMesEspaces } from "@/hooks/use-mes-espaces";
@@ -16,7 +17,7 @@ import { useI18n } from "@/i18n";
 import { quantite } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
-import { BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, useRetour } from "./commun";
+import { BOUTON, CARTE, CHAMP, SECONDAIRE, TEXTE, TITRE, OU, useRetour } from "./commun";
 import { BandeauDeChiffres, PuceDeFiltre, Tableau } from "./ui";
 
 const CLE = ["tour-qualite-assistant"] as const;
@@ -29,6 +30,7 @@ export function JugerUneReponse() {
   return (
     <section className={CARTE}>
       <h2 className={TITRE}>{t("tour.juger.titre")}</h2>
+      <LectureEnEchec lectures={[organisations]} ou={`${OU}/juger-les-reponses`} />
       {essai ? (
         <LEssai tenantId={essai.id} espace={essai.kind === "cabinet" ? "cabinet" : "pme"} />
       ) : organisations.isSuccess ? (
@@ -157,19 +159,20 @@ function LEssai({ tenantId, espace }: { tenantId: string; espace: "pme" | "cabin
 
 function useQualite() {
   const { locale } = useI18n();
-  const { data } = useQuery({ queryKey: CLE, queryFn: () => office().tour.qualiteDeLAssistant() });
-  return { data, n: (v: number) => quantite(String(v), locale) };
+  const lecture = useQuery({ queryKey: CLE, queryFn: () => office().tour.qualiteDeLAssistant() });
+  return { lecture, data: lecture.data, n: (v: number) => quantite(String(v), locale) };
 }
 
 export function LaQualiteDesReponses() {
   const { t } = useI18n();
-  const { data, n } = useQualite();
+  const { lecture, data, n } = useQualite();
   return (
     <section className={CARTE}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className={TITRE}>{t("tour.qualite.titre")}</h2>
         <p className={TEXTE}>{t("tour.qualite.periode")}</p>
       </div>
+      <LectureEnEchec lectures={[lecture]} ou={`${OU}/juger-les-reponses`} />
       {data ? (
         <BandeauDeChiffres
           chiffres={[
@@ -194,10 +197,11 @@ export function LaQualiteDesReponses() {
 
 export function LesControlesAutomatiques() {
   const { t } = useI18n();
-  const { data, n } = useQualite();
+  const { lecture, data, n } = useQualite();
   return (
     <section className={CARTE}>
       <h2 className={TITRE}>{t("tour.controles.titre")}</h2>
+      <LectureEnEchec lectures={[lecture]} ou={`${OU}/juger-les-reponses`} />
       {data ? (
         <Tableau
           legende={t("tour.controles.titre")}

@@ -13,6 +13,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -66,9 +67,7 @@ export function SocietesArchivees() {
       {liste.isPending ? (
         <Squelette lignes={2} />
       ) : liste.isError ? (
-        <p role="alert" className="text-[12.5px] text-etat-stop">
-          {texteDeLErreur(liste.error, OU, t("common.error"))}
-        </p>
+        <LectureEnEchec lectures={[liste]} ou={OU} />
       ) : archivees.length === 0 ? (
         <p className="text-[12.5px] text-muted-foreground">{t("tour.archivees.vide")}</p>
       ) : (

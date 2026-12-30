@@ -87,7 +87,8 @@ export function useChargeDuCabinet(cabinetId: string) {
     [membres.data, clientsActifs, collabDe, statsDe],
   );
   const sansCollab = clientsActifs.filter((c) => !collabDe.has(c.tenantId));
-  const charges = parMembre.map((c) => c.mandats.length);
+  // Le responsable supervise tous les clients, il n'en porte aucun : il n'entre pas dans l'écart.
+  const charges = parMembre.filter((c) => c.membre.role !== "expert").map((c) => c.mandats.length);
   const ecart = charges.length ? Math.max(...charges) - Math.min(...charges) : 0;
   const totalPieces = (stats.data ?? []).reduce((n, s) => n + s.pieces, 0);
   const totalRetours = (stats.data ?? []).reduce((n, s) => n + s.retournees, 0);

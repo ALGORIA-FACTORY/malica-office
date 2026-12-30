@@ -11,6 +11,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mutate = vi.hoisted(() => vi.fn());
+const notes = vi.hoisted(() => ({ ouvertes: false }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   Link: ({ children }: { children?: unknown }) => children,
@@ -45,6 +46,9 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@/components/malica/cabinet-context", () => ({
   useCabinet: () => ({ org: { id: "c" } }),
   useMalicaPanel: () => undefined,
+}));
+vi.mock("@/lib/notes-d-honoraires", () => ({
+  useNotesDHonoraires: () => ({ ouvertes: notes.ouvertes, chargement: false }),
 }));
 vi.mock("@/verticals/malica-office/composition", () => ({ office: vi.fn() }));
 
@@ -93,5 +97,16 @@ describe("la page Rôles règle les droits", () => {
     expect(case_.disabled).toBe(true);
     fireEvent.click(case_);
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("les honoraires ne se nomment parmi les droits réservés que si leurs notes sont allumées", () => {
+    for (const ouvertes of [false, true]) {
+      notes.ouvertes = ouvertes;
+      page();
+      expect(screen.getByText(/^Restent au responsable/).textContent!.includes("honoraires")).toBe(
+        ouvertes,
+      );
+      cleanup();
+    }
   });
 });

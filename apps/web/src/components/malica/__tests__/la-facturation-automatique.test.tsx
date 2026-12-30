@@ -7,6 +7,7 @@
  * son périmètre. Il ne part jamais sans motif, ni avec un rattrapage de moins
  * d'un.
  */
+import { MESSAGES } from "@malica/socle/messages";
 import type {
   EtatDuPerimetreDeFacturation,
   EtatFacturationAuto,
@@ -184,9 +185,11 @@ describe("la carte de la facturation automatique", () => {
     expect(erreurs.querySelector(".text-signal-stop")?.textContent).toBe("1");
     const emises = c.cabinets.querySelector('[data-compteur="tour.facturation.compteur.emises"]')!;
     expect(emises.textContent).toContain("4");
-    expect(c.cabinets.querySelector("[data-erreur]")!.textContent).toContain(
-      "refus.referentiel.manquant",
-    );
+    // La cause se dit par sa phrase, la période en clair ; le code de la base ne se montre pas.
+    const erreur = c.cabinets.querySelector("[data-erreur]")!.textContent ?? "";
+    expect(erreur).toContain(MESSAGES.fr["refus.referentiel.manquant"]);
+    expect(erreur).toContain("01/10/2026");
+    expect(erreur).not.toContain("refus.referentiel.manquant");
     expect(c.pme.querySelector("[data-compteurs]")).toBeNull();
 
     const couper = within(c.cabinets).getByRole<HTMLButtonElement>("button", {

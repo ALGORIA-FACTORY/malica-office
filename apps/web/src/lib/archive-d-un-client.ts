@@ -8,7 +8,10 @@
  * « telechargement »). Les originaux restent intacts à côté (leur empreinte scellée à la
  * réception les prouve). Une archive trop volumineuse pour être tamponnée part sans copies, et
  * s'inscrit quand même : pas d'archive remise sans sa ligne au journal.
+ *
+ * Chaque appel va au rythme du serveur : une limite atteinte ralentit l'archive, elle ne la perd pas.
  */
+import { auRythmeDuServeur } from "@/lib/au-rythme-du-serveur";
 import { transport } from "@/lib/transport";
 import { ErreurApi } from "@/lib/transport/erreurs";
 import { office } from "@/verticals/malica-office/composition";
@@ -20,19 +23,23 @@ async function copiesTamponnees(
   langue: string,
   signal: AbortSignal,
 ): Promise<{ pdf: Blob; reference: string } | null> {
-  const reponse = await transport().appeler("/impressions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      pieces,
-      cabinetId,
-      portee: "selection",
-      langue,
-      confirme: true,
-      nature: "telechargement",
-    }),
+  const reponse = await auRythmeDuServeur(
+    () =>
+      transport().appeler("/impressions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pieces,
+          cabinetId,
+          portee: "selection",
+          langue,
+          confirme: true,
+          nature: "telechargement",
+        }),
+        signal,
+      }),
     signal,
-  });
+  );
   if (!reponse.ok) {
     const corps = (await reponse.json().catch(() => null)) as { erreur?: string } | null;
     throw new ErreurApi(corps?.erreur ?? `/impressions : ${reponse.status}`, reponse.status);
@@ -51,7 +58,10 @@ export async function archiverUnClient(
   progression: (n: number, total: number) => void,
   signal: AbortSignal,
 ): Promise<{ archive: Blob; reference: string }> {
-  const dossier = await office().supervision.documentsLies(cabinetId, clientId, pieces);
+  const dossier = await auRythmeDuServeur(
+    () => office().supervision.documentsLies(cabinetId, clientId, pieces),
+    signal,
+  );
   signal.throwIfAborted();
   progression(0, dossier.documents.length);
   // Toutes les pièces de l'archive, documents liés compris, ont leur copie tamponnée.
@@ -61,17 +71,17 @@ export async function archiverUnClient(
   const { construireArchiveComptable } = await import("@/lib/archive-comptable");
   const archive = await construireArchiveComptable(
     dossier,
-    (id, s) => transport().appeler(`/pieces/${id}/contenu`, { signal: s }),
+    (id, s) =>
+      auRythmeDuServeur(() => transport().appeler(`/pieces/${id}/contenu`, { signal: s }), s),
     progression,
     signal,
     copies ? { nom: `Copies-${copies.reference}.pdf`, pdf: copies.pdf } : undefined,
   );
   signal.throwIfAborted();
   if (copies) return { archive, reference: copies.reference };
-  const { reference } = await office().supervision.inscrireTelechargement(
-    cabinetId,
-    ids,
-    archive.size,
+  const { reference } = await auRythmeDuServeur(
+    () => office().supervision.inscrireTelechargement(cabinetId, ids, archive.size),
+    signal,
   );
   return { archive, reference };
 }
