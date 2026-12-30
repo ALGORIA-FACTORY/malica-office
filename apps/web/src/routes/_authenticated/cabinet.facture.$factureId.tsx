@@ -18,6 +18,7 @@ import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-ro
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ConfirmationDuGeste } from "@/components/malica/confirmation-du-geste";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
@@ -1204,17 +1205,11 @@ function FormulaireEncaissement({
   const champAssiette = (famille: string) => (
     <label className="block">
       <span className={ETIQUETTE}>{t("cab.hono.retenue.assiette")}</span>
-      <input
-        type="number"
-        min="0.001"
-        step="0.001"
-        value={
+      <ChampDecimal
+        valeur={
           assiettes[famille] ?? calcule?.retenues.find((r) => r.famille === famille)?.assiette ?? ""
         }
-        onChange={(e) => {
-          const saisie = e.target.value;
-          setAssiettes((a) => ({ ...a, [famille]: saisie }));
-        }}
+        onChange={(saisie) => setAssiettes((a) => ({ ...a, [famille]: saisie }))}
         // Vidé puis quitté, le champ reprend l'assiette calculée ; vidé, il attend la frappe.
         onBlur={(e) => {
           if (resteDansLeChamp(e)) return;
@@ -1270,14 +1265,10 @@ function FormulaireEncaissement({
       <div className="mt-3 grid gap-3 sm:grid-cols-4">
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.hono.col.montant")}</span>
-          <input
-            type="number"
-            min="0.001"
-            max={reste}
-            step="0.001"
+          <ChampDecimal
             required
-            value={montantSaisi}
-            onChange={(e) => setMontantSaisi(e.target.value)}
+            valeur={montantSaisi}
+            onChange={setMontantSaisi}
             className={cn(CHAMP, "num mt-1.5 w-full text-end")}
           />
         </label>

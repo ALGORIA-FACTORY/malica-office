@@ -10,7 +10,7 @@ import {
   oublierCeQueLAppareilAGarde,
   preparerLAppareil,
 } from "./comptes";
-import { unMontantSeCorrige } from "./saisie-des-montants";
+import { unMontantSeCorrige, uneVirguleTapeeReste } from "./saisie-des-montants";
 
 test.beforeEach(async ({ page }) => {
   await preparerLAppareil(page, "fr");
@@ -853,3 +853,9 @@ test("l'accueil de la société lit ses sociétés et ses mois en un appel", asy
 test("un montant de l'écriture se corrige au clavier et à la souris", async ({ page }) => {
   await unMontantSeCorrige(page, "fr");
 });
+
+for (const locale of ["fr", "en"] as const)
+  test(`un montant tapé avec une virgule la garde (${locale})`, async ({ page }) => {
+    await preparerLAppareil(page, locale);
+    await uneVirguleTapeeReste(page, locale);
+  });

@@ -332,7 +332,9 @@ describe("après la recette du 4 décembre", () => {
 
   it("au-delà du reste dû, l'écran le dit lui-même et rien ne part", async () => {
     const bouton = await ouvrirLeFormulaire();
-    const champ = bouton.closest("form")!.querySelector<HTMLInputElement>('input[type="number"]')!;
+    const champ = bouton
+      .closest("form")!
+      .querySelector<HTMLInputElement>("input[inputmode=decimal]")!;
     fireEvent.change(champ, { target: { value: "900" } });
     await act(async () => {
       bouton
@@ -442,7 +444,7 @@ describe("ce que le client a retenu", () => {
     expect(screen.getByText("25,454 TND")).toBeTruthy();
     expect(screen.getByLabelText<HTMLSelectElement>("cab.hono.retenue.source").value).toBe("IR_3");
     expect(screen.getByLabelText<HTMLInputElement>("cab.hono.retenue.assiette").value).toBe(
-      "848.470",
+      "848,470",
     );
     await act(async () => void fireEvent.submit(bouton.closest("form")!));
     expect(appels.encaisser.mock.calls[0]![0]).toMatchObject({
@@ -460,7 +462,7 @@ describe("ce que le client a retenu", () => {
     fireEvent.change(assiette(), { target: { value: "" } });
     expect(assiette().value).toBe("");
     fireEvent.blur(assiette());
-    expect(assiette().value).toBe("848.470");
+    expect(assiette().value).toBe("848,470");
     fireEvent.change(assiette(), { target: { value: "" } });
     // Aller lire un montant dans une autre fenêtre n'est pas quitter le champ.
     act(() => assiette().focus());

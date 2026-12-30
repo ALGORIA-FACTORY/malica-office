@@ -20,3 +20,9 @@ export function cn(...inputs: ClassValue[]) {
 export function resteDansLeChamp(e: FocusEvent<HTMLElement>) {
   return document.activeElement === e.currentTarget;
 }
+
+/**
+ * La molette fait défiler la page, elle ne change pas un nombre : Chrome l'applique au champ
+ * numérique où se trouve le curseur. Le champ rend donc la main au défilement.
+ */
+export const laMoletteDefile = (e: { currentTarget: HTMLElement }) => e.currentTarget.blur();

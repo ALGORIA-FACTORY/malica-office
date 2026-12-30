@@ -22,6 +22,7 @@ import { Plus, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { CHAMP, NouveauClient, type OngletFiche } from "@/components/malica/clients/fiche-client";
@@ -913,14 +914,11 @@ function BarreDeLot({
               ))}
             </select>
           ) : geste === "mandat" ? (
-            <input
-              type="number"
-              min={0}
-              step="0.001"
+            <ChampDecimal
               aria-label={t("cab.cli.lot.mandat.montant")}
               placeholder={t("cab.cli.lot.mandat.montant")}
-              value={valeur}
-              onChange={(e) => setValeur(e.target.value)}
+              valeur={valeur}
+              onChange={setValeur}
               className={cn(CHAMP, "num mt-0 max-w-[220px] text-foreground")}
             />
           ) : geste === "abo" ? (

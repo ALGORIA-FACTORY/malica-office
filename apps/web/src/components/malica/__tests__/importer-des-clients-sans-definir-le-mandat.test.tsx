@@ -79,7 +79,7 @@ describe("importer des clients", () => {
     etat.droits = ["honoraires.facturer"];
     await importer();
     expect(screen.getByText(MANDAT_PAR_L_EXPERT)).toBeTruthy();
-    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Honoraires mensuels/ })).toBeNull();
     await creer();
     expect(appels.ouvrirDossier).toHaveBeenCalledTimes(1);
     expect(appels.definirMandat).not.toHaveBeenCalled();

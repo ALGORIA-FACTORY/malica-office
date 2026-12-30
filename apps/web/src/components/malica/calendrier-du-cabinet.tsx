@@ -19,6 +19,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { libelleDuRegime } from "@/lib/libelle-du-regime";
 import { dateEnChiffres, montant, montantEtDevise } from "@/lib/lisible";
+import { laMoletteDefile } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ManqueDeLaFiche, ObligationDuCalendrier } from "@malica/socle/ports/repositories";
@@ -637,6 +638,7 @@ function ObligationPropre({
           {t("cab.settings.cal.propre.jour")}
           <input
             type="number"
+            onWheel={laMoletteDefile}
             min={1}
             max={31}
             value={jour}
@@ -653,6 +655,7 @@ function ObligationPropre({
             {t("cab.settings.cal.propre.mois")}
             <input
               type="number"
+              onWheel={laMoletteDefile}
               min={1}
               max={12}
               value={mois}

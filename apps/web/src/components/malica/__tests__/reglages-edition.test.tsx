@@ -104,7 +104,7 @@ async function ouvrir(titre: string) {
   return within(screen.getByRole("dialog"));
 }
 const champ = (fenetre: ReturnType<typeof within>, label: string) =>
-  fenetre.getByRole("spinbutton", { name: label }) as HTMLInputElement;
+  fenetre.getByLabelText(label, { selector: "input" }) as HTMLInputElement;
 const enregistrerDe = (fenetre: ReturnType<typeof within>) =>
   fenetre.getByRole("button", { name: "cab.settings.enregistrer" }) as HTMLButtonElement;
 

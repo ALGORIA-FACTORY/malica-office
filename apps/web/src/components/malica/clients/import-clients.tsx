@@ -17,6 +17,7 @@ import { useRef, useState } from "react";
 
 import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP } from "@/components/malica/clients/fiche-client";
 import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
@@ -460,12 +461,9 @@ export function ImportClients({
                     {t("cab.cli.import.forfait")}
                   </span>
                   {definitLeMandat ? (
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.001"
-                      value={forfait}
-                      onChange={(e) => setForfait(e.target.value)}
+                    <ChampDecimal
+                      valeur={forfait}
+                      onChange={setForfait}
                       placeholder={t("cab.cli.import.forfait.aide")}
                       className={cn(CHAMP, "num")}
                     />

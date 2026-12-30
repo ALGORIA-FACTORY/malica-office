@@ -7,6 +7,7 @@
  * de route reste dans la partie que le routeur charge d'emblée : elle partait
  * avec la vitrine. Ici, elle ne suit que les deux écrans qui l'emploient.
  */
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useI18n } from "@/i18n";
 import { montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
@@ -70,22 +71,18 @@ export function LignesEditables({
                 />
               </td>
               <td className="px-3 py-1.5">
-                <input
-                  type="number"
-                  step="0.001"
-                  value={l.quantite}
-                  onChange={(e) => onChange(i, { quantite: e.target.value })}
+                <ChampDecimal
+                  signe
+                  valeur={l.quantite}
+                  onChange={(v) => onChange(i, { quantite: v })}
                   aria-label={t("cab.hono.col.quantite")}
                   className={cn(CHAMP_NUM, "w-[90px]")}
                 />
               </td>
               <td className="px-3 py-1.5">
-                <input
-                  type="number"
-                  step="0.001"
-                  min={0}
-                  value={l.prixUnitaire}
-                  onChange={(e) => onChange(i, { prixUnitaire: e.target.value })}
+                <ChampDecimal
+                  valeur={l.prixUnitaire}
+                  onChange={(v) => onChange(i, { prixUnitaire: v })}
                   aria-label={t("cab.hono.col.pu")}
                   className={cn(CHAMP_NUM, "w-[130px]")}
                 />
