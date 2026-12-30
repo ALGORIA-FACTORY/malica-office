@@ -1562,7 +1562,7 @@
 }
 [data-surface="comptabilite"] .cb-carte-client[data-archive] {
   background: transparent;
-  opacity: 0.7;
+  color: var(--cb-t2);
 }
 [data-surface="comptabilite"] .cb-carte-client:focus-visible {
   outline: 2.5px solid var(--cb-acc);
@@ -4553,7 +4553,7 @@
   order: 1;
 }
 [data-surface="comptabilite"] .cb-ecr-ligne input[readonly] {
-  opacity: 0.6;
+  color: var(--cb-t2);
 }
 @media (max-width: 640px) {
   [data-surface="comptabilite"] .cb-voile .cb-ecr-ligne {
@@ -5582,7 +5582,7 @@
   color: var(--cb-sf);
 }
 [data-surface="comptabilite"] .cb-etape[data-etat="attente"] {
-  opacity: 0.45;
+  color: var(--cb-t2);
 }
 [data-surface="comptabilite"] .cb-etape-tete {
   display: flex;

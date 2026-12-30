@@ -102,7 +102,7 @@ function DemandesDesSocietes() {
             >
               {t(f.libelle)}{" "}
               {compte[f.cle] === null ? null : (
-                <span className="num opacity-60">{compte[f.cle]}</span>
+                <span className="num opacity-70">{compte[f.cle]}</span>
               )}
             </button>
           ))}

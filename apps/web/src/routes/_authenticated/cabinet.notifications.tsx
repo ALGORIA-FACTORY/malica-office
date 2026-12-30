@@ -132,10 +132,7 @@ function CabinetNotifications() {
     const lue = n.readAt !== null;
     const ailleurs = ailleursDeLaNotification(n);
     return (
-      <li
-        key={n.id}
-        className={cn("flex flex-wrap items-start gap-3 px-4 py-3", lue ? "opacity-70" : "")}
-      >
+      <li key={n.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
         <span
           aria-hidden
           className={cn(
@@ -144,7 +141,9 @@ function CabinetNotifications() {
           )}
         />
         <span className="min-w-0 flex-1">
-          <span className="block text-[13.5px]">{t(phraseDeLaNotification(n))}</span>
+          <span className={cn("block text-[13.5px]", lue && "text-muted-foreground")}>
+            {t(phraseDeLaNotification(n))}
+          </span>
           <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
             {nomDuClient(n)} · <span className="num">{horloge.heure(new Date(n.createdAt))}</span>
           </span>
