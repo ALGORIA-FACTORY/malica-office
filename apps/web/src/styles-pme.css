@@ -657,7 +657,8 @@
 
 /* Le focus clavier existe sur desktop et sur les claviers Bluetooth des
  * tablettes. Il est visible, et il n'est jamais retiré. */
-[data-surface="pme"] :focus-visible {
+/* Une feuille qui reçoit le focus n'est pas un geste : l'anneau reste aux boutons et aux champs. */
+[data-surface="pme"] :focus-visible:where(:not([role="dialog"])) {
   outline: 2px solid var(--acc);
   outline-offset: 2px;
   border-radius: var(--r-sm);

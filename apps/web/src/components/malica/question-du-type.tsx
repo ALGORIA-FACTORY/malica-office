@@ -128,7 +128,8 @@ export function QuestionDuType({
    * type, ce qui est une decision de produit. D'ou le focus seul.
    */
   const feuille = useRef<HTMLDivElement | null>(null);
-  usePiegeDeFocus(true, feuille);
+  // Aucune réponse n'est proposée d'avance : le focus entre sur la feuille, pas sur « Achats ».
+  usePiegeDeFocus(true, feuille, "panneau");
   /** Le dossier ouvert sur ses types précis (planche 3), à la capture comme en correction. */
   const [porte, setPorte] = useState<string | null>(null);
   const enCorrection = sortie.mode === "correction";
@@ -201,7 +202,7 @@ export function QuestionDuType({
         role="dialog"
         aria-modal="true"
         aria-label={t("pme.type.titre")}
-        className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] border-t border-border bg-background px-[18px] pb-safe pt-3"
+        className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] border-t border-border bg-background px-[18px] pb-safe pt-3 outline-none"
       >
         <span aria-hidden className="mx-auto mb-3 block h-1 w-10 rounded-full bg-border" />
         {aLaCapture ? (
