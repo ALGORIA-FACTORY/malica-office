@@ -112,7 +112,16 @@ export const conversations = {
     const { rows } = await db.query<Record<string, unknown>>(
       `select m.id, m.role, m.contenu, m.created_at, m.sources, m.propositions, m.blocs,
               coalesce(d.partage_comptabilite, false) as partageable,
-              exists (select 1 from agents.arbitrages a where a.message_id = m.id) as au_cabinet
+              -- Same rule as public.arbitrage_creer: a submission points to the question, or to
+              -- nothing when it left before the exchange was stored; its text then names it.
+              m.role = 'assistant' and exists (
+                select 1 from agents.conversation_messages q
+                  join agents.arbitrages a on a.conversation_id = q.conversation_id
+                 where q.conversation_id = m.conversation_id and q.role = 'user'
+                   and q.created_at = m.created_at
+                   and (a.message_id = q.id
+                        or (a.message_id is null and btrim(a.question) = btrim(q.contenu)))
+              ) as au_cabinet
          from agents.conversation_messages m
          left join plateforme.domaines_du_conseil d on d.code = m.domaine
         where m.conversation_id = $1
