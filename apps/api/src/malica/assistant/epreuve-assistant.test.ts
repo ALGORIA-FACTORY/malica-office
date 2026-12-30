@@ -199,6 +199,7 @@ const CONFIGURATION = {
     reflexion_courant: "disabled",
     reflexion_difficile: "between_tools",
     iterations_max: 6,
+    conseils_max: 4,
     sortie_max_jetons: 2048,
     tours_transmis: 8,
   },
@@ -284,6 +285,8 @@ function dossierFictif(
     relecture?: "annoncer" | "retenir";
     /** La file du cabinet refuse l'écriture. */
     fileEnPanne?: boolean;
+    /** Combien de fois de suite la base refuse de ranger l'échange. */
+    rangementsRefuses?: number;
     /** Quand le corpus ne répond pas : lu en base ; absent, la garde retire. */
     sansTexte?: "marquer" | "retirer";
     /** La réflexion du modèle courant ; absente, celle du réglage d'essai (coupée). */
@@ -316,6 +319,7 @@ function dossierFictif(
     }>
   >();
   let n = 0;
+  let rangementsRefuses = options.rangementsRefuses ?? 0;
   const api: AppelApi = {
     async rpc<T>(depot: string, methode: string, args: unknown[] = []): Promise<T> {
       const nom = `${depot}.${methode}`;
@@ -353,6 +357,7 @@ function dossierFictif(
         case "conversations.ouvrir":
           return r([...(fils.get(args[0] as string) ?? [])]);
         case "conversations.ajouter": {
+          if (rangementsRefuses-- > 0) throw new Error("base injoignable");
           const a = args[0] as {
             conversationId: string;
             question: string;
@@ -650,6 +655,7 @@ function conseilFictif(question: string, jour: string | null): Promise<ResultatD
         code: null,
         validFrom: "2026-01-01",
         validTo: null,
+        vigueurEtablie: true,
         nom: "Texte d'essai",
       },
     ],
@@ -2883,7 +2889,7 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
     assert.ok(!avecTextes.some((s) => s.cle.includes("refus")), JSON.stringify(avecTextes));
     const sansTextes = await montrees("Les textes ne le disent pas.", false);
     const refusee = sansTextes.find((s) => s.cle.includes("refus"));
-    assert.match(refusee?.extrait ?? "", /ne répondent pas à cette question/);
+    assert.match(refusee?.extrait ?? "", /aucun texte qui réponde à cette question/);
     assert.doesNotMatch(refusee?.extrait ?? "", /Réponds quand même|N'écris pas/);
   });
 
@@ -2924,6 +2930,66 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
     assert.equal(envoye.split(TEXTE).length - 1, 1);
     assert.equal(envoye.split("Texte d'essai, article 77").length - 1, 2, "sa place reste");
     assert.ok(fin.reponse.includes("12 %"), fin.reponse);
+  });
+
+  it("une question qui croise quatre règles les consulte toutes ; la cinquième est dite non lue", async () => {
+    const { api } = dossierFictif({ relecture: "annoncer", sansTexte: "marquer" });
+    const requetes: RequeteVue[] = [];
+    const consultees: string[] = [];
+    const regles = ["impôt", "TVA", "autorisation", "contrat de travail", "douane"];
+    const { evenements } = await rejouer(
+      QUESTION,
+      {
+        claude: claudeSimule(
+          [
+            {
+              outils: regles.map((r) => ({
+                nom: "conseil_fiscal",
+                entree: { question: `règle : ${r}` },
+              })),
+            },
+            { texte: "Voici ce que disent les textes." },
+          ],
+          requetes,
+        ),
+        conseil: async (question, jour) => {
+          consultees.push(question);
+          return conseilFictif("taxe sur les piscines des hôtels", jour);
+        },
+        repli: sansRepli,
+      },
+      api,
+    );
+    assert.deepEqual(
+      consultees,
+      regles.slice(0, 4).map((r) => `règle : ${r}`),
+    );
+    assert.match(JSON.stringify(requetes.at(-1)!.messages), /cette règle n'a pas été lue/);
+    const outils = evenements.filter((e) => e.type === "outil");
+    assert.equal(outils.at(-1)?.etat, "fin", "« je consulte… » reste affiché");
+  });
+
+  it("la base refuse de ranger : on réessaie, et la réponse lue n'est jamais remplacée par une erreur", async () => {
+    const poser = async (rangementsRefuses: number) => {
+      const { api, fils } = dossierFictif({ rangementsRefuses });
+      const { fin } = await rejouer(
+        QUESTION,
+        {
+          claude: claudeSimule([{ texte: "Réponse." }], []),
+          conseil: conseilFictif,
+          repli: sansRepli,
+        },
+        api,
+      );
+      return { fin, ranges: [...fils.values()].flat().length };
+    };
+    const reprise = await poser(1);
+    assert.equal(reprise.ranges, 2);
+    assert.match(reprise.fin.reponse, /^Réponse\./);
+    const perdue = await poser(2);
+    assert.equal(perdue.ranges, 0);
+    assert.match(perdue.fin.reponse, /^Réponse\./);
+    assert.equal(perdue.fin.messageId, null, "le jugement irait à une autre réponse");
   });
 
   it("le modèle sans réflexion garde l'outil final dans son tour", async () => {
