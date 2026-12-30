@@ -66,6 +66,7 @@ import type {
   PieceDeLaListe,
   ResultatDOutil,
 } from "./outils.ts";
+import { parMotsRares } from "../../mots-rares.ts";
 import { dossiersFermes } from "../avant-un-appel.ts";
 import { loadMalicaContext } from "../conseil/context.ts";
 import type { SourceConnue } from "./garde.ts";
@@ -174,6 +175,30 @@ export const DEFINITIONS_DU_DOSSIER: readonly DefinitionDOutil[] = [
         au: mois("Dernier mois, AAAA-MM. Facultatif."),
         compte: { type: "string", pattern: "^\\d{1,12}$", description: "Le début du numéro." },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "plan_comptable",
+    description:
+      "Rend les comptes du plan comptable du dossier, avec leur numéro et leur libellé : le plan officiel et les comptes " +
+      "que la comptabilité y a ajoutés. À utiliser AVANT de donner une écriture ou un numéro de compte, pour « dans quel " +
+      "compte », « comment j'enregistre ». Une seule demande réunit toutes les lignes de l'écriture : une recherche pour " +
+      "le bien ou la charge, une pour la taxe, une pour le tiers, une pour la banque.",
+    input_schema: {
+      type: "object",
+      properties: {
+        recherches: {
+          type: "array",
+          minItems: 1,
+          maxItems: 8,
+          items: { type: "string" },
+          description:
+            "Pour chaque ligne : des mots du libellé (« équipement de bureau », « TVA sur immobilisations », " +
+            "« fournisseurs d'immobilisations ») ou le début d'un numéro (« 22 »).",
+        },
+      },
+      required: ["recherches"],
       additionalProperties: false,
     },
   },
@@ -1040,6 +1065,56 @@ async function balanceParClasse(
   };
 }
 
+/* ------------------------------------------------------ le plan comptable -- */
+
+const COMPTES_PAR_RECHERCHE = 8;
+
+interface CompteDuPlan {
+  code: string;
+  libelle: string;
+  officiel: boolean;
+  ferme: boolean;
+}
+
+/** Les comptes d'une recherche : un début de numéro, ou des mots du libellé. */
+const comptesTrouves = (plan: readonly CompteDuPlan[], recherche: string): CompteDuPlan[] =>
+  /^\d+$/.test(recherche)
+    ? plan.filter((c) => c.code.startsWith(recherche))
+    : parMotsRares(plan, (c) => c.libelle, recherche);
+
+async function planComptable(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
+  const lu = z.object({ recherches: z.array(Mot).min(1).max(8) }).safeParse(brut);
+  if (!lu.success) return erreur("recherches est une liste de mots ou de débuts de numéro.");
+  const [regard, tous] = await Promise.all([
+    regardDe(ctx),
+    ctx.api.rpc<CompteDuPlan[]>("parametrage", "plan", [ctx.tenantId, null]),
+  ]);
+  // Un compte ajouté par la comptabilité peut nommer un tiers : un collaborateur n'a que le plan officiel.
+  const plan = tous.filter((c) => !c.ferme && (c.officiel || regard !== "collaborateur"));
+  if (plan.length === 0) return erreur(SANS_REFERENTIEL);
+  return {
+    ok: true,
+    sources: [
+      sourceDeListe(
+        ctx,
+        `malica:plan:${lu.data.recherches.map(plat).join("|").slice(0, 80)}`,
+        "pme.assistant.source.planComptable",
+        lu.data.recherches.flatMap((r) => {
+          const trouves = comptesTrouves(plan, r);
+          return [
+            trouves.length === 0
+              ? `« ${r} » : aucun compte ne porte ces mots. Demande un mot plus large, ou le début du numéro.`
+              : `« ${r} » :`,
+            ...trouves
+              .slice(0, COMPTES_PAR_RECHERCHE)
+              .map((c) => `- ${c.code} ${sansNumeroDeCompte(c.libelle)}`),
+          ];
+        }),
+      ),
+    ],
+  };
+}
+
 /* ------------------------------------------------------ les immobilisations -- */
 
 const BIENS_DETAILLES = 30;
@@ -1579,6 +1654,7 @@ export const EXECUTANTS_DU_DOSSIER: Readonly<
   releves_bancaires: relevesBancaires,
   etat_du_stock: etatDuStock,
   balance_comptable: balanceComptable,
+  plan_comptable: planComptable,
   immobilisations,
   retenues_du_mois: retenuesDuMois,
   fiche_du_dossier: ficheDuDossier,

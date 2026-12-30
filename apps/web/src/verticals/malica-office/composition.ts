@@ -21,6 +21,7 @@ import type {
   ChargesRepository,
   FacturationRepository,
   ConseilRepository,
+  CorpusRepository,
   ParametrageRepository,
   RapprochementRepository,
   TiersRepository,
@@ -81,6 +82,8 @@ export interface OfficeRuntime {
    */
   facturation: FacturationRepository;
   conseil: ConseilRepository;
+  /** Les textes de loi, lus dans leur version du jour. */
+  corpus: CorpusRepository;
   parametrage: ParametrageRepository;
   tiers: TiersRepository;
   /** L'état de rapprochement d'un compte bancaire. */
@@ -130,6 +133,7 @@ export function office(): OfficeRuntime {
       charges: creerDepotHttp<ChargesRepository>("charges"),
       facturation: creerDepotHttp<FacturationRepository>("facturation"),
       conseil: creerDepotHttp<ConseilRepository>("conseil"),
+      corpus: creerDepotHttp<CorpusRepository>("corpus"),
       parametrage: creerDepotHttp<ParametrageRepository>("parametrage"),
       tiers: creerDepotHttp<TiersRepository>("tiers"),
       rapprochement: creerDepotHttp<RapprochementRepository>("rapprochement"),

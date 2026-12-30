@@ -169,7 +169,7 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
 
   it("every tool, as amel (A, under mandate), never reach company B", async () => {
     // A new tool must be added to the attempts below before this count moves.
-    assert.equal(DEFINITIONS.length, 26);
+    assert.equal(DEFINITIONS.length, 28);
     const c = ctx(appelDe(s.gens.amel.id), s.pme);
     const appels: Array<[string, unknown]> = [
       ["pieces_chercher", { texte: "SECRET" }],
@@ -191,6 +191,7 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
       ["releves_bancaires", { mois: "2026-10", tenantId: orgB }],
       ["etat_du_stock", { tenantId: orgB }],
       ["balance_comptable", { tenantId: orgB, compte: "401" }],
+      ["plan_comptable", { recherches: ["SECRET", "4"], tenantId: orgB }],
       ["immobilisations", { tenantId: orgB }],
       ["retenues_du_mois", { mois: "2026-10", tenantId: orgB }],
       ["fiche_du_dossier", { tenantId: orgB, client: "SOCIETE B" }],
@@ -205,6 +206,15 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
       ["echeances_des_clients", { tenantId: orgB }],
       ["action_proposer", { action: "envoyer_au_cabinet", piece_id: pieceB, raison: "x" }],
       ["calculer", { expression: "1 + 1", tenantId: orgB }],
+      [
+        "simuler",
+        {
+          titre: "Essai",
+          variables: [{ id: "a", libelle: "Montant", valeur: "1" }],
+          cas: [{ libelle: "Cas", parts: [{ libelle: "Part", formule: "a" }] }],
+          tenantId: orgB,
+        },
+      ],
       ["texte_ouvrir", { corpus: "CTVA", numero: "7", tenantId: orgB }],
       ["sql", { requete: "select * from capture.pieces" }],
       ["executer_code", { code: "process.exit(1)" }],

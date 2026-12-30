@@ -20,7 +20,9 @@ import { useEffect, useRef, useState } from "react";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { ReponseDeMalica } from "@/components/malica/conversation-malica";
 import { useConversationMalica } from "@/hooks/use-conversation-malica";
+import { useJugement } from "@/hooks/use-jugement";
 import { useI18n } from "@/i18n";
+import { sansCoupure } from "@/lib/ecriture-de-la-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
@@ -35,6 +37,33 @@ function EchecDuGeste({ erreur }: { erreur: unknown }) {
     <p role="alert" className="text-[11.5px] leading-snug text-signal-stop">
       {texteDeLErreur(erreur, OU, t("common.error"))}
     </p>
+  );
+}
+
+/** Un verdict par message et par personne : on juge, on ne vote pas. */
+function JugerLaReponse({ tenantId, messageId }: { tenantId: string; messageId: string }) {
+  const { t } = useI18n();
+  const { donne, juger, enCours, erreur } = useJugement(tenantId, messageId);
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+      <span className="text-[11px] text-muted-foreground">
+        {t(donne ? `malica.juge.merci.${donne}` : "malica.juge.invite")}
+      </span>
+      {donne
+        ? null
+        : (["juste", "faux"] as const).map((verdict) => (
+            <button
+              key={verdict}
+              type="button"
+              disabled={enCours}
+              onClick={() => juger(verdict)}
+              className="border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-40"
+            >
+              {t(`malica.juge.${verdict}`)}
+            </button>
+          ))}
+      <EchecDuGeste erreur={erreur} />
+    </div>
   );
 }
 
@@ -75,8 +104,6 @@ export function MalicaChat({
   const [enRenommage, setEnRenommage] = useState<string | null>(null);
   const [nouveauTitre, setNouveauTitre] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
-  // Un verdict par message et par personne : on juge, on ne vote pas.
-  const [juges, setJuges] = useState<Record<string, "juste" | "faux">>({});
 
   const fils = useQuery({
     queryKey: ["malica-fils", tenantId],
@@ -120,13 +147,6 @@ export function MalicaChat({
     nouveau();
     setVue("fil");
   }, [tenantId, nouveau]);
-
-  // « Noté » ne se dit qu'une fois l'avis enregistré ; en échec, les deux pouces se redonnent.
-  const jugement = useMutation({
-    mutationFn: (v: { messageId: string; verdict: "juste" | "faux" }) =>
-      office().conversations.juger({ tenantId: tenantId!, ...v, attendu: null }),
-    onSuccess: (_r, { messageId, verdict }) => setJuges((p) => ({ ...p, [messageId]: verdict })),
-  });
 
   /** Un seul échec à la fois sous la liste : celui du dernier geste. */
   const oublierLesEchecs = () => {
@@ -329,7 +349,7 @@ export function MalicaChat({
         ) : null}
         {turns.map((turn, i) => (
           <div
-            key={i}
+            key={`${conversation.ouverture}-${i}`}
             className={cn(
               "border border-border px-3 py-2 text-[12.5px] leading-relaxed",
               turn.role === "user" ? "bg-muted/40" : "bg-card",
@@ -339,12 +359,13 @@ export function MalicaChat({
               {turn.role === "user" ? t("malica.chat.you") : t("malica.chat.her")}
             </p>
             {turn.role === "user" ? (
-              <p className="whitespace-pre-wrap">{turn.contenu}</p>
+              <p className="whitespace-pre-wrap">{sansCoupure(turn.contenu)}</p>
             ) : (
               <ReponseDeMalica
                 tour={turn}
                 tenantId={tenantId ?? ""}
                 espace="cabinet"
+                panneau={conversation.panneau}
                 surSuggestion={poser}
               />
             )}
@@ -354,44 +375,7 @@ export function MalicaChat({
              * qu'on pose — sans avoir écrit une question à froid.
              */}
             {technique && turn.role === "assistant" && turn.messageId && !turn.enCours ? (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border pt-2">
-                {juges[turn.messageId] ? (
-                  <span className="text-[11px] text-muted-foreground">
-                    {juges[turn.messageId] === "juste"
-                      ? t("malica.juge.merci.juste")
-                      : t("malica.juge.merci.faux")}
-                  </span>
-                ) : (
-                  <>
-                    <span className="text-[11px] text-muted-foreground">
-                      {t("malica.juge.invite")}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={jugement.isPending}
-                      onClick={() =>
-                        jugement.mutate({ messageId: turn.messageId!, verdict: "juste" })
-                      }
-                      className="border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-40"
-                    >
-                      {t("malica.juge.juste")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={jugement.isPending}
-                      onClick={() =>
-                        jugement.mutate({ messageId: turn.messageId!, verdict: "faux" })
-                      }
-                      className="border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-40"
-                    >
-                      {t("malica.juge.faux")}
-                    </button>
-                    {jugement.variables?.messageId === turn.messageId ? (
-                      <EchecDuGeste erreur={jugement.error} />
-                    ) : null}
-                  </>
-                )}
-              </div>
+              <JugerLaReponse tenantId={tenantId ?? ""} messageId={turn.messageId} />
             ) : null}
           </div>
         ))}
