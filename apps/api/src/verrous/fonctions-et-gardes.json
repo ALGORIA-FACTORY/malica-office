@@ -21,7 +21,7 @@
     "app.mandats_visibles": "Les clients que la personne voit dans ce cabinet.",
     "app.member_orgs": "Les organisations dont la personne est membre.",
     "app.mes_archives": "Les mandats terminés du cabinet de la personne.",
-    "app.mes_dossiers_sans_cabinet": "Les sociétés de la personne qu'aucun cabinet ne tient.",
+    "app.mes_livres_sans_cabinet": "Les sociétés de la personne qu'aucun cabinet ne tient, et dont elle voit tout.",
     "app.mon_email": "L'adresse confirmée de la personne : une invitation se lit par son destinataire.",
     "app.montants_de_l_ecriture": "Les montants d'une écriture ; par app.lignes_rangees.",
     "app.orgs_avec_droit": "Les organisations où la personne a ce droit.",
