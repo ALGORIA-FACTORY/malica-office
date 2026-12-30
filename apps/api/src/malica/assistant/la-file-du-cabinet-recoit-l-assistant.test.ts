@@ -167,6 +167,12 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
   const ranger = (echange: Parameters<typeof conversations.ajouter>[1]) =>
     sousIdentiteDuServeur(s.gens.amel.id, (db) => conversations.ajouter(db, echange));
 
+  /** For each message of a reopened thread, whether the screen shows it as already sent. */
+  const dejaEnvoyes = async (fil: string) =>
+    ((await s.fait("amel", "conversations.ouvrir", fil)) as Array<{ auCabinet: boolean }>).map(
+      (m) => m.auCabinet,
+    );
+
   /** The `fin` event of a stream, as the browser receives it. */
   const finDuFlux = (flux: string) => {
     const ligne = flux
@@ -214,6 +220,8 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
     const flux = await r.text();
     const fil = /"conversationId":"([0-9a-f-]{36})"/.exec(flux)?.[1];
     assert.ok(fil, "the stream did not name its thread");
+    // It left before the exchange was stored; the reopened answer still says so.
+    assert.deepEqual(await dejaEnvoyes(fil), [false, true]);
     const avant = await fileDuCabinet();
     for (const tour of [1, 2]) {
       const avis = await fetch(`${base}/malica/avis`, {
@@ -254,12 +262,15 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
       langue: "fr",
       statut: "repondue",
     };
+    await ranger({ conversationId: fil, question: "Et la paie ?", reponse: "À part." });
+    assert.deepEqual(await dejaEnvoyes(fil), [false, false, false, false]);
     const avant = await fileDuCabinet();
     const premiere = (await s.fait("amel", "conseil.creer", demande)) as { deja: boolean };
     const seconde = (await s.fait("amel", "conseil.creer", demande)) as { deja: boolean };
     assert.equal(premiere.deja, false);
     assert.equal(seconde.deja, true);
     assert.equal(await fileDuCabinet(), avant + 1);
+    assert.deepEqual(await dejaEnvoyes(fil), [false, true, false, false]);
   });
 
   it("a private answer is refused by the database, whatever domain the caller claims", async () => {
