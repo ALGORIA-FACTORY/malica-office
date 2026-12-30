@@ -260,7 +260,6 @@ export function EcritureDUneLigne({
           grille={grille}
           lignes={decalage ? [total, ...saisies] : [...saisies, total]}
           plan={plan}
-          indices
           onChange={(i, change) => changer(i - decalage, change)}
           onRetirer={(i) => setSaisies((s) => s.filter((_, j) => j !== i - decalage))}
           codesDeTaxe={(rang) => {

@@ -239,6 +239,30 @@ describe("la note d'honoraires dit ce qu'on lui confie", { skip: !pool }, () => 
     });
   });
 
+  it("le mandat terminé, la dernière note s'établit au nom du client, avec son matricule", async () => {
+    await chezLExpert(async (db, m) => {
+      const { id } = await rpc<{ id: string }>(db, "honoraires", "creerBrouillon", [
+        brouillonDEssai(m),
+      ]);
+      await db.query("reset role");
+      const { rows } = await db.query<{ name: string; legal_id: string }>(
+        "select name, legal_id from identity.organizations where id = $1",
+        [m.client],
+      );
+      await db.query(
+        `update identity.engagements set status = 'termine', ends_on = current_date - 1,
+                starts_on = current_date - 30
+          where pme_org_id = $1 and cabinet_org_id = $2`,
+        [m.client, m.cabinet],
+      );
+      await enPersonne(db, m.expert);
+      await rpc(db, "honoraires", "emettre", [id]);
+      const note = await rpc<Note>(db, "honoraires", "facture", [id]);
+      assert.equal(note.client.name, rows[0]!.name);
+      assert.equal(note.client.legalId, rows[0]!.legal_id);
+    });
+  });
+
   it("sans l'identifiant fiscal de l'émetteur, que le référentiel exige, la note ne prend pas de numéro", async () => {
     await chezLExpert(async (db, m) => {
       await identifier(db, m.cabinet, null);

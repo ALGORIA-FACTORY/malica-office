@@ -399,6 +399,29 @@ describe("le mois ouvert reste ouvert", () => {
     expect(mois().value).toBe("2026-10");
     expect(screen.queryByText("PRLV LOYER")).toBeTruthy();
   });
+
+  it("rouvert quand tout est traité, il montre le dernier mois du relevé et dit que rien n'attend", async () => {
+    api.lignes.mockResolvedValue([
+      ligne({ id: "l0", at: "2026-09-10", label: "ANCIEN", status: "rapprochee" }),
+      ligne({ at: "2026-10-10", status: "rapprochee" }),
+    ]);
+    api.livre.mockResolvedValue([]);
+    monter();
+    await screen.findByText("PRLV LOYER");
+    expect(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: /pme\.tva\.period/u }).value,
+    ).toBe("2026-10");
+    expect(screen.queryByText("cab.banque.toutTraite")).toBeTruthy();
+    expect(screen.queryByText("cab.banque.nolines")).toBeNull();
+  });
+
+  it("tant qu'une ligne attend, il ne dit pas que tout est traité", async () => {
+    api.lignes.mockResolvedValue([ligne({ at: "2026-10-10" })]);
+    api.livre.mockResolvedValue([]);
+    monter();
+    await screen.findByText("PRLV LOYER");
+    expect(screen.queryByText("cab.banque.toutTraite")).toBeNull();
+  });
 });
 
 const ouvrirLaLigne = async () => {

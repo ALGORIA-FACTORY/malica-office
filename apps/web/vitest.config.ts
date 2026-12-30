@@ -43,7 +43,8 @@ export default defineConfig({
     // n'est pas dans `src`. Absent d'ici, son épreuve n'était jamais lancée.
     include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.ts", "__tests__/**/*.test.ts"],
     // Le français, chargé comme l'application le charge avant son premier rendu.
-    setupFiles: ["src/i18n/__tests__/francais-charge.ts"],
+    // Et le temps laissé à un écran pour se montrer, sur une machine occupée comme sur une autre.
+    setupFiles: ["src/i18n/__tests__/francais-charge.ts", "src/__tests__/attente-des-ecrans.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },
