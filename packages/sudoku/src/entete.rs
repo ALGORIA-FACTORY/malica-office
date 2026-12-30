@@ -18,7 +18,8 @@
 //!    accents, sans ponctuation ni forme juridique — les formes viennent de l'entrée).
 //!    Tiers inconnu : le nom est le texte ancré par le repère de son bloc, ou la
 //!    rangée la plus proche au-dessus de son matricule qui porte une forme juridique,
-//!    au statut `conforme` ;
+//!    au statut `conforme` si le texte est exact ou si son matricule est corroboré et
+//!    chaque caractère lu avec assurance, `signale` sinon ;
 //! 4. les dates d'une preuve `ordre` et le numéro (clé `numero`) se lisent par leurs
 //!    repères ; l'échéance ≥ émission départage deux dates.
 //!
@@ -3100,13 +3101,15 @@ fn prouver_l_en_tete(
             !j.incertain(&entree.pack) && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s))
         })
     };
+    let corrobore = autre
+        .zip(oa)
+        .is_some_and(|(a, o)| entree.texte_exact || connu || par_valeur[a].len() >= 2 || assure(o));
     let mut cote_dossier = Cote {
         matricule: od.map(|o| valeur(&page, &o.jetons, d.clone(), "prouve")),
         ..Cote::default()
     };
     let mut cote_autre = Cote {
         matricule: autre.zip(oa).map(|(a, o)| {
-            let corrobore = entree.texte_exact || connu || par_valeur[a].len() >= 2 || assure(o);
             valeur(
                 &page,
                 &o.jetons,
@@ -3133,6 +3136,31 @@ fn prouver_l_en_tete(
             .nom_connu(rs, &formes)
             .map(|j| valeur(&page, &j, page.texte(&j), "prouve"));
     }
+    // Le nom d'une partie que le dossier ne connaît pas : rien ne le calcule, et l'assurance de
+    // l'OCR ne suffit pas (« Ilmara » lu « Imara », chaque caractère sûr). Il est affirmé par la
+    // couche de texte exacte, ou lu avec assurance DANS un bloc dont le matricule est corroboré ;
+    // sinon c'est une piste, SIGNALÉE. Et un tiers connu dont la fiche porte un autre nom que la
+    // page est un désaccord : il se vérifie aussi. La même règle pour le client et l'émetteur.
+    let seuil = entree.pack.confiance_du_caractere;
+    let assure = |jetons: &[usize]| {
+        entree.texte_exact
+            || jetons.iter().all(|&t| {
+                let j = &page.j[t];
+                (j.relu && !j.douteux)
+                    || (!j.incertain(&entree.pack)
+                        && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s)))
+                    || crate::identite::seconde_ecriture(page.j, &entree.pack, t)
+            })
+    };
+    let nom_de_fiche = tiers.is_some_and(|t| t.raison_sociale.is_some());
+    let caution = corrobore && !nom_de_fiche;
+    let statut_du_nom = |jetons: &[usize]| {
+        if entree.texte_exact || (caution && assure(jetons)) {
+            "conforme"
+        } else {
+            "signale"
+        }
+    };
     if let (None, Some(autre)) = (&cote_autre.nom, autre) {
         let occs_autre = par_hauteur(&page, par_valeur[autre].clone());
         let libelle = par_valeur[autre].iter().find_map(|o| {
@@ -3142,7 +3170,7 @@ fn prouver_l_en_tete(
         });
         cote_autre.nom = page
             .nom_inconnu(&occs_autre, libelle, &formes)
-            .map(|j| valeur(&page, &j, page.texte(&j), "conforme"));
+            .map(|j| valeur(&page, &j, page.texte(&j), statut_du_nom(&j)));
     }
 
     // Le nom de l'autre partie n'est JAMAIS celui du dossier : ni ses jetons, ni ses mots
@@ -3210,24 +3238,10 @@ fn prouver_l_en_tete(
     // La tête du bloc d'une partie, à partir des occurrences de son matricule. Affirmée par
     // la couche de texte exacte, ou chaque caractère lu avec assurance ; sinon une piste,
     // SIGNALÉE (dirigeant 50/08 : « Mme Leïla BEN SALEM » relu « Leila », sans confiance).
-    let seuil = entree.pack.confiance_du_caractere;
-    let assure = |jetons: &[usize]| {
-        entree.texte_exact
-            || jetons.iter().all(|&t| {
-                let j = &page.j[t];
-                (j.relu && !j.douteux)
-                    || (!j.incertain(&entree.pack)
-                        && seuil.is_some_and(|s| j.faible.is_some_and(|f| f >= s)))
-                    || crate::identite::seconde_ecriture(page.j, &entree.pack, t)
-            })
-    };
     let tete_du_bloc = |occs_partie: &[&Occ]| {
         page.tete_de_bloc(occs_partie, &formes)
             .or_else(|| page.tete_de_bloc_rtl(occs_partie))
-            .map(|j| {
-                let statut = if assure(&j) { "conforme" } else { "signale" };
-                valeur(&page, &j, page.texte(&j), statut)
-            })
+            .map(|j| valeur(&page, &j, page.texte(&j), statut_du_nom(&j)))
             .filter(|v| !rejete(v))
     };
     if let (None, Some(autre)) = (&cote_autre.nom, autre) {
@@ -3241,7 +3255,7 @@ fn prouver_l_en_tete(
                 &formes,
                 dossier.raison_sociale.as_deref().unwrap_or_default(),
             )
-            .map(|j| valeur(&page, &j, page.texte(&j), "conforme"))
+            .map(|j| valeur(&page, &j, page.texte(&j), statut_du_nom(&j)))
             // Le même refus que les autres règles : « Client: ALGORIA FACTORY SARL » est la
             // seule rangée à forme juridique hors du nom exact du dossier, et n'est pas le
             // fournisseur (banc du 4 décembre 2026, dirigeant 100/A-06, B-11, C-09, D-12,
@@ -3264,10 +3278,7 @@ fn prouver_l_en_tete(
             });
             cote_autre.nom = page
                 .nom_inconnu(&occs_e, libelle, &formes)
-                .map(|j| {
-                    let statut = if assure(&j) { "conforme" } else { "signale" };
-                    valeur(&page, &j, page.texte(&j), statut)
-                })
+                .map(|j| valeur(&page, &j, page.texte(&j), statut_du_nom(&j)))
                 .filter(|v| !rejete(v))
                 .or_else(|| tete_du_bloc(&occs_e));
         }
@@ -3300,14 +3311,11 @@ fn prouver_l_en_tete(
                         .and_then(|(_, l)| l)
                 });
                 // Un bloc désigné par un matricule invalide n'a pas la caution d'un matricule
-                // lu : son nom n'est affirmé que lu avec assurance, sinon il est SIGNALÉ (jeu du
-                // dirigeant : « TRANPPORT&MESSAGERIESUD SA », « BATIMENT » pour « BÂTIMENT »).
+                // lu : son nom est SIGNALÉ, sauf couche de texte exacte (jeu du dirigeant :
+                // « TRANPPORT&MESSAGERIESUD SA », « BATIMENT » pour « BÂTIMENT »).
                 cote_autre.nom = page
                     .nom_inconnu(&occs_partie, libelle, &formes)
-                    .map(|j| {
-                        let statut = if assure(&j) { "conforme" } else { "signale" };
-                        valeur(&page, &j, page.texte(&j), statut)
-                    })
+                    .map(|j| valeur(&page, &j, page.texte(&j), statut_du_nom(&j)))
                     .filter(|v| !rejete(v))
                     .or_else(|| tete_du_bloc(&occs_partie));
             }
