@@ -227,6 +227,11 @@ export interface FinDeLaReponse {
    * Faux quand rien n'y est entré, ou quand le dépôt a échoué ; absent d'un serveur plus ancien.
    */
   auCabinet: boolean;
+  /**
+   * La réponse est d'un domaine que la comptabilité peut recevoir (`plateforme.domaines_du_conseil`).
+   * Faux, elle reste entre la personne et Malica : l'écran n'offre pas « Demander l'avis ».
+   */
+  partageable: boolean;
 }
 
 export type EvenementDeLAssistant =

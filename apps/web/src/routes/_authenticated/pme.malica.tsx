@@ -246,8 +246,10 @@ function PmeMalica() {
   const filCourant = filId ? listeDesFils.find((f) => f.id === filId) : undefined;
 
   const parle = tours.length > 0;
-  // Le geste n'existe que s'il y a quelqu'un à qui demander, et un fil rangé.
-  const avisOuvert = aUnCabinet && !siege && Boolean(filId);
+  const derniere = [...tours].reverse().find((x) => x.role === "assistant");
+  // Le geste n'existe que s'il y a quelqu'un à qui demander, un fil rangé, et une réponse qui
+  // regarde la comptabilité : une question privée ne lui est jamais proposée.
+  const avisOuvert = aUnCabinet && !siege && Boolean(filId) && derniere?.partageable === true;
   const avis = useMutation({
     mutationFn: () =>
       office().malica.demanderLAvis({
@@ -261,7 +263,6 @@ function PmeMalica() {
   useEffect(() => {
     reinitialiserLAvis();
   }, [filId, tours.length, reinitialiserLAvis]);
-  const derniere = [...tours].reverse().find((x) => x.role === "assistant");
   /*
    * La réponse est déjà chez la comptabilité : Malica l'y a déposée (le serveur le dit à la fin du
    * flux), ou le serveur vient de répondre « déjà » au geste. Le bouton se ferme pour de bon, et le
