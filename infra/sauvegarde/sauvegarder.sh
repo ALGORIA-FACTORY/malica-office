@@ -7,6 +7,10 @@
 #   sauvegarder.sh avant-remise-a-zero
 #                             un dump de la base, gardé à part : la rotation ne
 #                             le supprime jamais (infra/deployer.sh, remise_a_zero)
+#   sauvegarder.sh avant-migration
+#                             un dump de la base juste avant les migrations d'une
+#                             version (service avant-migration de compose.yml) ;
+#                             un par état du schéma, les trois derniers états
 #
 # Le dépôt restic est chiffré par RESTIC_PASSWORD et vit sur la Storage Box
 # (SFTP, port 23, la clé montée dans /root/.ssh). Deux dumps restent sur le
@@ -51,7 +55,12 @@ dumper() {
   # si une migration est passée pendant le dump, elles diffèrent, et ce dump-là
   # ne part pas avec une signature qui ne serait pas la sienne.
   signature "$PGDATABASE" >"$sig.tmp"
-  pg_dump -Fc -f "$dump.tmp"
+  # Un disque plein arrête pg_dump en route : le morceau écrit ne doit pas le garder plein.
+  pg_dump -Fc -f "$dump.tmp" || {
+    rm -f "$dump.tmp" "$sig.tmp"
+    echo "[$(maintenant)] pg_dump a échoué : aucun dump" >&2
+    exit 1
+  }
   if ! signature "$PGDATABASE" | cmp -s - "$sig.tmp"; then
     rm -f "$dump.tmp" "$sig.tmp"
     echo "[$(maintenant)] le schéma a changé pendant le dump (un déploiement ?) : dump écarté, à relancer" >&2
@@ -117,6 +126,34 @@ avant_remise_a_zero() {
   echo "[$(maintenant)] ok : $(du -h "$dump" | cut -f1), gardé dans $dump"
 }
 
+# 30 décembre 2026 : revenir à la version d'avant ne suffit pas quand une migration a retiré ce
+# qu'elle appelait (rejoué : l'ancien code échoue sur la base neuve). Le retour passe alors par la
+# base d'avant, et le dernier dump de crond peut avoir six heures.
+#
+# Le nom porte le nombre de migrations déjà jouées, l'état du schéma : relancer la même version
+# remplace le dump de cet état au lieu de chasser celui de la version d'avant. Comme ci-dessus, il ne
+# commence pas par « malica- ». Relu par pg_restore : `migrer` ne part que sur un dump lisible.
+avant_migration() {
+  local registre etat dump ancien
+  # Affecté à part : dans un `[ -z "$(…)" ]`, une base injoignable passerait pour une base neuve.
+  registre=$(psql_admin -c "select to_regclass('app.migrations')")
+  if [ -z "$registre" ]; then
+    echo "[$(maintenant)] base neuve : rien à garder avant les migrations"
+    return 0
+  fi
+  etat=$(psql_admin -c "select count(*) from app.migrations")
+  dump="$DUMPS/avant-migration-$(horodatage)-$etat.dump"
+  dumper "$dump"
+  pg_restore --list "$dump" >/dev/null
+  while read -r ancien; do
+    [ "$ancien" = "$dump" ] || rm -f "$ancien" "${ancien%.dump}.signature"
+  done < <(find "$DUMPS" -maxdepth 1 -name "avant-migration-*-$etat.dump")
+  while read -r ancien; do
+    rm -f "$ancien" "${ancien%.dump}.signature"
+  done < <(find "$DUMPS" -maxdepth 1 -name 'avant-migration-*.dump' | sort -r | tail -n +4)
+  echo "[$(maintenant)] ok : $(du -h "$dump" | cut -f1), gardé dans $dump"
+}
+
 elaguer() {
   echo "[$(maintenant)] rétention"
   r forget --quiet --keep-hourly 24 --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
@@ -134,8 +171,9 @@ sauvegarder) sauvegarder ;;
 elaguer) elaguer ;;
 verifier) verifier ;;
 avant-remise-a-zero) avant_remise_a_zero ;;
+avant-migration) avant_migration ;;
 *)
-  echo "usage : sauvegarder.sh [sauvegarder|elaguer|verifier|avant-remise-a-zero]" >&2
+  echo "usage : sauvegarder.sh [sauvegarder|elaguer|verifier|avant-remise-a-zero|avant-migration]" >&2
   exit 2
   ;;
 esac

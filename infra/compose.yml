@@ -53,6 +53,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      avant-migration:
+        condition: service_completed_successfully
     restart: "no"
     logging: *journal
 
@@ -231,6 +233,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    logging: *journal
+
+  # La base telle qu'elle est AVANT les migrations. `migrer` attend ce service : sans dump relu, rien
+  # ne migre. La règle est ici, et pas seulement dans deployer.sh : le serveur joue le deployer.sh de
+  # la version d'AVANT, mais la composition de la nouvelle ; elle vaut donc dès le premier
+  # déploiement, et pour un `up` lancé à la main. Sur une base neuve, rien à garder.
+  avant-migration:
+    image: ${REGISTRE}/malica-sauvegarde:${VERSION}
+    restart: "no"
+    command: ["sauvegarder.sh", "avant-migration"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - sauvegardes:/sauvegardes
+    depends_on:
+      postgres:
+        condition: service_healthy
     logging: *journal
 
   # Un dump toutes les six heures, chiffré et poussé hors site par restic avec

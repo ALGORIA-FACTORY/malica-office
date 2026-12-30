@@ -23,7 +23,9 @@
  *      compare vraiment) ;
  *   4. remplacer refuse sans REMPLACER=oui, puis échange une base cible ;
  *   5. une sauvegarde réussie appelle son signal ; un disque au-delà du seuil,
- *      ou un seuil illisible, le taisent — la sauvegarde étant faite.
+ *      ou un seuil illisible, le taisent — la sauvegarde étant faite ;
+ *   6. le dump d'avant une migration se garde par état du schéma, se restaure
+ *      par son nom sans le dépôt hors site, et son échec arrête tout.
  *
  * Elle exige Docker et les URL de la base (DATABASE_URL, DATABASE_URL_ADMIN) :
  * elle tourne dans le job « epreuves » de la CI, pas dans `npm test`. Sans
@@ -34,7 +36,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, appendFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, appendFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -239,6 +241,86 @@ describe("la sauvegarde se restaure en une base qui sert", () => {
     assert.match(r.sortie, /VÉRIFIÉE/);
     assert.match(r.sortie, new RegExp(`l'ancienne est ${CIBLE}_avant_`));
     assert.deepEqual(await lisiblesParLApi(CIBLE), await lisiblesParLApi(BASE));
+  });
+});
+
+describe("la base d'avant une migration se garde et revient", () => {
+  const montes = volumes();
+  const gardes = () =>
+    readdirSync(montes.sauvegardes)
+      .filter((f) => f.endsWith(".dump"))
+      .sort();
+  const NEUVE = `${BASE}_neuve_de_l_epreuve`;
+
+  after(async () => {
+    for (const base of [RESTAUREE, NEUVE]) await supprimer(base);
+  });
+
+  it("un dump par état du schéma : relancer la même version remplace le sien", async () => {
+    const premier = await lancer("sauvegarder.sh", ["avant-migration"], {}, montes);
+    assert.equal(premier.code, 0, premier.sortie);
+    const [avant] = gardes();
+    assert.match(avant, /^avant-migration-\d{8}-\d{6}-\d+\.dump$/);
+
+    // Trois états plus anciens : seuls les deux plus récents restent à côté de celui du jour.
+    for (const etat of [1, 2, 3])
+      writeFileSync(
+        join(montes.sauvegardes, `avant-migration-2026010${etat}-000000-${etat}.dump`),
+        "",
+      );
+    const second = await lancer("sauvegarder.sh", ["avant-migration"], {}, montes);
+    assert.equal(second.code, 0, second.sortie);
+    const restants = gardes();
+    assert.deepEqual(restants.slice(0, 2), [
+      "avant-migration-20260102-000000-2.dump",
+      "avant-migration-20260103-000000-3.dump",
+    ]);
+    assert.equal(restants.length, 3, restants.join(", "));
+    assert.ok(!restants.includes(avant), "le dump du même état devait être remplacé");
+  });
+
+  it("il se restaure par son nom, sans dépôt hors site, et sert", async () => {
+    const dump = gardes().at(-1);
+    const r = await lancer(
+      "restaurer.sh",
+      ["repeter", dump],
+      { RESTIC_REPOSITORY: "/absent" },
+      montes,
+    );
+    assert.equal(r.code, 0, r.sortie);
+    assert.match(r.sortie, /VÉRIFIÉE : \d+ objets identiques à la signature de avant-migration-/);
+    assert.deepEqual(await lisiblesParLApi(RESTAUREE), await lisiblesParLApi(BASE));
+
+    const absent = await lancer(
+      "restaurer.sh",
+      ["repeter", "avant-migration-20200101-000000-1.dump"],
+      {},
+      montes,
+    );
+    assert.notEqual(absent.code, 0, absent.sortie);
+  });
+
+  it("une base neuve n'a rien à garder ; une base qu'on ne sait pas lire arrête tout", async () => {
+    const avant = gardes();
+    await supprimer(NEUVE);
+    await avec(admin, "postgres", (c) => c.query(`create database ${NEUVE} template template0`));
+    const neuve = await lancer(
+      "sauvegarder.sh",
+      ["avant-migration"],
+      { PGDATABASE: NEUVE },
+      montes,
+    );
+    assert.equal(neuve.code, 0, neuve.sortie);
+    assert.match(neuve.sortie, /base neuve : rien à garder/);
+
+    const absente = await lancer(
+      "sauvegarder.sh",
+      ["avant-migration"],
+      { PGDATABASE: `${NEUVE}_absente` },
+      montes,
+    );
+    assert.notEqual(absente.code, 0, absente.sortie);
+    assert.deepEqual(gardes(), avant);
   });
 });
 
