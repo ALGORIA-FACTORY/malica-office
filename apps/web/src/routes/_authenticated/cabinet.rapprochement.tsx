@@ -340,7 +340,7 @@ function CabinetRapprochement() {
   // Sans choix, l'écran s'ouvre sur le plus ancien mois qui a des lignes de
   // relevé ouvertes : il s'ouvrait sur le mois du cabinet, vide, alors que
   // trois lignes d'octobre attendaient (recette du 5 novembre 2026). Rien
-  // d'ouvert : le mois du cabinet, comme avant.
+  // d'ouvert : le dernier mois du relevé, terminé, plutôt qu'un mois du cabinet sans aucune ligne.
   const premierMoisOuvert = useMemo(
     () =>
       (lignes.data ?? [])
@@ -349,6 +349,16 @@ function CabinetRapprochement() {
         .sort()[0] ?? null,
     [lignes.data],
   );
+  const dernierMoisDuReleve = useMemo(
+    () =>
+      (lignes.data ?? [])
+        .map((l) => l.at.slice(0, 7))
+        .sort()
+        .at(-1) ?? null,
+    [lignes.data],
+  );
+  /** Des lignes, et plus une seule ouverte, tous mois confondus. */
+  const toutEstTraite = dernierMoisDuReleve !== null && premierMoisOuvert === null;
   const moisDeLaLigneDemandee =
     (lignes.data ?? []).find((l) => l.id === demande.ligne)?.at.slice(0, 7) ?? null;
   // Le mois ouvert le reste tant qu'il a des lignes : la dernière validée ne l'emporte pas.
@@ -360,6 +370,7 @@ function CabinetRapprochement() {
     (tenu && aDesLignes(tenu) ? tenu : null) ??
     moisDeLaLigneDemandee ??
     premierMoisOuvert ??
+    dernierMoisDuReleve ??
     moisDuCabinet;
   if (compte && period !== tenu && aDesLignes(period))
     setMoisTenu({ compteId: compte.id, mois: period });
@@ -908,6 +919,11 @@ function CabinetRapprochement() {
       />
 
       <LectureEnEchec lectures={lectures} ou={OU} />
+      {toutEstTraite ? (
+        <p role="status" className="cb-note" data-ton="ok">
+          {t("cab.banque.toutTraite")}
+        </p>
+      ) : null}
       {error && volet === null ? erreurVisible : null}
 
       {clientsEnCours || (!!client && comptes.isPending) || chargement ? (
