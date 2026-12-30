@@ -9,16 +9,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
-import type {
-  DeclarationDeTva,
-  Echeance,
-  TvaADeclarer,
-  TvaDeLaPiece,
-} from "@malica/socle/ports/repositories";
+import type { TvaADeclarer } from "@malica/socle/ports/repositories";
 
 import type { Utilisateur } from "./auth.ts";
 import { compteDEssai } from "./compte-d-essai.ts";
-import { sousIdentite, sousIdentiteDuServeur } from "./db.ts";
+import { sousIdentite } from "./db.ts";
+import { suivreLesDeclarations } from "./declarations-d-essai.ts";
 import { AVANT, BASE_CONFIGUREE, FACTURE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
 import { creerAppelLocal } from "./malica/appel-local.ts";
 import { executerOutil } from "./malica/assistant/outils.ts";
@@ -36,58 +32,7 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
   /** Un dossier dont les deux derniers mois de TVA sont au calendrier. */
   const monter = async () => {
     const s = await essais.monter();
-    const { admin, rpc } = essais;
-    const { rows } = await admin.query<{ code: string }>(
-      `select code from ref.fiscal_obligations
-        where jurisdiction = 'TN' and exige_assujettissement_tva and document_type is not null
-        order by code limit 1`,
-    );
-    for (const mois of [M1, M2])
-      await admin.query(
-        `insert into schedule.echeances (tenant_id, kind, label, period, due_date, pack_version_id)
-         values ($1, $2, 'TVA', $3,
-                 (to_date($3 || '-20', 'YYYY-MM-DD') + interval '1 month')::date, $4)
-         on conflict do nothing`,
-        [s.pme, rows[0]!.code, mois, essais.packId],
-      );
-    const caseDe = (id: string, qui: Utilisateur = s.expert) =>
-      rpc(qui, "office.tvaDeLaPiece", id) as Promise<TvaDeLaPiece | null>;
-    const prendre = (id: string, mois: string | null, qui: Utilisateur = s.expert) =>
-      rpc(qui, "office.prendreDansLaDeclaration", id, mois);
-    const aDeclarer = (mois: string) =>
-      rpc(s.expert, "office.tvaADeclarer", s.pme, mois) as Promise<TvaADeclarer>;
-    const registre = (qui: Utilisateur = s.dirigeant) =>
-      rpc(qui, "office.declarationsDeTva", s.pme) as Promise<DeclarationDeTva[]>;
-    const echeance = async (mois: string) =>
-      ((await rpc(s.expert, "collab.echeances", [s.pme])) as Echeance[]).find(
-        (e) => e.estTva && e.period === mois,
-      )!;
-    /** Le dépôt et son PDF ; `tva` corrige les montants proposés par le calcul. */
-    const declarer = async (mois: string, tva: Record<string, unknown> | null = {}) => {
-      const c = await aDeclarer(mois);
-      const { pieceId } = (await rpc(s.expert, "collab.deposerDocument", {
-        clientId: s.pme,
-        type: "declaration_impot",
-        echeanceId: (await echeance(mois)).id,
-        visible: true,
-        idempotencyKey: randomUUID(),
-        tva: tva && {
-          collectee: c.collectee,
-          deductible: c.deductible,
-          credit: c.credit ?? "0",
-          deposeeLe: JOUR_D_ESSAI,
-          ...tva,
-        },
-      })) as { pieceId: string };
-      return pieceId;
-    };
-    const sceller = (piece: string) =>
-      sousIdentiteDuServeur(s.expert.id, (db) =>
-        db.query("select public.capture_sceller_empreinte($1, $2)", [
-          piece,
-          piece.replaceAll("-", "").padEnd(64, "0"),
-        ]),
-      );
+    const declarations = await suivreLesDeclarations(essais, s, [M1, M2]);
     const inscrite = async (sens: "facture_achat" | "facture_vente", jour?: string) => {
       const id = await s.piece(sens, "Ramettes de papier", jour);
       await s.valider(id);
@@ -119,14 +64,8 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     };
     return {
       ...s,
+      ...declarations,
       outil,
-      caseDe,
-      prendre,
-      aDeclarer,
-      registre,
-      echeance,
-      declarer,
-      sceller,
       inscrite,
     };
   };

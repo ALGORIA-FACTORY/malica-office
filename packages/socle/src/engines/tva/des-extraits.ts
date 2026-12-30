@@ -55,14 +55,14 @@ export const HORS_DU_CALCUL = [EXTRAIT_ILLISIBLE, EXTRAIT_EN_DEVISE, CONVERSION_
 export const SIGNE_DE_L_AVOIR = -1;
 
 /** Un montant qui retranche : négatif quel que soit son signe imprimé, à ses décimales. */
-function retranche(montant: unknown): unknown {
+const retranche = (montant: unknown): unknown =>
+  typeof montant === "string" ? oppose(montant.replace(/^-/, "")) : montant;
+
+/** Un montant au signe contraire, à ses décimales. */
+function oppose(montant: unknown): unknown {
   if (typeof montant !== "string" || !/^-?\d+(\.\d+)?$/.test(montant)) return montant;
   const d = D(montant);
-  if (d.isZero()) return montant;
-  return d
-    .abs()
-    .negated()
-    .toFixed(montant.split(".")[1]?.length ?? 0);
+  return d.isZero() ? montant : d.negated().toFixed(montant.split(".")[1]?.length ?? 0);
 }
 
 /**
@@ -79,15 +79,30 @@ function retranche(montant: unknown): unknown {
 export function extraitSigne(extract: unknown): unknown {
   if (!estUnObjet(extract) || !("signe" in extract)) return extract;
   const { signe, ...reste } = extract;
-  if (signe !== SIGNE_DE_L_AVOIR) return reste;
-  const { lines, other_charges, totals } = reste;
+  return signe === SIGNE_DE_L_AVOIR ? surSesMontants(reste, retranche) : reste;
+}
+
+/**
+ * L'extrait d'une pièce qu'une déclaration reprend : chaque montant change de signe, celui d'une
+ * facture comme celui d'un avoir.
+ */
+export const extraitOppose = (extract: unknown): unknown =>
+  estUnObjet(extract) ? surSesMontants(extract, oppose) : extract;
+
+function surSesMontants(
+  extract: Record<string, unknown>,
+  change: (montant: unknown) => unknown,
+): Record<string, unknown> {
+  const { lines, other_charges, totals, vat_non_deductible } = extract;
+  const tous = (v: unknown) => (estUnObjet(v) ? changer(v, Object.keys(v), change) : v);
   return {
-    ...reste,
-    ...(Array.isArray(lines) ? { lines: lines.map((l) => retrancher(l, LIGNE)) } : {}),
+    ...extract,
+    ...(Array.isArray(lines) ? { lines: lines.map((l) => changer(l, LIGNE, change)) } : {}),
     ...(Array.isArray(other_charges)
-      ? { other_charges: other_charges.map((c) => retrancher(c, DROIT)) }
+      ? { other_charges: other_charges.map((c) => changer(c, DROIT, change)) }
       : {}),
-    ...(estUnObjet(totals) ? { totals: retrancher(totals, Object.keys(totals)) } : {}),
+    ...(estUnObjet(totals) ? { totals: tous(totals) } : {}),
+    ...(estUnObjet(vat_non_deductible) ? { vat_non_deductible: tous(vat_non_deductible) } : {}),
   };
 }
 
@@ -99,12 +114,16 @@ function estUnObjet(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Les champs nommés d'un objet, retranchés ; le reste tel quel. */
-function retrancher(v: unknown, champs: readonly string[]): unknown {
+/** Les champs nommés d'un objet, changés ; le reste tel quel. */
+function changer(
+  v: unknown,
+  champs: readonly string[],
+  change: (montant: unknown) => unknown,
+): unknown {
   if (!estUnObjet(v)) return v;
   return {
     ...v,
-    ...Object.fromEntries(champs.filter((c) => c in v).map((c) => [c, retranche(v[c])])),
+    ...Object.fromEntries(champs.filter((c) => c in v).map((c) => [c, change(v[c])])),
   };
 }
 

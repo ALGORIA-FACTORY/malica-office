@@ -10,28 +10,15 @@ import { after, before, describe, it } from "node:test";
 
 import type { Echeance, TvaADeclarer } from "@malica/socle/ports/repositories";
 
+import { ecrituresSansPiece, type LigneDEssai } from "./declarations-d-essai.ts";
 import { AVANT, BASE_CONFIGUREE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
 
 const MOIS = AVANT.du.slice(0, 7);
 
-/** Une ligne : le compte (un rôle, ou le compte d'achat ou de vente), débit, crédit, taux. */
-type Ligne = readonly [compte: string, debit: number, credit: number, taux?: string];
-
 describe("la TVA des écritures sans pièce", { skip: !BASE_CONFIGUREE }, () => {
   let essais: Awaited<ReturnType<typeof ouvrirLesDossiersATva>>;
-  const compte: Record<string, string> = {};
-
   before(async () => {
     essais = await ouvrirLesDossiersATva("sans-piece");
-    const { rows } = await essais.admin.query<{ role: string; compte: string }>(
-      `select role_code as role, account_code as compte from ref.role_bindings
-        where pack_version_id = $1 and account_code is not null
-       union all
-       select document_kind, main_account from ref.account_mappings
-        where pack_version_id = $1 and tax_code = 'TVA19'`,
-      [essais.packId],
-    );
-    for (const r of rows) compte[r.role] = r.compte;
   });
   after(() => essais.fermer());
 
@@ -50,38 +37,7 @@ describe("la TVA des écritures sans pièce", { skip: !BASE_CONFIGUREE }, () => 
         [s.pme, MOIS, packId],
       )
     ).rows[0]!.id;
-    /** Une écriture inscrite sans pièce, comme le font la cession et le relevé. */
-    const inscrire = async (libelle: string, lignes: readonly Ligne[], jour = AVANT.le) => {
-      const db = await admin.connect();
-      try {
-        await db.query("begin");
-        const { rows } = await db.query<{ id: string }>(
-          `insert into socle.ecritures (tenant_id, vis, journal, date_ecriture, devise, libelle,
-                                        pack_version_id, status, created_by)
-           values ($1, 'partage', 'OD', $2, 'TND', $3, $4, 'proposee', $5) returning id`,
-          [s.pme, jour, libelle, packId, s.expert.id],
-        );
-        for (const [i, [role, debit, credit, taux]] of lignes.entries())
-          await db.query(
-            `insert into socle.ecriture_lignes (ecriture_id, tenant_id, ordinal, account_code,
-                                                libelle, debit, credit, tax_code)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-            [rows[0]!.id, s.pme, i + 1, compte[role], libelle, debit, credit, taux ?? null],
-          );
-        await db.query(
-          `update socle.ecritures set status = 'booked', booked_by = $2, booked_at = now()
-            where id = $1`,
-          [rows[0]!.id, s.expert.id],
-        );
-        await db.query("commit");
-        return rows[0]!.id;
-      } catch (e) {
-        await db.query("rollback");
-        throw e;
-      } finally {
-        db.release();
-      }
-    };
+    const inscrire = await ecrituresSansPiece(essais, s);
     const lire = (qui = s.expert) =>
       rpc(qui, "office.tvaADeclarer", s.pme, MOIS) as Promise<TvaADeclarer>;
     const montants = async () => {
@@ -91,7 +47,7 @@ describe("la TVA des écritures sans pièce", { skip: !BASE_CONFIGUREE }, () => 
     return { ...s, echeance, inscrire, lire, montants };
   };
 
-  const CESSION: readonly Ligne[] = [
+  const CESSION: readonly LigneDEssai[] = [
     ["CLIENT_COLLECTIF", 9520, 0],
     ["facture_vente", 0, 8000],
     ["TVA_COLLECTEE", 0, 1520],
