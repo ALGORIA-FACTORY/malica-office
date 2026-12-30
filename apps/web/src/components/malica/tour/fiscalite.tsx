@@ -161,7 +161,7 @@ export function LaFiscaliteEnVigueur() {
           {d.lignes.length === 0 ? (
             <p className={TEXTE}>{t("tour.fiscalite.aucune_ligne")}</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0}>
               <table className="w-full min-w-[640px] text-[13px]">
                 <thead>
                   <tr className="border-b border-border text-start text-muted-foreground">

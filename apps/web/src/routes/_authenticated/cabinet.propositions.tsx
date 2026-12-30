@@ -442,7 +442,7 @@ function CabinetPropositions() {
                       {c.action}
                     </Link>
                   ) : (
-                    <span className="cab-cible inline-block border border-border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground opacity-50">
+                    <span className="cab-cible inline-block border border-border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                       {c.action}
                     </span>
                   )}

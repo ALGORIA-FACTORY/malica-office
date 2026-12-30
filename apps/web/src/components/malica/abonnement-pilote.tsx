@@ -414,7 +414,7 @@ export function ChangerDOffre({
               data-courant={o.courant}
               aria-pressed={armee === o.code}
               aria-disabled={ferme || undefined}
-              aria-label={
+              aria-description={
                 o.courant ? undefined : t("pme.reglages.offres.passer", { offre: o.libelle })
               }
               title={!o.courant && bloque ? t(bloque) : undefined}

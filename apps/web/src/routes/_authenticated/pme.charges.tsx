@@ -452,7 +452,7 @@ function ChargesScreen() {
           </div>
 
           {error ? (
-            <p role="alert" className="mt-3 text-xs text-signal-warn">
+            <p role="alert" className="mt-3 text-xs text-signal-stop">
               {error}
             </p>
           ) : null}
@@ -854,7 +854,7 @@ function ChargesScreen() {
            * règles.
            */}
           {error ? (
-            <p role="alert" className="mt-3 text-xs text-signal-warn">
+            <p role="alert" className="mt-3 text-xs text-signal-stop">
               {error}
             </p>
           ) : null}

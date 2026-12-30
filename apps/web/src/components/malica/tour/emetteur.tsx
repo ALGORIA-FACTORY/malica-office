@@ -13,6 +13,7 @@ import { useState } from "react";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
+import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
@@ -27,7 +28,7 @@ export function DesignerLEmetteur() {
     queryFn: () => office().tour.emetteur(),
   });
   const [texte, setTexte] = useState("");
-  const [depuis, setDepuis] = useState(new Date().toISOString().slice(0, 10));
+  const [depuis, setDepuis] = useState(jourLocal(new Date()));
   const trouvees = useQuery({
     queryKey: ["tour-organisations", texte],
     queryFn: () => office().tour.chercherOrganisations(texte),

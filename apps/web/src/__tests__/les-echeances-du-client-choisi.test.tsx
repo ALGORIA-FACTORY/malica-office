@@ -65,7 +65,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const ouvrir = (recherche = "") => ouvrirLEcran(Route, `/cabinet/echeances${recherche}`);
-const puce = () => screen.findByRole("button", { name: "Dossier" });
+const puce = () => screen.findByRole("button", { name: /^Dossier / });
 const choisir = async (nom: string) => {
   fireEvent.click(await puce());
   fireEvent.click(await screen.findByRole("menuitemradio", { name: nom }));

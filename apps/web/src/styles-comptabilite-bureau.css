@@ -457,8 +457,13 @@
   border-color: var(--cb-tx);
   color: var(--cb-bg);
 }
-[data-surface="comptabilite"] .cb-puce[data-vide] {
-  opacity: 0.45;
+/* Une puce à zéro s'efface sans cesser de se lire : le fond part, le texte reste au contraste AA. */
+[data-surface="comptabilite"] .cb-puce[data-vide]:not([aria-pressed="true"]) {
+  background: transparent;
+  color: var(--cb-t2);
+}
+[data-surface="comptabilite"] .cb-puce[data-vide] > * {
+  opacity: 1;
 }
 [data-surface="comptabilite"] .cb-point {
   width: 8px;

@@ -76,21 +76,27 @@ export interface Chiffre {
 
 /** Quelques chiffres avant la liste : le résumé d'abord, le détail ensuite. */
 export function BandeauDeChiffres({ chiffres }: { chiffres: Chiffre[] }) {
+  // Un chiffre qui se touche est un bouton : la bande n'est plus une liste de définitions, qui
+  // n'en admet pas.
+  const seTouche = chiffres.some((c) => c.onClick);
+  const Bande = seTouche ? "div" : "dl";
+  const Libelle = seTouche ? "span" : "dt";
+  const Valeur = seTouche ? "span" : "dd";
   return (
-    <dl className="grid grid-cols-2 border-y border-border sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+    <Bande className="grid grid-cols-2 border-y border-border sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
       {chiffres.map((c) => {
         const contenu = (
           <>
-            <dt className="text-[11.5px] text-muted-foreground">{c.libelle}</dt>
-            <dd
+            <Libelle className="block text-[11.5px] text-muted-foreground">{c.libelle}</Libelle>
+            <Valeur
               className={cn(
-                "num mt-1 text-[21px] font-medium leading-none tracking-[-0.02em] sm:text-[26px]",
+                "num mt-1 block text-[21px] font-medium leading-none tracking-[-0.02em] sm:text-[26px]",
                 c.ton === "stop" && c.valeur !== "0" && "text-etat-stop",
                 c.ton === "warn" && c.valeur !== "0" && "text-etat-warn",
               )}
             >
               {c.valeur}
-            </dd>
+            </Valeur>
           </>
         );
         const cadre =
@@ -112,7 +118,7 @@ export function BandeauDeChiffres({ chiffres }: { chiffres: Chiffre[] }) {
           </div>
         );
       })}
-    </dl>
+    </Bande>
   );
 }
 
@@ -249,7 +255,7 @@ export function Tableau({
   children: ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0}>
       <table className="w-full text-start text-[12.5px] [&_td]:border-t [&_td]:border-border [&_td]:py-2.5 [&_td]:pe-4 [&_td]:align-top">
         <caption className="sr-only">{legende}</caption>
         <thead className="text-muted-foreground">

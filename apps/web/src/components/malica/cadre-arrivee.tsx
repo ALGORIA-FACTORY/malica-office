@@ -48,18 +48,22 @@ export function PilulesDeLangue() {
   const { locale, setLocale, t } = useI18n();
   return (
     <div className="arv-groupe" role="group" aria-label={t("nav.language")}>
-      {LOCALES.map((l: Locale) => (
-        <button
-          key={l}
-          type="button"
-          lang={l}
-          aria-pressed={locale === l}
-          aria-label={LOCALE_NAMES[l]}
-          onClick={() => setLocale(l)}
-        >
-          {l === "ar" ? t("arrivee.langue.ar") : l.toUpperCase()}
-        </button>
-      ))}
+      {LOCALES.map((l: Locale) => {
+        const pilule = l === "ar" ? t("arrivee.langue.ar") : l.toUpperCase();
+        return (
+          <button
+            key={l}
+            type="button"
+            lang={l}
+            aria-pressed={locale === l}
+            // Le nom dit d'abord ce qui se lit : à la voix, « FR » trouve le bouton.
+            aria-label={`${pilule} · ${LOCALE_NAMES[l]}`}
+            onClick={() => setLocale(l)}
+          >
+            {pilule}
+          </button>
+        );
+      })}
     </div>
   );
 }

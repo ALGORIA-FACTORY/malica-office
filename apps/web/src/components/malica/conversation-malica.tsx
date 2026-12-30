@@ -146,7 +146,7 @@ function decoupeMarkdown(texte: string): BlocMarkdown[] {
 function TableauMarkdown({ lignes }: { lignes: string[] }) {
   const [entete = [], ...corps] = lignes.map(cellulesDe);
   return (
-    <div className="my-1 overflow-x-auto">
+    <div className="my-1 overflow-x-auto" tabIndex={0}>
       <table className="w-full border-collapse text-start text-[13px]">
         <thead>
           <tr>

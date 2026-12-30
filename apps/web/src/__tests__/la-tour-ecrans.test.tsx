@@ -397,7 +397,9 @@ describe("Tour › PME et leurs abonnements", () => {
     monter(ecran(Pme));
     await screen.findByText("Alpha");
     const compte = (cle: string) =>
-      document.querySelector(`[data-chiffre="${cle}"] dd`)!.textContent;
+      document.querySelector(`[data-chiffre="${cle}"] .num`)!.textContent;
+    // Des boutons ne vivent pas dans une liste de définitions.
+    expect(document.querySelector("dl > button")).toBeNull();
     expect(compte("tous")).toBe("4");
     expect(compte("sans_cabinet")).toBe("3");
     expect(compte("impayes")).toBe("1");

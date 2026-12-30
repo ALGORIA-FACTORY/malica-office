@@ -55,7 +55,7 @@ export function ChoixDuDossier({
         type="button"
         aria-haspopup="menu"
         aria-expanded={ouvert}
-        aria-label={t("cab.echeances.dossier")}
+        aria-label={`${t("cab.echeances.dossier")} ${nom}`}
         onClick={() => setOuvert((o) => !o)}
         className="cb-choix-dossier-puce"
       >
