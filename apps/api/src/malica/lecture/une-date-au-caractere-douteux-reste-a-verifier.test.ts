@@ -39,6 +39,7 @@ const DOUTEUSES = [
   "12/11/20Z6",
   "15/12/20 26",
   "l5 décembre 2026",
+  "ll/12/2026",
   "115 décembre 2026",
 ];
 
@@ -55,6 +56,8 @@ const SURES: readonly (readonly [string, string])[] = [
   ["15 décembre 2026", "2026-12-15"],
   ["Tunis, le 5 décembre 2026", "2026-12-05"],
   ["15décembre2026", "2026-12-15"],
+  ["15avril2026", "2026-04-15"],
+  ["15 avril2026", "2026-04-15"],
 ];
 
 describe("une date au caractère douteux reste à vérifier", () => {
@@ -76,4 +79,15 @@ describe("une date au caractère douteux reste à vérifier", () => {
     it(`« ${texte} » se lit ${attendue}`, () => {
       assert.equal(datesDuPlan([jeton(texte)], { dates: DATES })[0]!.date, attendue);
     });
+
+  it("chaque mois en lettres se lit de même, collé au jour ou à l'année", () => {
+    const lire = (texte: string) => datesDuPlan([jeton(texte)], { dates: DATES })[0]!.date;
+    const lus = [...JSON.stringify(DATES.mois).matchAll(/"([\p{L}\p{M}]{3,})"/gu)]
+      .map((m) => m[1]!)
+      .filter((mois) => lire(`15 ${mois} 2026`));
+    assert.ok(lus.length >= 12);
+    for (const mois of lus)
+      for (const texte of [`15${mois}2026`, `15 ${mois}2026`, `15${mois} 2026`])
+        assert.equal(lire(texte), lire(`15 ${mois} 2026`), texte);
+  });
 });
