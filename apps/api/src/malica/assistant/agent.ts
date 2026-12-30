@@ -220,8 +220,6 @@ const NOMS_DE_LA_MECANIQUE = [
  */
 const ACTION_PROPOSER = "action_proposer";
 const CONSEIL_FISCAL = "conseil_fiscal";
-/** Deux consultations suffisent à une question en deux volets ; au-delà, c'est une boucle. */
-const CONSEILS_PAR_REPONSE = 2;
 /** Un paragraphe fini, puis le début d'un autre. */
 const SECOND_PARAGRAPHE = /\S[ \t]*\n\s*\n\s*\S/;
 const SUITES_D_UNE_REPONSE: ReadonlySet<string> = new Set([CONCLURE_REPONSE.name, ACTION_PROPOSER]);
@@ -1075,19 +1073,20 @@ async function converser(
        * conseil fiscal quatre fois de suite, et écrivait sa réponse à chaque
        * tour — la personne lisait la même réponse deux à quatre fois. Le même
        * appel ne s'exécute donc qu'une fois par réponse, et le conseil fiscal
-       * au plus `CONSEILS_PAR_REPONSE` fois.
+       * au plus `conseils_max` fois, lu en base.
        */
       const cleDAppel = `${appel.name}:${JSON.stringify(appel.input)}`;
       const conseilsFaits = outilsAppeles.filter((n) => n === CONSEIL_FISCAL).length;
-      if (
-        appelsFaits.has(cleDAppel) ||
-        (appel.name === CONSEIL_FISCAL && conseilsFaits >= CONSEILS_PAR_REPONSE)
-      ) {
+      const dejaFait = appelsFaits.has(cleDAppel);
+      if (dejaFait || (appel.name === CONSEIL_FISCAL && conseilsFaits >= reglage.conseils_max)) {
+        // L'écran a montré « je consulte… » : sans cette fin, l'étiquette restait.
+        etape(appel.name, "fin");
         resultats.push({
           type: "tool_result",
           tool_use_id: appel.id,
-          content:
-            "Tu as déjà ce résultat dans cette réponse. Ne rappelle pas cet outil : réponds maintenant avec ce que tu as, sans répéter ce que tu as déjà écrit.",
+          content: dejaFait
+            ? "Tu as déjà ce résultat dans cette réponse. Ne rappelle pas cet outil : réponds maintenant avec ce que tu as, sans répéter ce que tu as déjà écrit."
+            : "Tu as atteint le nombre de consultations de cette réponse : cette règle n'a pas été lue. Réponds avec ce que tu as, et dis quel point de la question tu n'as pas pu lire.",
         });
         continue;
       }
@@ -1492,28 +1491,45 @@ async function converser(
         .map((s) => versSourceAffichee(s, dite));
   const propositionsAffichees = retenue ? [] : propositions;
   const blocsAffiches = retenue ? [] : blocs;
-  await api.rpc<void>("conversations", "ajouter", [
-    {
-      conversationId,
-      question: q.question,
-      // Retenue, le fil garde le message de relecture — ce que la PME a lu.
-      reponse,
-      model: modeleRendu,
-      tokensIn: usageTotal.entree + usageTotal.cacheLu + usageTotal.cacheEcrit,
-      tokensOut: usageTotal.sortie,
-      latencyMs: latenceTotale,
-      // Rangées avec la réponse : un fil rouvert réaffiche ses sources et ses
-      // propositions (le bouton se rejuge alors contre la porte du circuit).
-      sources: sourcesAffichees,
-      propositions: propositionsAffichees,
-      blocs: blocsAffiches,
-      domaine,
-      clients: clientsDuFil([...garde.toutesLesSources(), ...historique]),
-    },
-  ]);
-  const dernierMessage = await api
-    .rpc<{ id: string } | null>("conversations", "dernierMessage", [conversationId])
-    .catch(() => null);
+  const ranger = () =>
+    api.rpc<void>("conversations", "ajouter", [
+      {
+        conversationId,
+        question: q.question,
+        // Retenue, le fil garde le message de relecture — ce que la PME a lu.
+        reponse,
+        model: modeleRendu,
+        tokensIn: usageTotal.entree + usageTotal.cacheLu + usageTotal.cacheEcrit,
+        tokensOut: usageTotal.sortie,
+        latencyMs: latenceTotale,
+        // Rangées avec la réponse : un fil rouvert réaffiche ses sources et ses
+        // propositions (le bouton se rejuge alors contre la porte du circuit).
+        sources: sourcesAffichees,
+        propositions: propositionsAffichees,
+        blocs: blocsAffiches,
+        domaine,
+        clients: clientsDuFil([...garde.toutesLesSources(), ...historique]),
+      },
+    ]);
+  /*
+   * LA RÉPONSE EST DÉJÀ LUE. Si la base refuse de la ranger, une erreur la remplaçait à l'écran. On
+   * réessaie une fois ; si le fil ne la garde pas, la personne garde la sienne, et le journal le dit.
+   */
+  const rangee = await ranger()
+    .catch(() => ranger())
+    .then(
+      () => true,
+      (e: unknown) => {
+        console.error(`[assistant] réponse non rangée au fil : ${nommerLaCause(e).journal}`);
+        return false;
+      },
+    );
+  // Sans rangement, le dernier message du fil est celui d'une AUTRE réponse : il ne se juge pas.
+  const dernierMessage = rangee
+    ? await api
+        .rpc<{ id: string } | null>("conversations", "dernierMessage", [conversationId])
+        .catch(() => null)
+    : null;
   // La question est rangée : la base y retrouve les mots qui disent l'activité. Un lien manqué ne coûte
   // rien à la réponse, déjà partie.
   for (const a of activites.values())

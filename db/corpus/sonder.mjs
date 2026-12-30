@@ -69,9 +69,9 @@ const REQUETE = `
 with mots as (
   -- Deux tsquery par langue : voir la note dans rechercher.mjs.
   select websearch_to_tsquery('french', $2) as et_fr,
-         websearch_to_tsquery('simple', $2) as et_simple,
+         websearch_to_tsquery('simple', legal.squelette_ar($2)) as et_simple,
          replace(websearch_to_tsquery('french', $2)::text, ' & ', ' | ')::tsquery as ou_fr,
-         replace(websearch_to_tsquery('simple', $2)::text, ' & ', ' | ')::tsquery as ou_simple
+         replace(websearch_to_tsquery('simple', legal.squelette_ar($2))::text, ' & ', ' | ')::tsquery as ou_simple
 ),
 -- On interroge TOUS les fragments, sans se limiter a la derniere version de
 -- chaque article : c'est ce qui laisse l'index vectoriel faire son travail. Les
@@ -88,16 +88,18 @@ par_le_sens as (
 ),
 stricts as (
   select c.id as chunk_id,
-         ts_rank_cd('{0.1, 0.2, 0.4, 1.0}'::float4[], c.recherche, case when c.langue = 'ar' then m.et_simple else m.et_fr end) as poids
+         ts_rank_cd('{0.1, 0.2, 0.4, 1.0}'::float4[], case when c.langue = 'ar' then c.recherche_ar else c.recherche end, case when c.langue = 'ar' then m.et_simple else m.et_fr end) as poids
     from legal.chunks c, mots m
-   where c.recherche @@ (case when c.langue = 'ar' then m.et_simple else m.et_fr end)
+   where (c.langue = 'ar' and c.recherche_ar @@ m.et_simple)
+      or (c.langue <> 'ar' and c.recherche @@ m.et_fr)
    order by poids desc limit ${PROFONDEUR}
 ),
 larges as (
   select c.id as chunk_id,
-         ts_rank_cd('{0.4, 0.5, 0.7, 1.0}'::float4[], c.recherche, case when c.langue = 'ar' then m.ou_simple else m.ou_fr end) as poids
+         ts_rank_cd('{0.4, 0.5, 0.7, 1.0}'::float4[], case when c.langue = 'ar' then c.recherche_ar else c.recherche end, case when c.langue = 'ar' then m.ou_simple else m.ou_fr end) as poids
     from legal.chunks c, mots m
-   where c.recherche @@ (case when c.langue = 'ar' then m.ou_simple else m.ou_fr end)
+   where (c.langue = 'ar' and c.recherche_ar @@ m.ou_simple)
+      or (c.langue <> 'ar' and c.recherche @@ m.ou_fr)
    order by poids desc limit ${PROFONDEUR}
 ),
 lexical as (
