@@ -35,6 +35,7 @@ import { DemandeDeSuppression } from "@/components/malica/DemandeDeSuppression";
 import { DemandeDuSiege } from "@/components/malica/demande-du-siege";
 import { ConfirmationSurPlace, PasEncoreParti } from "@/components/malica/envoye";
 import { MalicaAvatar } from "@/components/malica/office-ui";
+import { RefusSurPlace } from "@/components/malica/refus-sur-place";
 import { CarteDuRetour } from "@/components/malica/retour-du-cabinet";
 import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import type { GestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
@@ -289,7 +290,14 @@ export function CarteDuRetourDuCircuit({
             : null
         }
         supprimer={
-          supprimer ? { action: () => supprimer.mutate(), enCours: supprimer.isPending } : null
+          supprimer
+            ? {
+                action: () => supprimer.mutate(),
+                enCours: supprimer.isPending,
+                refus: g.refusDeSuppression,
+                annuler: () => g.setConfirmerSuppression(false),
+              }
+            : null
         }
       />
     </>
@@ -514,6 +522,7 @@ export function SortiesDuCircuit({ g, children }: { g: GestesDeLaPiece; children
       {g.confirmerSuppression && supprimer ? (
         <ConfirmerLaSuppression
           enCours={supprimer.isPending}
+          refus={g.refusDeSuppression}
           onConfirmer={() => supprimer.mutate()}
           onAnnuler={() => g.setConfirmerSuppression(false)}
         />
@@ -578,6 +587,7 @@ function ConfirmerLeGeste({
   fait,
   enCours,
   stop = false,
+  refus = null,
   onConfirmer,
   onAnnuler,
   testId,
@@ -589,6 +599,8 @@ function ConfirmerLeGeste({
   fait: string;
   enCours: boolean;
   stop?: boolean;
+  /** Ce que la base a répondu, dit sous la question. */
+  refus?: string | null;
   onConfirmer: () => void;
   onAnnuler: () => void;
   testId: string;
@@ -605,6 +617,7 @@ function ConfirmerLeGeste({
         {question}
       </p>
       <p className="text-[13px] leading-[1.45] text-text-2">{consequence}</p>
+      <RefusSurPlace refus={refus} />
       <BoutonDEnregistrement
         libelle={oui}
         libelleEnCours={libelleEnCours}
@@ -637,10 +650,12 @@ function ConfirmerLeGeste({
  */
 export function ConfirmerLaSuppression({
   enCours,
+  refus,
   onConfirmer,
   onAnnuler,
 }: {
   enCours: boolean;
+  refus: string | null;
   onConfirmer: () => void;
   onAnnuler: () => void;
 }) {
@@ -654,6 +669,7 @@ export function ConfirmerLaSuppression({
       fait={t("pme.supprimee.titre")}
       enCours={enCours}
       stop
+      refus={refus}
       onConfirmer={onConfirmer}
       onAnnuler={onAnnuler}
       testId="confirmer-la-suppression"

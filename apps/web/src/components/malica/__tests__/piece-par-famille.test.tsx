@@ -43,6 +43,8 @@ const etat = vi.hoisted(() => ({
   note: null as unknown,
   /** Les portes appelées, dans l'ordre (`office().capture.supprimer`, …). */
   appels: [] as string[],
+  /** La porte qui refuse, quand l'essai le demande. */
+  refusee: null as string | null,
 }));
 
 /** Le dossier d'une pièce d'essai : lue, et ses faits du circuit. */
@@ -76,8 +78,12 @@ vi.mock("@tanstack/react-query", () => ({
     return { isPending: false, data: undefined };
   },
   // La mutation appelle sa porte : le test lit `etat.appels`.
-  useMutation: (o: { mutationFn?: (v: unknown) => unknown }) => ({
-    mutate: (v: unknown) => void o.mutationFn?.(v),
+  useMutation: (o: {
+    mutationFn?: (v: unknown) => unknown;
+    onError?: (e: unknown, v: unknown, contexte: undefined) => unknown;
+  }) => ({
+    mutate: (v: unknown) =>
+      void Promise.resolve(o.mutationFn?.(v)).catch((e: unknown) => o.onError?.(e, v, undefined)),
     isPending: false,
     isSuccess: false,
     isError: false,
@@ -147,7 +153,7 @@ vi.mock("@/verticals/malica-office/composition", () => {
       get: (_c, nom) => porte(chemin ? `${chemin}.${String(nom)}` : String(nom)),
       apply: () => {
         etat.appels.push(chemin);
-        return new Promise(() => {});
+        return etat.refusee === chemin ? Promise.reject(new Error("refus")) : new Promise(() => {});
       },
     });
   return { office: () => porte("") };
@@ -600,6 +606,22 @@ describe("chaque geste que le circuit permet est sur l'écran sobre (gestesDuCir
     expect(etat.appels).not.toContain("capture.supprimer");
     fireEvent.click(screen.getByText("pme.supprimer.oui"));
     expect(etat.appels).toContain("capture.supprimer");
+  });
+
+  it("une suppression refusée le dit dans la confirmation, une fois, et s'annonce", async () => {
+    etat.dossier = dossierDe({ vis: "personnel" });
+    etat.refusee = "capture.supprimer";
+    try {
+      monter();
+      fireEvent.click(screen.getByText("pme.supprimer.action"));
+      fireEvent.click(screen.getByText("pme.supprimer.oui"));
+      const refus = await screen.findByRole("alert");
+      expect(screen.getByTestId("confirmer-la-suppression").contains(refus)).toBe(true);
+      fireEvent.click(screen.getByText("common.cancel"));
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      etat.refusee = null;
+    }
   });
 
   it("sans droit lu, rien n'est promis : aucun geste", () => {

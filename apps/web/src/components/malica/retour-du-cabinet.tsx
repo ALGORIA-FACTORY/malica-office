@@ -27,6 +27,7 @@ import { useCallback, useRef, useState } from "react";
 import { Aide } from "@/components/malica/aide";
 import { ConfirmationSurPlace, PasEncoreParti } from "@/components/malica/envoye";
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
+import { RefusSurPlace } from "@/components/malica/refus-sur-place";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -88,7 +89,7 @@ export function CarteDuRetour({
    * Effacer, ou archiver si le cabinet l'avait prise en charge : la base
    * tranche. `null` : le circuit ne le lui offre pas (`gestesDuCircuit`).
    */
-  supprimer: Geste | null;
+  supprimer: (Geste & { refus: string | null; annuler: () => void }) | null;
 }) {
   const { t, locale } = useI18n();
   const [reponseOuverte, setReponseOuverte] = useState(false);
@@ -171,8 +172,16 @@ export function CarteDuRetour({
       {aConfirmer && supprimer ? (
         <div className="f-ret-sur" role="alertdialog" aria-label={t("pme.supprimer.action")}>
           <p>{t("pme.retour.supprimer.sur")}</p>
+          <RefusSurPlace refus={supprimer.refus} />
           <div className="f-dec-gestes deux">
-            <button type="button" onClick={() => setAConfirmer(false)}>
+            <button
+              type="button"
+              disabled={supprimer.enCours}
+              onClick={() => {
+                supprimer.annuler();
+                setAConfirmer(false);
+              }}
+            >
               {t("common.cancel")}
             </button>
             <button

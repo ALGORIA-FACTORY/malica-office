@@ -695,6 +695,7 @@ function PieceScreen() {
     supprimer,
     confirmerSuppression,
     setConfirmerSuppression,
+    refusDeSuppression,
     rappeler,
     demandeDeRappel,
   } = g;
@@ -2282,6 +2283,7 @@ function PieceScreen() {
             {supprimer && confirmerSuppression ? (
               <ConfirmerLaSuppression
                 enCours={supprimer.isPending}
+                refus={refusDeSuppression}
                 onConfirmer={() => supprimer.mutate()}
                 onAnnuler={() => setConfirmerSuppression(false)}
               />
@@ -2303,7 +2305,11 @@ function PieceScreen() {
                 </div>
               </div>
             ) : null}
-            {error ? <p className="text-xs text-signal-stop">{error}</p> : null}
+            {error ? (
+              <p role="alert" className="text-xs text-signal-stop">
+                {error}
+              </p>
+            ) : null}
             {ouElleEnEst}
           </div>
         </CoteACote>
