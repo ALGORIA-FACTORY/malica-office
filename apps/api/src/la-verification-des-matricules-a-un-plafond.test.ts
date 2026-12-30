@@ -285,7 +285,7 @@ describe("la vérification des matricules a un plafond", { skip: !BASE_CONFIGURE
           telephone: { pays: "TN", saisie: "71234567" },
         }),
       );
-    const prises = [];
+    const prises: string[] = [];
     for (const nom of ["Prise", "Tenue", "Gardée"]) prises.push(await inscrite(nom));
     await assert.rejects(creer(prises[0]!), /refus\.societe\.matricule_existant$/);
     assert.deepEqual(await personne(patron), { total: 1, decouvertes: 1 });
