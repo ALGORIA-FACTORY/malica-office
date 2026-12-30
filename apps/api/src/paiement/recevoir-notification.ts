@@ -29,8 +29,8 @@ export interface Dependances {
   noter: (raison: RaisonDeRejet) => Promise<void>;
   /** Le payeur d'un paiement encore à relire sous cette référence ; `null` : rien à faire. */
   payeurARelire: (paiementId: string, reference: string) => Promise<string | null>;
-  /** La vérification ordinaire d'un paiement, sous l'identité de son payeur. */
-  verifier: (payeur: string, paiementId: string) => Promise<unknown>;
+  /** La relecture du paiement par le serveur, au nom de qui l'a préparé. */
+  verifier: (payeur: string, paiementId: string, reference: string) => Promise<unknown>;
   /**
    * Laisse la ligne durable d'une notification que nous ne savons pas rattacher (audit des silences S02,
    * règle R8) ; répond `inconnue` quand la base la compte comme telle, une autre valeur quand le paiement
@@ -50,8 +50,10 @@ const PAR_DEFAUT: Dependances = {
     );
     return rows[0]?.u ?? null;
   },
-  verifier: (payeur, paiementId) =>
-    sousIdentiteDuServeur(payeur, (db) => facturation.verifierPaiement(db, paiementId)),
+  verifier: (payeur, paiementId, reference) =>
+    sousIdentiteDuServeur(payeur, (db) =>
+      facturation.verifierPourLeServeur(db, paiementId, reference),
+    ),
   direInconnue: async (paiementId, reference) => {
     const { rows } = await horsRlsAuthentificationSeule((db) =>
       db.query<{ r: string | null }>(
@@ -124,7 +126,7 @@ export function creerLeRecepteur(dependances: Partial<Dependances> = {}) {
       return;
     }
     try {
-      await d.verifier(payeur, n.paiementId);
+      await d.verifier(payeur, n.paiementId, n.reference);
       consigner("paiement.notification", "ok", { piece: n.paiementId });
       res.status(200).end();
     } catch (e) {

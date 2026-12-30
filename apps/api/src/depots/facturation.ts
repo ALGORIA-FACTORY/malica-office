@@ -99,14 +99,27 @@ async function prestataireOuvert(db: Requete) {
   return r ? prestataireDuReglage(r) : null;
 }
 
-async function lirePaiement(db: Requete, paiementId: string): Promise<PaiementLu> {
+type LireUnPaiement = (db: Requete, paiementId: string) => Promise<PaiementLu>;
+
+const lirePaiement: LireUnPaiement = async (db, paiementId) => {
   const { rows } = await db.query<PaiementLu>(
     `select ${COLONNES_PAIEMENT} from facturation.paiements_en_ligne_v where paiement_id = $1`,
     [paiementId],
   );
   if (!rows[0]) throw new Error("paiement.introuvable");
   return rows[0];
-}
+};
+
+/** Le même paiement, lu par le serveur : son auteur peut avoir quitté la société depuis. */
+const lirePourLeServeur: LireUnPaiement = async (db, paiementId) => {
+  const { rows } = await enServiceDeLApi(db, () =>
+    db.query<PaiementLu>(`select ${COLONNES_PAIEMENT} from public.paiement_du_constat($1)`, [
+      paiementId,
+    ]),
+  );
+  if (!rows[0]) throw new Error("paiement.introuvable");
+  return rows[0];
+};
 
 /**
  * Un appel au prestataire qui échoue (réseau, délai, réponse illisible) ne
@@ -150,6 +163,8 @@ interface LienOuvert {
   fait_entrer_argent: boolean;
   /** Le numéro de la commande de ce lien, que le prestataire doit rendre. */
   numero: string;
+  /** Déjà refusé une fois : il se relit, car le client a pu réessayer sur la même page. */
+  refuse: boolean;
 }
 
 /**
@@ -159,7 +174,9 @@ interface LienOuvert {
  * son argent est entré, il doit être constaté (audit du 23 novembre 2026, B2).
  *
  * Un « payé » s'inscrit dès qu'il est trouvé. Un « refusé » ne s'inscrit que pour
- * le dernier lien — un ancien lien expiré ne ferme pas une page encore ouverte.
+ * le dernier lien — un ancien lien expiré ne ferme pas une page encore ouverte —, et
+ * une seule fois. Un lien déjà refusé se relit : le client a pu réessayer sur la même
+ * page ; muet, il n'empêche pas d'en ouvrir une autre.
  * Une réponse incohérente (`anomalie` : un autre montant, un autre paiement) ne
  * solde rien et se signale à la tour.
  *
@@ -172,10 +189,11 @@ interface LienOuvert {
 async function constaterLesLiensOuverts(
   db: Requete,
   p: PaiementLu,
+  lire: LireUnPaiement = lirePaiement,
 ): Promise<{ paye: PaiementLu | null; enAttente: boolean; enPanne: boolean }> {
   const { rows } = await db.query<LienOuvert>(
     `select prestataire, reference, dernier, adaptateur, url_api, langue,
-            unites_attendues::text as unites_attendues, fait_entrer_argent, numero
+            unites_attendues::text as unites_attendues, fait_entrer_argent, numero, refuse
        from public.paiement_liens_ouverts($1)`,
     [p.paiement_id],
   );
@@ -197,7 +215,7 @@ async function constaterLesLiensOuverts(
       console.error(
         `[paiement] ${l.prestataire} : lien ouvert que ce serveur ne sait plus interroger`,
       );
-      sansReponse += 1;
+      if (!l.refuse) sansReponse += 1;
       continue;
     }
     let r: Awaited<ReturnType<Prestataire["etat"]>>;
@@ -210,7 +228,7 @@ async function constaterLesLiensOuverts(
         }),
       );
     } catch {
-      sansReponse += 1;
+      if (!l.refuse) sansReponse += 1;
       await garderLaTransaction(db);
       continue;
     }
@@ -223,6 +241,8 @@ async function constaterLesLiensOuverts(
         l.reference,
         null,
         r.detail,
+        null,
+        lire,
       );
       return { paye, enAttente: false, enPanne: false };
     }
@@ -239,8 +259,26 @@ async function constaterLesLiensOuverts(
       );
       continue;
     }
-    if (r.etat === "refuse" && l.dernier) {
-      await inscrire(db, p.paiement_id, "refuse", adaptateur, l.reference, null, r.detail);
+    if (r.etat === "refuse") {
+      if (l.dernier && !l.refuse)
+        await inscrire(
+          db,
+          p.paiement_id,
+          "refuse",
+          adaptateur,
+          l.reference,
+          null,
+          r.detail,
+          null,
+          lire,
+        );
+      await enServiceDeLApi(db, () =>
+        db.query(`select public.paiement_refus_confirmer($1, $2, $3)`, [
+          p.paiement_id,
+          l.prestataire,
+          l.reference,
+        ]),
+      );
       continue;
     }
     if (r.etat === "en_attente" && l.dernier) enAttente = true;
@@ -358,6 +396,7 @@ async function inscrire(
   lien: string | null,
   detail: Record<string, unknown> = {},
   moyen: string | null = null,
+  lire: LireUnPaiement = lirePaiement,
 ): Promise<PaiementLu> {
   if (prestataire.simule) {
     await db.query(`select set_config('malica.paiement_simulateur', 'oui', true)`);
@@ -374,7 +413,7 @@ async function inscrire(
         moyen,
       ]),
     );
-    return lirePaiement(db, paiementId);
+    return lire(db, paiementId);
   }
   if (etat === "refuse") {
     // Un refus est, lui aussi, ce que dit le prestataire : porte de service de l'API (RC-3).
@@ -386,7 +425,7 @@ async function inscrire(
         JSON.stringify(detail),
       ]),
     );
-    return lirePaiement(db, paiementId);
+    return lire(db, paiementId);
   }
   await db.query(`select public.paiement_inscrire($1, $2, $3, $4, $5, $6::jsonb, $7)`, [
     paiementId,
@@ -397,7 +436,24 @@ async function inscrire(
     JSON.stringify(detail),
     moyen,
   ]);
-  return lirePaiement(db, paiementId);
+  return lire(db, paiementId);
+}
+
+/** Interroger chaque lien encore ouvert de ce paiement, et inscrire ce que le prestataire répond. */
+async function relireChezLePrestataire(
+  db: Requete,
+  paiementId: string,
+  { lire, memePaye }: { lire: LireUnPaiement; memePaye: boolean },
+) {
+  await verrouiller(db, paiementId);
+  const p = await lire(db, paiementId);
+  if ((p.etat === "paye" && !memePaye) || !p.reference) return p;
+  // Chaque lien encore ouvert, chez le prestataire qui l'a créé — même si la
+  // tour en a ouvert un autre depuis.
+  const constat = await constaterLesLiensOuverts(db, p, lire);
+  if (constat.paye) return constat.paye;
+  if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
+  return lire(db, paiementId);
 }
 
 /**
@@ -1303,16 +1359,22 @@ export const facturation = {
    * Revenu de la page du prestataire : on lui demande, à LUI, si c'est payé.
    * Ce que dit le navigateur ne compte pas.
    */
-  async verifierPaiement(db: Requete, paiementId: string) {
-    await verrouiller(db, paiementId);
-    const p = await lirePaiement(db, paiementId);
-    if (p.etat === "paye" || !p.reference) return p;
-    // Chaque lien encore ouvert, chez le prestataire qui l'a créé — même si la
-    // tour en a ouvert un autre depuis.
-    const constat = await constaterLesLiensOuverts(db, p);
-    if (constat.paye) return constat.paye;
-    if (constat.enPanne) throw refusMetier("refus.paiement.prestataire_indisponible");
-    return lirePaiement(db, paiementId);
+  verifierPaiement(db: Requete, paiementId: string) {
+    return relireChezLePrestataire(db, paiementId, { lire: lirePaiement, memePaye: false });
+  },
+
+  /**
+   * La même relecture, conduite par le serveur : la notification du prestataire, ou la réconciliation.
+   * L'argent reçu s'inscrit même si la personne qui a préparé le paiement ne peut plus payer (elle a
+   * quitté la société, transmis la licence, ou la société est archivée). `reference` : le lien que le
+   * prestataire notifie, relu même clos. Sur un paiement déjà réglé, un autre lien payé devient un solde
+   * créditeur.
+   */
+  async verifierPourLeServeur(db: Requete, paiementId: string, reference: string | null = null) {
+    await enServiceDeLApi(db, () =>
+      db.query(`select public.paiement_constat_ouvrir($1, $2)`, [paiementId, reference]),
+    );
+    return relireChezLePrestataire(db, paiementId, { lire: lirePourLeServeur, memePaye: true });
   },
 
   /** Le simulateur du staging : « payer » ou « refuser », sans carte. */
@@ -1343,7 +1405,7 @@ export const facturation = {
       `select recharge_id, recharge_code, lectures, prix_ht, achetee_le, expire_le,
               origine, restantes, utilisable, gelee, expiree, payee
          from facturation.recharges_v
-        where not retiree and licence_id = facturation.ma_licence($1)
+        where not retiree and not annulee and licence_id = facturation.ma_licence($1)
         order by expire_le, achetee_le, recharge_id`,
       [tenantId],
     );

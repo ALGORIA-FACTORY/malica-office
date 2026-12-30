@@ -4,10 +4,11 @@
  * Un lien de paiement ouvert chez le prestataire peut être payé sans que ni le retour du navigateur
  * ni la notification (le webhook) n'arrivent : le client ferme l'onglet, Flouci épuise ses relances.
  * L'argent est entré, personne ne le sait. Ce travailleur interroge, chez le prestataire qui l'a
- * créé, chaque lien ouvert que la base désigne (`fabrique.paiements_a_reconcilier`, fenêtre lue dans
- * le réglage de la tour) : s'il est payé, le chemin ordinaire de vérification (`verifierPaiement`)
- * l'inscrit, sous l'identité du payeur ; sinon il reste ouvert. Un prestataire qui ne répond pas
- * donne un échec nommé, jamais un silence ; la tour liste ce que personne n'a constaté
+ * créé, chaque lien ouvert que la base désigne (`fabrique.liens_a_relire`, fenêtre lue dans
+ * le réglage de la tour) : s'il est payé, la relecture du serveur (`verifierPourLeServeur`)
+ * l'inscrit, au nom de qui l'a préparé, même parti depuis ; sinon il reste ouvert. Un
+ * prestataire qui ne répond pas donne un échec nommé, jamais un silence ; la tour liste ce que
+ * personne n'a constaté
  * (`plateforme.a_traiter`, famille « lien_non_constate »).
  *
  * Un seul passage à la fois, même si deux API tournent : le verrou consultatif de session.
@@ -41,7 +42,7 @@ const PAR_DEFAUT: DependancesDeLaReconciliation = {
     (
       await horsRlsAuthentificationSeule((db) =>
         db.query<{ paiement_id: string; payeur: string }>(
-          "select paiement_id, payeur from fabrique.paiements_a_reconcilier()",
+          "select paiement_id, payeur from fabrique.liens_a_relire()",
         ),
       )
     ).rows,
@@ -56,7 +57,7 @@ export async function tourDeReconciliation(
   const echecs: BilanDeLaReconciliation["echecs"] = [];
   for (const p of rows) {
     try {
-      await d.sousIdentite(p.payeur, (db) => facturation.verifierPaiement(db, p.paiement_id));
+      await d.sousIdentite(p.payeur, (db) => facturation.verifierPourLeServeur(db, p.paiement_id));
     } catch (e) {
       const cause = e instanceof Error ? e.message : "inconnue";
       echecs.push({ paiement: p.paiement_id, cause });

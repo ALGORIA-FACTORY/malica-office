@@ -101,6 +101,7 @@ describe("transport RPC et référentiel", { skip: !BASE_CONFIGUREE }, () => {
       { depot: "referentiel", methode: "<img src=x>" },
       // Réservée au serveur : la même réponse qu'une méthode qui n'existe pas.
       { depot: "capture", methode: "persisterLecture" },
+      { depot: "facturation", methode: "verifierPourLeServeur" },
       { depot: "capture", methode: "nexistePas" },
     ];
     for (const { depot, methode } of essais) {
