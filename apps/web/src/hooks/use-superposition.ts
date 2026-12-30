@@ -49,6 +49,9 @@ function dedans(panneau: HTMLElement): HTMLElement[] {
   );
 }
 
+/** Les panneaux ouverts, le dernier au-dessus : lui seul retient le focus. */
+const panneauxOuverts: HTMLElement[] = [];
+
 /**
  * Le focus, et lui seul : il entre dans le panneau, `Tab` y boucle, et il
  * revient a son declencheur a la fermeture.
@@ -58,8 +61,16 @@ function dedans(panneau: HTMLElement): HTMLElement[] {
  * brancher le retour ou `Echap` enverrait les pieces sans type, et c'est une
  * decision de produit, pas d'adaptation. Elle a donc besoin du focus sans la
  * pile. Une seule implementation, deux portes d'entree.
+ *
+ * `entree: "panneau"` : le focus entre sur le panneau et non sur son premier bouton. Pour une
+ * question qui s'ouvre seule, l'anneau du focus sur la premiere reponse la ferait passer pour
+ * deja choisie.
  */
-export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement | null>): void {
+export function usePiegeDeFocus(
+  ouverte: boolean,
+  panneau: RefObject<HTMLElement | null>,
+  entree: "premier" | "panneau" = "premier",
+): void {
   useEffect(() => {
     if (!ouverte) return undefined;
 
@@ -67,9 +78,10 @@ export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement
     const element = panneau.current;
 
     if (element) {
+      panneauxOuverts.push(element);
       // Le premier élément du panneau — en pratique son bouton de fermeture,
       // qui est le premier dans l'arbre de chacun de ces écrans.
-      const premier = dedans(element)[0];
+      const premier = entree === "premier" ? dedans(element)[0] : undefined;
       if (premier) premier.focus();
       else {
         element.tabIndex = -1;
@@ -79,6 +91,8 @@ export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement
 
     const surTab = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || !element) return;
+      // Une fenêtre ouverte par-dessus une autre : celle du dessous ne reprend pas le focus.
+      if (panneauxOuverts.at(-1) !== element) return;
       const liste = dedans(element);
       if (liste.length === 0) return;
       const premier = liste[0];
@@ -91,7 +105,7 @@ export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement
         (e.shiftKey ? dernier : premier)?.focus();
         return;
       }
-      if (e.shiftKey && actif === premier) {
+      if (e.shiftKey && (actif === premier || actif === element)) {
         e.preventDefault();
         dernier?.focus();
       } else if (!e.shiftKey && actif === dernier) {
@@ -103,10 +117,12 @@ export function usePiegeDeFocus(ouverte: boolean, panneau: RefObject<HTMLElement
     window.addEventListener("keydown", surTab);
     return () => {
       window.removeEventListener("keydown", surTab);
+      const rang = element ? panneauxOuverts.lastIndexOf(element) : -1;
+      if (rang >= 0) panneauxOuverts.splice(rang, 1);
       // Rendre le focus : l'élément peut avoir disparu avec la fermeture.
       if (declencheur instanceof HTMLElement && declencheur.isConnected) declencheur.focus();
     };
-  }, [ouverte, panneau]);
+  }, [ouverte, panneau, entree]);
 }
 
 export function useSuperposition(

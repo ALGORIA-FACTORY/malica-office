@@ -11,10 +11,12 @@
  * de moteur PDF, pas de rendu, pas de perte — l'image affichée EST l'image
  * enregistrée.
  *
- * Un PDF qui ne vient pas de nous (déposé depuis un fichier) ne porte pas
- * forcément d'images de ce type : la liste est alors vide, et l'écran
- * retombe sur la visionneuse complète. Ce module n'échoue jamais : il rend
- * ce qu'il trouve.
+ * Un PDF qui ne vient pas de nous (déposé depuis un fichier) n'est pas
+ * forcément fait de photos : une facture de logiciel porte du texte, et son
+ * logo est une image JPEG comme une autre. Le logo n'est pas la page : dès
+ * que le document n'est pas, à coup sûr, une photo par page
+ * (`uneImageParPage`), la liste est vide et l'écran dessine la page
+ * (`ouvrir-un-pdf.ts`). Ce module n'échoue jamais.
  */
 
 const CHERCHE = new TextEncoder();
@@ -97,8 +99,36 @@ function longueurDeLObjet(octets: Uint8Array, numero: number): number | null {
   return lue.fin > i ? lue.valeur : null;
 }
 
+/** L'écart admis entre les proportions d'une photo et celles de sa page. */
+const ECART_DE_PROPORTION = 0.03;
+
 /**
- * Les pages JPEG d'un PDF, dans l'ordre du fichier.
+ * Le document est-il une photo par page ? `structure` : le PDF sans les octets de ses images.
+ *
+ * Non, s'il porte une police (du texte est écrit sur la page), si ses objets sont compressés
+ * (`/ObjStm` : on ne voit pas ce qu'il porte), si le compte des images n'est pas celui des
+ * pages, ou si une image n'a les proportions d'aucune page. Ce que le fichier ne dit pas (un
+ * PDF tronqué, sans page ni format) n'écarte rien.
+ */
+function uneImageParPage(structure: string, images: readonly string[]): boolean {
+  if (/\/Font\b|\/ObjStm\b/.test(structure)) return false;
+  const pages = structure.match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+  if (pages > 0 && pages !== images.length) return false;
+  const proportions = [...structure.matchAll(/\/MediaBox\s*\[([^\]]+)\]/g)].map(([, boite]) => {
+    const [x0, y0, x1, y1] = boite!.trim().split(/\s+/).map(Number);
+    return Math.abs((x1! - x0!) / (y1! - y0!));
+  });
+  if (proportions.length === 0) return true;
+  return images.every((dictionnaire) => {
+    const cote = (nom: string) =>
+      Number(new RegExp(`/${nom}\\s+(\\d+)`).exec(dictionnaire)?.[1] ?? NaN);
+    const image = cote("Width") / cote("Height");
+    return proportions.some((page) => Math.abs(image / page - 1) <= ECART_DE_PROPORTION);
+  });
+}
+
+/**
+ * Les pages JPEG d'un PDF fait de photos, dans l'ordre du fichier ; vide pour tout autre PDF.
  *
  * Chaque image est rendue comme un `Blob` de type `image/jpeg`, prêt pour un
  * `<img>`. Le découpage suit la structure du PDF (`/Length` puis `stream`) :
@@ -108,6 +138,11 @@ function longueurDeLObjet(octets: Uint8Array, numero: number): number | null {
 export function pagesJpegDuPdf(pdf: ArrayBuffer | Uint8Array): Blob[] {
   const octets = pdf instanceof Uint8Array ? pdf : new Uint8Array(pdf);
   const pages: Blob[] = [];
+  // Le reste du fichier, et le dictionnaire de chaque image : ce qui dit si c'est une page.
+  const lisible = new TextDecoder("latin1");
+  let structure = "";
+  const images: string[] = [];
+  let apresLImage = 0;
   let curseur = 0;
   for (;;) {
     const filtre = indexDe(octets, FILTRE, curseur);
@@ -136,8 +171,13 @@ export function pagesJpegDuPdf(pdf: ArrayBuffer | Uint8Array): Blob[] {
     if (octets[debut] === 0x0a) debut += 1;
     if (n > 0 && debut + n <= octets.length) {
       pages.push(new Blob([octets.slice(debut, debut + n)], { type: "image/jpeg" }));
+      images.push(lisible.decode(octets.subarray(debutDict, finDict)));
+      structure += lisible.decode(octets.subarray(apresLImage, debut));
+      apresLImage = debut + n;
     }
     curseur = debut + Math.max(n, 1);
   }
-  return pages;
+  if (pages.length === 0) return pages;
+  structure += lisible.decode(octets.subarray(apresLImage));
+  return uneImageParPage(structure, images) ? pages : [];
 }

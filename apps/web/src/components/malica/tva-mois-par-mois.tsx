@@ -34,6 +34,7 @@ const nomDuMois = (mois: string, locale: string, annee: boolean) =>
 export function TvaMoisParMois({
   client,
   echeances,
+  lectureDesEcheances,
   declarations,
   lectureDesDeclarations,
   periode,
@@ -42,7 +43,10 @@ export function TvaMoisParMois({
   onLignes,
 }: {
   client: { id: string; nom: string };
-  echeances: readonly Echeance[];
+  /** Les échéances du dossier ; nulles tant qu'elles ne sont pas lues. */
+  echeances: readonly Echeance[] | null;
+  /** Leur lecture : en échec, la carte le dit, au lieu de n'annoncer aucun mois. */
+  lectureDesEcheances?: ComponentProps<typeof LectureEnEchec>["lectures"][number] | undefined;
   /** Les montants déposés ; nuls tant qu'ils ne sont pas lus. */
   declarations: readonly DeclarationDeTva[] | null;
   /** Leur lecture : en échec, le mois le dit, au lieu de laisser croire qu'il n'y a rien. */
@@ -61,7 +65,7 @@ export function TvaMoisParMois({
   const [depot, setDepot] = useState<string | null>(null);
   const [pdf, setPdf] = useState<{ pieceId: string; titre: string } | null>(null);
   const annee = periode.slice(0, 4);
-  const mois = moisDeTva(echeances, periode, moisCourant);
+  const mois = moisDeTva(echeances ?? [], periode, moisCourant);
 
   const etatDe = (e: Echeance & { period: string }): { mot: string; ton?: TonDuLivre } =>
     e.tvaARevoir
@@ -91,7 +95,12 @@ export function TvaMoisParMois({
         <span className="num cb-note">{annee}</span>
       </header>
       {enArchive ? null : <ProratasDuDossier clientId={client.id} annee={Number(annee)} />}
-      {mois.length === 0 ? (
+      {lectureDesEcheances ? <LectureEnEchec lectures={[lectureDesEcheances]} ou={OU} /> : null}
+      {echeances === null ? (
+        lectureDesEcheances?.isError ? null : (
+          <p className="cb-note">{t("common.loading")}</p>
+        )
+      ) : mois.length === 0 ? (
         <p className="cb-note">{t("cab.dos.tva.vide")}</p>
       ) : (
         <ul className="cb-dos-tva-mois">
@@ -155,7 +164,7 @@ export function TvaMoisParMois({
       {depot ? (
         <DeposerUnDocument
           clients={[client]}
-          echeances={echeances}
+          echeances={echeances ?? []}
           clientId={client.id}
           echeanceId={depot}
           onFermer={() => setDepot(null)}

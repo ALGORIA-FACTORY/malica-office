@@ -30,7 +30,6 @@ import type { DepotDeFile } from "./depot";
 import type { Etape } from "./envoi";
 import { avancePar, type Avance, type ElementDeFile } from "./file";
 
-const DOSSIER = "file-d-attente";
 const FICHE = ".json";
 const FICHE_PROVISOIRE = ".json.tmp";
 const AVANCE = ".avance";
@@ -63,11 +62,14 @@ function depuisBase64(base64: string, type: string): Blob {
 }
 
 export function creerDepotFichiers(options: {
+  /** Le répertoire de ce rangement. L'envoi application fermée ne regarde que celui de la file. */
+  dossier: string;
   /** Ce qui reste à envoyer d'un élément. */
   requetesRestantes: (e: ElementDeFile) => Etape[];
   /** Un élément vient d'être rangé avec un reste à envoyer. */
   surRangement: () => void;
 }): DepotDeFile {
+  const { dossier } = options;
   let pret: Promise<void> | null = null;
   // Deux écritures de la même fiche partageraient le même fichier provisoire.
   const aLEcriture = enSerie();
@@ -78,7 +80,7 @@ export function creerDepotFichiers(options: {
     if (!pret) {
       pret = (async () => {
         const { Filesystem, Directory } = await greffon();
-        await Filesystem.mkdir({ path: DOSSIER, directory: Directory.Data, recursive: true }).catch(
+        await Filesystem.mkdir({ path: dossier, directory: Directory.Data, recursive: true }).catch(
           () => undefined,
         );
       })();
@@ -90,7 +92,7 @@ export function creerDepotFichiers(options: {
     const { Filesystem, Directory, Encoding } = await greffon();
     try {
       const { data } = await Filesystem.readFile({
-        path: `${DOSSIER}/${nom}`,
+        path: `${dossier}/${nom}`,
         directory: Directory.Data,
         encoding: Encoding.UTF8,
       });
@@ -114,7 +116,7 @@ export function creerDepotFichiers(options: {
   async function effacer(nom: string): Promise<void> {
     const { Filesystem, Directory } = await greffon();
     await Filesystem.deleteFile({
-      path: `${DOSSIER}/${nom}`,
+      path: `${dossier}/${nom}`,
       directory: Directory.Data,
     }).catch(() => undefined);
   }
@@ -122,7 +124,7 @@ export function creerDepotFichiers(options: {
   async function ecrireLaFiche(element: ElementDeFile): Promise<void> {
     const { Filesystem, Directory, Encoding } = await greffon();
     const envoi = options.requetesRestantes(element);
-    const provisoire = `${DOSSIER}/${element.cle}${FICHE_PROVISOIRE}`;
+    const provisoire = `${dossier}/${element.cle}${FICHE_PROVISOIRE}`;
     await Filesystem.writeFile({
       path: provisoire,
       directory: Directory.Data,
@@ -131,7 +133,7 @@ export function creerDepotFichiers(options: {
     });
     await Filesystem.rename({
       from: provisoire,
-      to: `${DOSSIER}/${element.cle}${FICHE}`,
+      to: `${dossier}/${element.cle}${FICHE}`,
       directory: Directory.Data,
     });
     if (avances.delete(element.cle)) await effacer(element.cle + AVANCE);
@@ -142,7 +144,7 @@ export function creerDepotFichiers(options: {
     async lister() {
       await preparer();
       const { Filesystem, Directory } = await greffon();
-      const { files } = await Filesystem.readdir({ path: DOSSIER, directory: Directory.Data });
+      const { files } = await Filesystem.readdir({ path: dossier, directory: Directory.Data });
       const cles = new Set(
         files.flatMap(({ name }) => {
           const extension = [FICHE, FICHE_PROVISOIRE].find((x) => name.endsWith(x));
@@ -166,7 +168,7 @@ export function creerDepotFichiers(options: {
         const neuf = !(await lireFiche(element.cle));
         try {
           await Filesystem.writeFile({
-            path: `${DOSSIER}/${nom}`,
+            path: `${dossier}/${nom}`,
             directory: Directory.Data,
             data: await enBase64(octets),
           });
@@ -188,7 +190,7 @@ export function creerDepotFichiers(options: {
       if (!meta) return null;
       try {
         const { data } = await Filesystem.readFile({
-          path: `${DOSSIER}/${cle}.pdf`,
+          path: `${dossier}/${cle}.pdf`,
           directory: Directory.Data,
         });
         return typeof data === "string" ? depuisBase64(data, meta.contentType) : data;

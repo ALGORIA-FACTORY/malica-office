@@ -185,6 +185,8 @@ export const frBibliotheque = {
   "cab.biblio.tout.periode": "Période",
   "cab.biblio.tout.compte": "{pieces} · {clients}",
   "cab.biblio.tout.vide": "Aucune pièce pour cette période.",
+  "cab.biblio.tout.nonLus": "Pièces non lues :",
+  "cab.biblio.tout.sansEux": "Exporter sans ces clients",
   "cab.biblio.tout.progression": "Clients : {n} / {total}",
   "cab.biblio.tout.zip": "Télécharger le ZIP",
   "cab.biblio.tout.historique": "Logiciel › Historique →",

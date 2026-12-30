@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { useDecimales } from "@/hooks/use-decimales";
 import { useDeclarationsDeTva, useMotsDeLaTva } from "@/hooks/use-declarations-de-tva";
@@ -33,6 +34,8 @@ import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
 import { ClasseurDesMois } from "@/components/malica/classeur-des-mois";
 import { useMoisDeLExercice } from "@/hooks/use-mois-de-l-exercice";
+
+const OU = "routes/_authenticated/pme.tva";
 
 export const Route = createFileRoute("/_authenticated/pme/tva")({
   staticData: { titre: "pme.tva.titre" },
@@ -141,7 +144,7 @@ function PmeTva() {
   const revenir = useRevenir();
   const periode = Route.useSearch().mois ?? currentPeriod();
 
-  const { tva, estimation, isPending } = useTvaPeriod(periode);
+  const { tva, estimation, isPending, lectures } = useTvaPeriod(periode);
   // Le mois vit dans l'adresse (`?mois=`) : la carte de l'accueil y mène, le classeur y écrit.
   const moisDeLExercice = useMoisDeLExercice(periode);
   const allerAuMois = useNavigate();
@@ -380,17 +383,12 @@ function PmeTva() {
            * disait « — » en permanence. Elle reviendra avec sa donnée.
            */}
 
+          <LectureEnEchec lectures={[...lectures, deposees, sansDate]} ou={OU} surface="societe" />
           {isPending ? (
             <p className="regle">
               <span>{t("common.loading")}</span>
             </p>
-          ) : !tva ? (
-            duMois.declaration ? null : (
-              <div className="card">
-                <p>{t("pme.tva.empty")}</p>
-              </div>
-            )
-          ) : (
+          ) : !tva ? null : (
             <>
               {/*
                * ─────────────────────────────────── L'HISTOGRAMME, ET SA LARGEUR

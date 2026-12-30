@@ -30,6 +30,7 @@ import {
   type Niveau,
 } from "@/components/malica/bibliotheque/liste-des-pieces";
 import { useMarquerClassees } from "@/components/malica/bibliotheque/marquer-classees";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState } from "@/components/malica/office-ui";
 import { ImprimerLesPieces } from "@/components/malica/imprimer-les-pieces";
 import { ImprimerPourClasser } from "@/components/malica/imprimer-pour-classer";
@@ -109,7 +110,7 @@ export function PanneauDuClient({
     ? sommaire.data.mois.reduce((n, m) => n + m.documents, 0) <= sommaire.data.plafond
     : false;
   const mois = niveau.mois ?? null;
-  const { parCode } = useDossiers();
+  const { parCode, lectures: lecturesDuRangement } = useDossiers();
   const dossierDe = useDossierDeLaPiece();
   /** La chemise ouverte : un dossier du référentiel, hors d'un mois. */
   const chemise = mois ? null : parCode(niveau.dossier);
@@ -159,7 +160,21 @@ export function PanneauDuClient({
   });
 
   const enAttente = sommaire.isPending || (documents.isPending && documents.fetchStatus !== "idle");
-  const echec = sommaire.error ?? documents.error;
+  /*
+   * Ce que le panneau montre dépend du sommaire, des pièces et du rangement par dossier : la panne
+   * se dit à leur place quand rien n'est encore lu, au-dessus de ce qui l'est déjà sinon. Le journal
+   * des sorties, ouvert, dit la sienne.
+   */
+  const lectures = [
+    sommaire,
+    documents,
+    ...lecturesDuRangement,
+    ...(niveau.journal ? [] : [sorties]),
+  ];
+  const illisible =
+    (sommaire.isError && !sommaire.data) ||
+    (documents.isError && !documents.data) ||
+    lecturesDuRangement.some((l) => l.isError && !l.data);
   /** Le journal s'ouvre dans la chemise ou le mois ouvert, sinon dans le mois le plus récent. */
   const ouvrirLeJournal = () => {
     if (niveau.journal) return aller({ mois: mois ?? undefined, dossier: niveau.dossier });
@@ -246,11 +261,12 @@ export function PanneauDuClient({
           </button>
         </div>
       ) : null}
-      {echec ? (
-        <p role="alert" className="cb-panneau-annonce" data-ton="ko">
-          {texteDeLErreur(echec, OU, t("common.error"))}
-        </p>
-      ) : enAttente ? (
+      {lectures.some((l) => l.isError) ? (
+        <div className="cb-panneau-corps">
+          <LectureEnEchec lectures={lectures} ou={OU} />
+        </div>
+      ) : null}
+      {illisible ? null : enAttente ? (
         <p role="status" className="cb-panneau-annonce">
           {t("common.loading")}
         </p>

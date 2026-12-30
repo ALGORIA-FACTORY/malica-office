@@ -524,6 +524,11 @@ export const fr = {
   "pme.membres.role.collaborateur": "Utilisateur",
   "pme.membres.adresse": "adresse e-mail",
   "pme.membres.envoyee": "Invitation envoyée à {email}.",
+  "pme.inviter.annuler": "Annuler l’invitation",
+  "pme.inviter.annuler.confirmation":
+    "{email} ne pourra plus rejoindre {societe} avec cette invitation.",
+  "pme.inviter.garder": "Garder l’invitation",
+  "pme.inviter.annulee": "L’invitation de {email} est annulée.",
   "pme.membres.attend": "en attente",
   "pme.inviter.titreRole": "Son rôle",
   "pme.inviter.titreSociete": "La société",
@@ -1036,7 +1041,6 @@ export const fr = {
   "pme.tva.collectee": "TVA collectée",
   "pme.tva.deductible": "TVA déductible",
   "pme.tva.solde": "Solde",
-  "pme.tva.empty": "Aucune pièce prise en charge sur cette période.",
   "pme.charges.title": "Vos charges",
   "pme.charges.trend.down": "En baisse de {value} — beau travail.",
   "pme.charges.trend.up": "En hausse de {value}.",
@@ -1183,11 +1187,14 @@ export const fr = {
   "pme.home.voix.attendent#one": "Une facture attend votre réponse.",
   "pme.home.voix.attendent#other": "{count} factures attendent votre réponse.",
   "pme.home.voix.rien": "Rien encore. Photographiez une facture, je m'occupe du reste.",
+  "pme.home.voix.piecesALire": "Je regarde vos pièces…",
+  "pme.home.voix.piecesIllisibles": "Je n’ai pas pu lire vos pièces.",
   "pme.home.voix.enOrdre": "Tout est en ordre : {mois} est bouclé.",
   "pme.home.voix.enLecture": "{count} pièces sont en cours de lecture.",
   "pme.home.voix.enLecture#one": "Une pièce est en cours de lecture.",
   "pme.home.voix.enLecture#other": "{count} pièces sont en cours de lecture.",
   "pme.home.voix.echeancesALire": "Je fais le point sur vos échéances…",
+  "pme.home.voix.echeancesIllisibles": "Je n’ai pas pu lire vos échéances.",
   "pme.home.voix.enRetard": "{count} échéances sont en retard.",
   "pme.home.voix.enRetard#one": "Une échéance est en retard.",
   "pme.home.voix.enRetard#other": "{count} échéances sont en retard.",
@@ -1680,6 +1687,8 @@ export const fr = {
   "fiche.aide.prorata": "En pourcentage, de 0 à 100.",
   "fiche.cloture.jour": "Jour",
   "fiche.cloture.mois": "Mois",
+  "fiche.cloture.manque.jour": "Choisissez aussi le jour de clôture.",
+  "fiche.cloture.manque.mois": "Choisissez aussi le mois de clôture.",
   "fiche.aide.clotureJourMois": "Le 31 décembre si l'exercice suit l'année civile.",
   "fiche.enregistrer": "Enregistrer ma situation",
   "fiche.promesse": "Un champ vide reste vide : je préfère l'ignorer que le supposer.",
@@ -2072,6 +2081,9 @@ export const fr = {
   "cab.demandes.invitation": "Invitation du dirigeant",
   "cab.demandes.accepter": "Accepter",
   "cab.demandes.refuser": "Refuser",
+  "cab.demandes.refuser.titre": "Refuser le mandat de {pme} ?",
+  "cab.demandes.refuser.effet":
+    "Son invitation sera close. Pour travailler avec vous, {pme} devra en envoyer une nouvelle.",
   "cab.demandes.reserve": "Seul l’expert de la comptabilité peut accepter une demande de mandat.",
   "cab.demandes.accepte": "Mandat accepté : {pme} fait partie de vos clients.",
   "cab.demandes.refusee": "Demande refusée.",
@@ -2355,6 +2367,12 @@ export const fr = {
   "cab.demande.refuser": "Refuser",
   "cab.demande.motif": "Pourquoi vous refusez — le client le lira",
   "cab.demande.motifDuClient": "Motif du client :",
+  "cab.demande.effet.rappel.titre": "Rendre cette pièce ?",
+  "cab.demande.effet.rappel":
+    "Elle est au journal de {client}. L’accord annule son écriture par une contre-passation, puis rend la pièce à la société.",
+  "cab.demande.effet.suppression.titre": "Retirer cette pièce ?",
+  "cab.demande.effet.suppression":
+    "Elle est au journal de {client}. L’accord annule son écriture par une contre-passation, puis archive la pièce. Si un règlement de la pièce est aussi au journal, l’accord sera refusé et rien ne changera.",
   "cab.code.derive": "Calculé par Malica à partir des valeurs citées.",
   "cab.code.sansCitation": "Cette valeur ne se retrouve nulle part sur la pièce.",
   "cab.code.jetonIntrouvable": "L'endroit désigné n'existe pas sur la page.",
@@ -2381,11 +2399,13 @@ export const fr = {
   "invitation.kicker": "Invitation",
   "invitation.titre": "Votre espace est prêt.",
   "invitation.titreLienMort": "Ce lien n'ouvre rien.",
+  "invitation.titrePanne": "L'invitation n'a pas pu s'ouvrir.",
   "invitation.anonyme":
     "Pour répondre à cette invitation, créez votre accès — ou connectez-vous — avec l'adresse qui l'a reçue.",
   "invitation.creer": "Créer mon accès",
   "invitation.connecter": "J'ai déjà un accès",
   "invitation.dossier": "{cabinet} a ouvert le dossier de {pme}, et vous invite à le rejoindre.",
+  "invitation.equipe": "{par} vous invite à rejoindre l'équipe de {pme}.",
   "invitation.adresse": "Invitation adressée à {email}.",
   "invitation.mauvaiseAdresse":
     "Vous êtes connecté avec une autre adresse. Déconnectez-vous, puis entrez avec {email}.",
@@ -2545,6 +2565,7 @@ export const fr = {
     "Chaque montant affiché ouvre sa zone source. Je n'ai transcrit aucun chiffre : l'écriture est calculée d'après la pièce, et les règles en vigueur en fixent les comptes.",
   "cab.echeances.title": "Échéances",
   "cab.echeances.empty": "Aucune échéance au calendrier fiscal pour l'instant.",
+  "cab.echeances.vide.client": "Aucune échéance pour ce client.",
   "cab.echeances.voirSuite": "Voir les {count} échéances suivantes, jusqu’au {date}",
   "cab.echeances.voirSuite#one": "Voir l’échéance suivante, le {date}",
   "cab.echeances.voirSuite#other": "Voir les {count} échéances suivantes, jusqu’au {date}",
@@ -2860,6 +2881,9 @@ export const fr = {
   "cab.jdj.equilibre.oui": "Oui",
   "cab.jdj.equilibre.non": "Non",
   "cab.jdj.ouvrirLaPiece": "Ouvrir la pièce",
+  "cab.jdj.jour.choisir": "Choisir un jour",
+  "cab.jdj.jour.precedent": "Jour précédent",
+  "cab.jdj.jour.suivant": "Jour suivant",
   "cab.jdj.vide": "Aucune écriture inscrite ce jour-là.",
   "cab.jdj.col.piece": "Pièce",
   "cab.jdj.col.compte": "Compte",
@@ -3008,7 +3032,6 @@ export const fr = {
   "cab.settings.cal.vise.morale": "Personnes morales",
   "cab.settings.cal.vise.papier": "dépôt papier",
   "cab.settings.cal.vise.electronique": "télédéclaration",
-  "cab.settings.cal.vise.regime": "régime {regime}",
   "cab.settings.cal.vise.tous": "Tous les dossiers",
   "cab.settings.cal.rappel.j": "J-{days}",
   "cab.settings.cal.resume": "{actives} obligations actives sur {total} · exercice {exercice}",
@@ -3495,6 +3518,8 @@ export const fr = {
   "refus.echeance.pdf":
     "Déposez d’abord le PDF de la déclaration : sans lui, elle n’est pas faite.",
   "refus.depot.cle": "Le dépôt n’a pas de clé : rouvrez la fenêtre et recommencez.",
+  "refus.depot.cle_reprise":
+    "Ce dépôt a changé depuis le premier essai : rouvrez la fenêtre et recommencez.",
   "refus.introuvable.lot": "Lot introuvable, ou vous n’y avez pas accès.",
   "refus.lot.motif":
     "Dites pourquoi ces écritures ont été rejetées : le motif guide leur correction.",
@@ -3649,7 +3674,7 @@ export const fr = {
   "refus.pv.reception_datee": "Une réception est un fait daté : elle ne se réécrit pas.",
   "refus.pv.sans_client": "Ce procès-verbal n’est rattaché à aucun client : rien à envoyer.",
   "refus.pv.mandat_inactif":
-    "Le mandat avec ce client n’est pas actif : le procès-verbal ne peut pas lui être envoyé.",
+    "Le mandat avec ce client n’est pas actif : ce procès-verbal ne se modifie plus et ne s’envoie pas.",
   "refus.pv.sans_texte":
     "Ce procès-verbal n’a pas encore de texte : rédigez-le avant de l’envoyer.",
   "refus.fabrique.issue_sans_prise":
@@ -4926,6 +4951,8 @@ export const fr = {
   "cab.pv.cabinet.corps":
     "Le texte a été relu et repris par la comptabilité. Les chiffres restent ceux des écritures comptabilisées.",
   "cab.pv.envoyer": "Envoyer au client",
+  "cab.pv.envoyer.effet":
+    "{client} reçoit ce procès-verbal, avec le texte et les décisions affichés ici. Une fois envoyé, il ne se modifie plus.",
   "cab.pv.envoye": "Envoyé au client le {date}",
   "cab.pv.exporter": "Exporter PDF",
   "cab.pv.reprendre": "Reprendre le texte",
@@ -4961,6 +4988,7 @@ export const fr = {
   "cab.pv.source.declaration": "déclaration déposée",
   "cab.pv.source.file": "file de supervision",
   "cab.pv.source.calendrier": "calendrier fiscal",
+  "cab.pv.source.dossier": "chiffres du dossier",
   "cab.pv.statut.brouillon": "Brouillon",
   "cab.pv.statut.envoye": "Envoyé",
   "cab.pv.liste.titre": "Les procès-verbaux",
@@ -5533,6 +5561,7 @@ export const fr = {
   "cab.pv.date": "Date",
   "cab.pv.decisions": "Décisions",
   "cab.pv.empty": "Aucun PV.",
+  "cab.pv.vide.client": "Aucun procès-verbal pour ce client.",
   "cab.pv.panel.kicker": "Mémoire",
   "cab.pv.panel": "{count} PV conservés.",
   "cab.pv.panel#one": "{count} PV conservé.",
@@ -5748,8 +5777,7 @@ export const fr = {
     "Une organisation de plus sur la licence, avec son propre mandat et ses propres pièces. Le plafond est tenu par la base.",
   "pme.reglages.societes.verrou":
     "Plusieurs sociétés, un mandat chacune, une vue consolidée qui n’appartient qu’à vous.",
-  "pme.reglages.verrou.nonLu":
-    "Verrouillé parce que le forfait n’est pas lu, pas parce qu’il est refusé.",
+  "pme.reglages.verrou.nonLu": "Votre abonnement n’a pas pu être lu.",
   "pme.reglages.surTotal": "{n} sur {total}",
   "pme.societe.titre": "Ajouter une société",
   "pme.societe.rejoint": "Elle rejoint votre abonnement {offre}.",
@@ -7090,6 +7118,7 @@ export const fr = {
   "pme.reglages.factures.corrigee_par": "Corrigée par l’avoir {numeros}",
   "pme.reglages.factures.etat.a_echoir": "À échoir",
   "pme.reglages.factures.etat.en_retard": "En retard",
+  "refus.paiement.facture_annulee": "Cette facture a été annulée : rien n'est à régler.",
   "refus.paiement.facture_rien_a_regler": "Cette facture n'a plus rien à régler.",
   "refus.paiement.depasse_le_total": "Ce règlement dépasse ce qui reste dû sur la facture.",
   "refus.paiement.autre_devise":
@@ -7307,7 +7336,8 @@ export const fr = {
   "pme.reglages.annuel.terme.revenir": "Passer au mois",
   "pme.reglages.org.voirMandat": "Voir le mandat",
   "pme.reglages.org.revoquer": "Révoquer",
-  "pme.reglages.siege.reprendre": "Reprendre la place",
+  "pme.reglages.siege.confirmation": "{nom} n’aura plus accès à {societe}.",
+  "pme.reglages.siege.confirmer": "Retirer l’accès",
   "pme.reglages.siege.liberee":
     "Place libérée. Les pièces de la société restent ; celles de son espace privé le suivent.",
   "pme.reglages.siege.nonLiberee":
@@ -8446,6 +8476,15 @@ export const fr = {
   "pme.malica.rienEncore": "Rien encore : posez une question.",
   "pme.malica.voix.parler": "Parler à Malica",
   "pme.malica.voix.ecoute": "Je vous écoute…",
+  "pme.malica.voix.refus.web":
+    "Le micro est bloqué pour ce site. Touchez l’icône à côté de l’adresse, autorisez le micro, puis réessayez.",
+  "pme.malica.voix.refus.android":
+    "Le micro est bloqué. Dans les réglages du téléphone, ouvrez Applications, Malica Office, Autorisations, puis autorisez le micro.",
+  "pme.malica.voix.sansMicro":
+    "Je ne trouve aucun micro sur cet appareil. Branchez-en un, puis réessayez.",
+  "pme.malica.voix.reseau": "La connexion a coupé. Vérifiez internet, puis réessayez.",
+  "pme.malica.voix.silence": "Je n’ai rien entendu. Réessayez.",
+  "pme.malica.voix.echec": "La dictée s’est arrêtée. Réessayez, ou écrivez votre question.",
   "pme.malica.pied": "Malica peut faire des erreurs.",
   // Une pièce qui en accompagne une autre — reçu, justificatif (maquette du 25 octobre 2026).
   "pme.accompagne.genre.recu": "Reçu",
@@ -8618,6 +8657,7 @@ export const fr = {
   "cab.cli.nouveau.ok.lien":
     "Client ajouté · copiez le lien d'invitation dans l'onglet Propriétaire et places",
   "cab.cli.nouveau.ok.sans": "Client ajouté · invitez son dirigeant quand vous voulez",
+  "cab.cli.nouveau.sansInvitation": "Client ajouté, mais l'invitation n'est pas partie. {raison}",
   "cab.cli.nouveau.existant":
     "Cette société est déjà dans Malica. Envoyez-lui une demande de mandat : elle l'accepte, et son dossier vous rejoint.",
   "cab.cli.nouveau.demander": "Envoyer une demande de mandat",
@@ -8824,7 +8864,9 @@ export const fr = {
   "cab.cli.lot.collab.note": "Remplace l'affectation actuelle.",
   "cab.cli.lot.mandat": "Appliquer un mandat type",
   "cab.cli.lot.mandat.montant": "Forfait mensuel HT",
-  "cab.cli.lot.mandat.note": "Forfait mensuel, facturé le 1er ; chaque mandat reste modifiable.",
+  "cab.cli.lot.mandat.note":
+    "Forfait mensuel, facturé le 1er, pour les clients sans mandat. Les mandats en cours sont laissés tels quels : un changement se fait sur la fiche du client, avec son accord.",
+  "cab.cli.lot.mandat.aucun": "Aucun mandat créé : ces clients en ont déjà un.",
   "cab.cli.lot.abo": "Proposer un abonnement",
   "cab.cli.lot.abo.choisir": "Choisir l'offre",
   "cab.cli.lot.abo.note": "Les clients qui en ont déjà un sont laissés tels quels.",
@@ -8836,6 +8878,7 @@ export const fr = {
   "cab.cli.lot.appliquer#one": "Appliquer",
   "cab.cli.lot.appliquer#other": "Appliquer aux {count}",
   "cab.cli.lot.ok": "Fait pour {faits} · laissés tels quels : {passes}",
+  "cab.cli.lot.echec": "Non fait — {client} : {motif}",
   "cab.cli.lot.vider": "Tout désélectionner",
   "cab.mer.titre": "Mise en route",
   "cab.mer.equipe": "Invitez votre équipe",
@@ -8920,6 +8963,8 @@ export const fr = {
   "pme.payer.cgv.lien": "conditions générales de vente",
   "pme.payer.cgv.version": "(version du {version}).",
   "pme.payer.cgv.requise": "Cochez la case ci-dessus pour choisir un moyen de paiement.",
+  "pme.payer.cgv.absentes":
+    "Le paiement en ligne attend la publication des conditions générales de vente. Écrivez-nous si vous devez payer maintenant.",
   "cab.cli.abo.mandatNonAccepte":
     "Votre mandat n'est pas encore accepté par son dirigeant : rien ne s'attribue avant.",
   "cab.cli.abo.ligne.sienne": "payé par la société",

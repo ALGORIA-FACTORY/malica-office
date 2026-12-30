@@ -283,10 +283,13 @@ export async function ventesANatureInconnue(
   if (pieces.length === 0) return new Set();
   const { rows } = await db.query<{ piece: string; pack: string; jour: string }>(
     `with ventes as materialized (
-       select p.id, p.tenant_id, app.pack_de_la_piece(p.id) as pack,
-              app.jour_de_la_nature(p.id) as jour
-         from pieces_v p where p.id = any($1::uuid[])),
-     reglages as (
+       select p.id, p.tenant_id, k.pack_version_id as pack, j.jour
+         from pieces_v p
+         join app.packs_des_pieces($1::uuid[]) k on k.piece_id = p.id
+         join app.jours_de_la_nature($1::uuid[]) j on j.piece_id = p.id
+        where p.id = any($1::uuid[])),
+     -- « materialized » : une fois par jour distinct, jamais une fois par pièce.
+     reglages as materialized (
        select d.tenant_id, d.pack, d.jour, r.valeur
          from (select distinct tenant_id, pack, jour from ventes where pack is not null) d
          cross join lateral app.reglage_comptable(d.tenant_id, d.pack, d.jour) r

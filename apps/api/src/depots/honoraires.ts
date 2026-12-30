@@ -157,6 +157,21 @@ export const honoraires = {
     return { id };
   },
 
+  /** Le mandat type : jamais à la place d'un mandat en cours ou à venir, la base le vérifie. */
+  async appliquerMandatType(
+    db: Requete,
+    input: { cabinetTenantId: string; clientTenantIds: string[]; forfait: string },
+  ) {
+    const { rows } = await db.query<{
+      r: { faits: string[]; passes: Array<{ client: string; raison: string }> };
+    }>(`select public.honoraires_mandat_type_appliquer($1, $2, $3) as r`, [
+      input.cabinetTenantId,
+      input.clientTenantIds,
+      input.forfait,
+    ]);
+    return rows[0]!.r;
+  },
+
   async cloreMandat(db: Requete, id: string): Promise<{ id: string }> {
     const { rows } = await db.query<{ r: { id: string } }>(
       `select public.honoraires_mandat_clore($1) as r`,

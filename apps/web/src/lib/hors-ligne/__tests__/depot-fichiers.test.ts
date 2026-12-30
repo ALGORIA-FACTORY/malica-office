@@ -72,7 +72,11 @@ const suite = { ...element, etat: "enregistree" as const, pieceId: "p1" };
 const rangements = vi.fn();
 const RESTE = [{ etat: "deposee" as const, octets: true as const }];
 const creerDepot = () =>
-  creerDepotFichiers({ requetesRestantes: () => RESTE, surRangement: rangements });
+  creerDepotFichiers({
+    dossier: "file-d-attente",
+    requetesRestantes: () => RESTE,
+    surRangement: rangements,
+  });
 
 describe("la fiche d'une photo en attente", () => {
   beforeEach(() => {

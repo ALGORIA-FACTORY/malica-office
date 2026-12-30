@@ -10,6 +10,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 
+import { useForfait } from "@/hooks/use-forfait";
 import { libelleDOffre, useCatalogueDesOffres } from "@/hooks/use-offres";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
@@ -30,12 +31,7 @@ export function LAbonnementApresLeMandat({
     queryKey: ["abonnements-pour-moi", tenantId],
     queryFn: () => office().facturation.abonnementsPourMoi(tenantId),
   });
-  const forfait = useQuery({
-    queryKey: ["mon-forfait", tenantId],
-    queryFn: () => office().facturation.monForfait(tenantId),
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  });
+  const forfait = useForfait(tenantId);
   const paye = (acces.data ?? []).find((a) => PAYE.has(a.statut));
   if (!paye || forfait.isPending) return null;
   const offre = forfait.data?.offre ?? paye.offre_code;

@@ -456,7 +456,7 @@ export const charges = {
             and not exists (select 1 from piece_articles_v pa where pa.piece_id = q.id)
        ) a
        where a.period >= $2 and a.period <= $3
-       order by a.period desc, a.ordinal asc`,
+       order by a.period desc, a.document_date desc nulls last, a.piece_id, a.ordinal`,
       [tenantId, fromPeriod, toPeriod],
     );
     // Une pièce en devise, convertie au cours de son jugement ; sans cours,

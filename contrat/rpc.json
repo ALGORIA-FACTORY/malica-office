@@ -258,6 +258,7 @@
     "verifierPaiement"
   ],
   "honoraires": [
+    "appliquerMandatType",
     "avoir",
     "calculerReglement",
     "cloreMandat",
@@ -619,6 +620,7 @@
     "soldesCrediteurs",
     "suisJePlateforme",
     "suspendre",
+    "timbreADeclarer",
     "trousDeLaGrille",
     "validerAvoir",
     "virementConstater",

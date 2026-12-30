@@ -346,7 +346,7 @@ export function PanneauLateral({
         tabIndex={-1}
         aria-hidden
         onClick={fermer}
-        className="hidden flex-1 bg-foreground/25 sm:block"
+        className="hidden flex-1 bg-voile sm:block"
       />
       <aside
         ref={panneau}
