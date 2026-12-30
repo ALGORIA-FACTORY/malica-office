@@ -20,7 +20,7 @@ import pg from "pg";
 import { facturation } from "../depots/facturation.ts";
 import { personnesDEssai } from "../personne-d-essai.ts";
 
-import { payerEnLigne, uneOrganisation } from "./decor-de-facture.ts";
+import { constaterLArgent, payerEnLigne, uneOrganisation } from "./decor-de-facture.ts";
 
 const ADMIN = process.env["DATABASE_URL_ADMIN"];
 const pool = ADMIN ? new pg.Pool({ connectionString: ADMIN, max: 1 }) : null;
@@ -248,7 +248,7 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
       const achat = await acheter(db, s);
       assert.equal(achat["expire_le"], null, "l'achat rend une recharge sans échéance");
 
-      const miennes = await sous(db, s.principal, () => facturation.mesRecharges(db));
+      const miennes = await sous(db, s.principal, () => facturation.mesRecharges(db, s.tenant));
       assert.equal(miennes.length, 1);
       assert.equal(miennes[0]!["expire_le"], null);
       assert.equal(miennes[0]!["recharge_id"], achat["recharge_id"]);
@@ -388,8 +388,51 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
         ),
         /refus\.recharge\.automatique_sans_debit$/,
       );
-      const lu = await sous(db, s.principal, () => facturation.maRechargeAutomatique(db));
+      const lu = await sous(db, s.principal, () => facturation.maRechargeAutomatique(db, s.tenant));
       assert.deepEqual([lu.active, lu.disponible], [false, false]);
+    });
+  });
+
+  it("deux sociétés, deux licences : chacune lit ses recharges et son réglage", async () => {
+    await dansUneTransaction(async (db) => {
+      await db.query(
+        "update facturation.prestataires_paiement set debit_automatique = true where code = 'flouci'",
+      );
+      const s = await societe(db, "solo");
+      const autre = await uneOrganisation(db, "pme", "Seconde société d'essai");
+      await db.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'dirigeant')",
+        [autre, s.principal],
+      );
+      const l = await db.query<{ id: string }>(
+        `insert into facturation.licences (titulaire, offre_code, offre_depuis)
+         values ($1, 'solo', current_date) returning id`,
+        [s.principal],
+      );
+      await db.query(
+        "insert into facturation.licence_organisations (licence_id, tenant_id) values ($1, $2)",
+        [l.rows[0]!.id, autre],
+      );
+      await db.query(
+        `insert into facturation.recharges
+           (licence_id, recharge_code, lectures, prix_ht, achetee_le, expire_le, origine, achetee_par)
+         values ($1, $2, 5, 0, current_date, current_date + 365, 'plateforme', $3)`,
+        [s.licence, PALIER.code, s.principal],
+      );
+      await sous(db, s.principal, () =>
+        db.query("select public.recharge_automatique_regler(true, $1, $2, $3)", [
+          PALIER.code,
+          PALIER.prix,
+          s.tenant,
+        ]),
+      );
+      const lire = (tenant: string) =>
+        sous(db, s.principal, async () => ({
+          recharges: (await facturation.mesRecharges(db, tenant)).length,
+          active: (await facturation.maRechargeAutomatique(db, tenant)).active,
+        }));
+      assert.deepEqual(await lire(s.tenant), { recharges: 1, active: true });
+      assert.deepEqual(await lire(autre), { recharges: 0, active: false });
     });
   });
 
@@ -486,6 +529,105 @@ describe("les recharges de lectures", { skip: !ADMIN }, () => {
         [id],
       );
       assert.equal(liens.rows.length, 1, "la recharge est rattachée à sa facture, une seule fois");
+    });
+  });
+
+  it("deux recharges payées séparément le même jour ont chacune leur facture réglée, sans solde", async () => {
+    await dansUneTransaction(async (db) => {
+      const s = await societe(db, "solo");
+      const achats = [await acheter(db, s), await acheter(db, s)];
+      assert.ok(
+        achats.every((r) => r["utilisable"] === true),
+        "les deux servent",
+      );
+      const { rows } = await db.query<{ recharge_id: string; facture_id: string; reste: string }>(
+        `select fr.recharge_id, fr.facture_id, e.reste_du::text as reste
+           from facturation.facture_recharges fr
+           join facturation.encours_v e on e.facture_id = fr.facture_id
+           join facturation.recharges r on r.id = fr.recharge_id
+          where r.licence_id = $1`,
+        [s.licence],
+      );
+      assert.deepEqual(
+        rows.map((f) => f.recharge_id).sort(),
+        achats.map((r) => String(r["recharge_id"])).sort(),
+        "chaque recharge payée est sur une facture",
+      );
+      assert.equal(new Set(rows.map((f) => f.facture_id)).size, 2, "une facture par paiement");
+      assert.ok(
+        rows.every((f) => Number(f.reste) === 0),
+        "nées réglées",
+      );
+      assert.equal(
+        await sous(db, s.principal, () => facturation.monSolde(db)),
+        null,
+        "l'argent facturé n'est pas aussi un solde",
+      );
+      const { rows: aRegulariser } = await db.query(
+        `select 1 from facturation.paiements_a_regulariser x
+           join facturation.paiements_en_ligne p on p.id = x.paiement_id
+          where p.licence_id = $1`,
+        [s.licence],
+      );
+      assert.equal(aRegulariser.length, 0, "rien à régulariser");
+    });
+  });
+
+  it("une recharge jamais payée se retire ; payée, elle reste ; un argent tardif revient au solde", async () => {
+    await dansUneTransaction(async (db) => {
+      const s = await societe(db, "solo");
+      await emetteur(db);
+      const reservee = await sous(db, s.principal, () =>
+        facturation.acheterRecharge(db, PALIER.code, s.tenant),
+      );
+      const id = String((reservee as Record<string, unknown>)["recharge_id"]);
+      await assert.rejects(
+        sous(db, s.collaborateur || randomUUID(), () =>
+          db.query("select public.recharge_retirer($1)", [id]),
+        ),
+        /refus\.reserve\.proprietaire_principal/,
+      );
+      await sous(db, s.principal, () => facturation.retirerRecharge(db, id));
+      const lues = await sous(db, s.principal, () => facturation.mesRecharges(db, s.tenant));
+      assert.equal(lues.length, 0, "elle quitte la réserve");
+      const aRegler = await sous(db, s.principal, () => facturation.reglementsAPayer(db));
+      assert.equal(aRegler.length, 0, "et la carte « À régler »");
+      const { rows } = await db.query("select 1 from facturation.recharges where id = $1", [id]);
+      assert.equal(rows.length, 1, "rien ne s'efface");
+
+      // Une page de carte restée ouverte, payée après le retrait : rien ne s'ouvre, l'argent est gardé.
+      const tardive = await sous(db, s.principal, () =>
+        facturation.acheterRecharge(db, PALIER.code, s.tenant),
+      );
+      const seconde = String((tardive as Record<string, unknown>)["recharge_id"]);
+      const paiement = tardive.paiement!.paiement_id;
+      await sous(db, s.principal, async () => {
+        await db.query(
+          `with cgv as (select public.paiement_cgv_accepter($1::uuid, (plateforme.cgv_en_vigueur()).id))
+           select public.paiement_inscrire($1::uuid, 'lien_cree', 'clictopay', 'TARD',
+                    'https://test.clictopay.com/pay/TARD', '{}', 'visa') from cgv`,
+          [paiement],
+        );
+        await db.query("select public.recharge_retirer($1)", [seconde]);
+        await constaterLArgent(db, paiement, "TARD");
+      });
+      const apres = await db.query<{ payee: boolean; facturee: boolean }>(
+        `select payee, exists (select 1 from facturation.facture_recharges fr
+                                where fr.recharge_id = r.recharge_id) as facturee
+           from facturation.recharges_v r where recharge_id = $1`,
+        [seconde],
+      );
+      assert.deepEqual(apres.rows[0], { payee: false, facturee: false });
+      assert.ok(
+        await sous(db, s.principal, () => facturation.monSolde(db)),
+        "l'argent reste un solde créditeur",
+      );
+
+      const payee = await acheter(db, s);
+      await assert.rejects(
+        sous(db, s.principal, () => facturation.retirerRecharge(db, String(payee["recharge_id"]))),
+        /refus\.recharge\.deja_payee/,
+      );
     });
   });
 });

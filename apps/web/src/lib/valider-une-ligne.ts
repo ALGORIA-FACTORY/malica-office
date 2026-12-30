@@ -8,23 +8,17 @@ import { lignesDeDepart } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import type { LigneARapprocher } from "@/lib/releve-a-rapprocher";
 import { office } from "@/verticals/malica-office/composition";
 
-export async function validerLaReponse(
-  { ligne, reponse, ecriture }: LigneARapprocher,
-  packVersionId: string | null,
-): Promise<void> {
+export async function validerLaReponse({
+  ligne,
+  reponse,
+  ecriture,
+}: LigneARapprocher): Promise<void> {
   const banque = office().banque;
   if (reponse?.type === "livre") {
     const { paire } = reponse;
-    // Le bouton est inactif sans pack ; ceci ne sert qu'à ne jamais lettrer sans version.
-    if (!packVersionId) throw new Error("pack.missing");
     await banque.lettrer({
       ligneId: ligne.id,
       ecritureId: paire.book_id,
-      score: paire.score,
-      ecartMontant: paire.ecart_montant,
-      ecartJours: paire.ecart_jours,
-      referenceExacte: paire.reference_exacte,
-      packVersionId,
     });
   } else if (reponse?.type === "facture") {
     await banque.reglerLesFactures({

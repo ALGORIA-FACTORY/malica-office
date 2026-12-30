@@ -8,7 +8,8 @@
  * Rien n'est calculé qui ne soit déjà en base : l'état vient de `facturation.encours_v`, la
  * lecture de `piece_id`. Le total de l'année est une somme décimale EXACTE, à l'échelle des
  * montants eux-mêmes (aucune décimale de devise supposée, R4), et par devise : deux devises ne
- * s'additionnent jamais.
+ * s'additionnent jamais. Il est net des avoirs : un avoir est une ligne négative, qui suit la
+ * facture qu'il corrige dans tous les filtres de paiement.
  */
 import type { EtatDeFacture, FactureDuTitulaire } from "@malica/socle/ports/repositories";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
@@ -19,12 +20,19 @@ export type FiltreDeLecture = "non_lues" | "envoyees";
 /** Ce qui reste à payer : la même règle que le bouton « Payer » de la ligne. */
 const DUES: ReadonlySet<EtatDeFacture> = new Set(["a_echoir", "en_retard", "partielle"]);
 
-export const estAPayer = (f: Pick<FactureDuTitulaire, "etat">): boolean => DUES.has(f.etat);
+export const estAPayer = (f: Pick<FactureDuTitulaire, "etat">): boolean =>
+  f.etat !== null && DUES.has(f.etat);
 
-function retenueParPaiement(f: FactureDuTitulaire, filtre: FiltreDePaiement): boolean {
-  if (filtre === "a_payer") return estAPayer(f);
-  if (filtre === "payees") return f.etat === "payee";
-  return true;
+/** Un avoir n'a pas d'état à lui : il se range avec la facture qu'il corrige. */
+function facturesParPaiement(
+  factures: readonly FactureDuTitulaire[],
+  filtre: FiltreDePaiement,
+): FactureDuTitulaire[] {
+  if (filtre === "toutes") return [...factures];
+  const garde = (f: FactureDuTitulaire) =>
+    filtre === "a_payer" ? estAPayer(f) : f.etat === "payee";
+  const retenues = new Set(factures.filter(garde).map((f) => f.facture_id));
+  return factures.filter((f) => retenues.has(f.avoir_de ?? f.facture_id));
 }
 
 function retenueParLecture(f: FactureDuTitulaire, filtre: FiltreDeLecture | null): boolean {
@@ -40,11 +48,13 @@ export function compterLesFactures(
   lecture: FiltreDeLecture | null,
 ): Record<FiltreDePaiement | FiltreDeLecture, number> {
   const parLecture = factures.filter((f) => retenueParLecture(f, lecture));
-  const parPaiement = factures.filter((f) => retenueParPaiement(f, paiement));
+  const compterParPaiement = (filtre: FiltreDePaiement) =>
+    facturesParPaiement(factures, filtre).filter((f) => retenueParLecture(f, lecture)).length;
+  const parPaiement = facturesParPaiement(factures, paiement);
   return {
     toutes: parLecture.length,
-    a_payer: parLecture.filter(estAPayer).length,
-    payees: parLecture.filter((f) => f.etat === "payee").length,
+    a_payer: compterParPaiement("a_payer"),
+    payees: compterParPaiement("payees"),
     non_lues: parPaiement.filter((f) => f.piece_id === null).length,
     envoyees: parPaiement.filter((f) => f.piece_id !== null).length,
   };
@@ -89,8 +99,8 @@ export function rangerLesFactures(
   paiement: FiltreDePaiement,
   lecture: FiltreDeLecture | null,
 ): AnneeDeFactures[] {
-  const retenues = factures
-    .filter((f) => retenueParPaiement(f, paiement) && retenueParLecture(f, lecture))
+  const retenues = facturesParPaiement(factures, paiement)
+    .filter((f) => retenueParLecture(f, lecture))
     .sort((a, b) =>
       a.periode === b.periode
         ? b.emise_le.localeCompare(a.emise_le) || b.numero.localeCompare(a.numero)

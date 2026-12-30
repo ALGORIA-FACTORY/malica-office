@@ -73,7 +73,7 @@ describe("la correction d'une facture émise", { skip: !ADMIN }, () => {
 
       await enPersonne(db, s.operateur);
       const { rows } = await db.query<{ r: { avoir_id: string } }>(
-        "select plateforme.avoir_emettre($1, $2, null) as r",
+        "select plateforme.avoir_emettre($1, $2, null, true, 'geste') as r",
         [facture.id, RAISON],
       );
       await db.query("reset role");

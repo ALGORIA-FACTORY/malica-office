@@ -17,6 +17,12 @@ vi.mock("@/i18n", () => ({
   }),
 }));
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, params }: { children: React.ReactNode; params: { section: string } }) => (
+    <a href={`/tour/${params.section}`}>{children}</a>
+  ),
+}));
+
 const LIGNES: LigneATraiter[] = [
   {
     famille: "paiement_a_regulariser",
@@ -39,11 +45,11 @@ const LIGNES: LigneATraiter[] = [
     porte: "plateforme.facturation_rejouer",
   },
   {
-    famille: "solde_crediteur",
+    famille: "licence_sans_tarif",
     objet_id: "l-2",
     societe: "s-3",
-    montant: "10.000",
-    devise: "TND",
+    montant: null,
+    devise: null,
     depuis: null,
     cle_du_refus: null,
     porte: null,
@@ -66,6 +72,7 @@ const tour = {
   courrielTransmettre: vi.fn(async () => ({})),
   reglerTransactionnel: vi.fn(async () => ({})),
   notificationInconnueClasser: vi.fn(async () => ({})),
+  avoirSuiteDire: vi.fn(async () => ({})),
 };
 vi.mock("@/verticals/malica-office/composition", () => ({ office: () => ({ tour }) }));
 
@@ -178,6 +185,36 @@ describe("les portes du lot S1a, de la ligne à la méthode du dépôt", () => {
     motifEt();
     await waitFor(() =>
       expect(tour.demandeProlonger).toHaveBeenCalledWith("d-1", "2026-12-15", "Motif de la tour"),
+    );
+  });
+
+  it("un solde créditeur mène à la section où il se rembourse", async () => {
+    tour.aTraiter.mockImplementation(async () => [
+      ligne("solde_crediteur", "l-3", "plateforme.solde_rembourser"),
+    ]);
+    monter();
+    const lien = await screen.findByRole("link", { name: "tour.atraiter.regler_dans_la_section" });
+    expect(lien.getAttribute("href")).toBe("/tour/factures");
+  });
+
+  it("une facture annulée dont l'abonnement court encore : on le garde, ou on l'arrête un jour dit", async () => {
+    const l = [ligne("periode_creditee", "a-1", "plateforme.avoir_suite_dire")];
+    await ouvrir(l, "garder_l_abonnement");
+    motifEt();
+    await waitFor(() =>
+      expect(tour.avoirSuiteDire).toHaveBeenCalledWith("a-1", "geste", null, "Motif de la tour"),
+    );
+    cleanup();
+    await ouvrir(l, "arreter_l_abonnement");
+    fireEvent.change(champ("arret_le"), { target: { value: "2026-12-10" } });
+    motifEt();
+    await waitFor(() =>
+      expect(tour.avoirSuiteDire).toHaveBeenCalledWith(
+        "a-1",
+        "arret",
+        "2026-12-10",
+        "Motif de la tour",
+      ),
     );
   });
 

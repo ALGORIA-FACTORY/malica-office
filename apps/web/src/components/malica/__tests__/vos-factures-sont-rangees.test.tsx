@@ -74,6 +74,11 @@ function facture(id: string, periode: string, champs: Partial<FactureDuTitulaire
     piece_id: null,
     offre_code: "solo",
     objet: null,
+    avoir_de: null,
+    origine_numero: null,
+    origine_le: null,
+    motif: null,
+    avoirs: [],
     ...champs,
   } satisfies FactureDuTitulaire;
 }
@@ -125,6 +130,32 @@ describe("Vos factures, rangées", () => {
       "lecture",
       "pme.reglages.factures.pdf",
     ]);
+  });
+
+  it("un avoir a sa carte : son montant négatif, la facture qu'il corrige et son motif", async () => {
+    const c = await monter([
+      facture("1", "2026-11-01", { avoirs: ["AV-7"] }),
+      facture("7", "2026-11-01", {
+        numero: "AV-7",
+        montant_ttc: "-5.950",
+        etat: null,
+        avoir_de: "1",
+        origine_numero: "MO-1",
+        origine_le: "2026-11-01",
+        motif: "Remise accordée",
+      }),
+    ]);
+    const avoir = c.querySelector("[data-facture='7']") as HTMLElement;
+    expect(within(avoir).getByText("pme.reglages.factures.etat.avoir")).toBeTruthy();
+    expect(avoir.querySelector(".mt")!.textContent).toMatch(/[-−]5/);
+    const corrige = avoir.querySelector("[data-corrige]")!.textContent!;
+    expect(corrige).toContain("MO-1");
+    expect(corrige).toContain("Remise accordée");
+    expect(within(avoir).queryByText("pme.reglages.paiement.payer")).toBeNull();
+    expect(c.querySelector("[data-facture='1'] [data-corrigee-par]")!.textContent).toContain(
+      "AV-7",
+    );
+    expect(c.querySelector("[data-annee='2026'] h3")!.textContent).toContain("65");
   });
 
   it("les pilules comptent et filtrent ; une pilule de lecture se défait d'un second toucher", async () => {

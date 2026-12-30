@@ -10,9 +10,10 @@ import {
 } from "@malica/socle/engines/banque/reglement-de-ligne";
 import { useState, type ReactNode } from "react";
 
-import { nomDeLaFacture, ReglementsDeLaLigne } from "@/components/malica/reglements-de-la-ligne";
+import { ReglementsDeLaLigne } from "@/components/malica/reglements-de-la-ligne";
 import { useI18n } from "@/i18n";
 import { dateEnChiffres, montant } from "@/lib/lisible";
+import { nomDeLaFacture } from "@/lib/reglements-de-la-ligne";
 
 export function FacturesACocher({
   factures,
@@ -62,6 +63,7 @@ export function FacturesACocher({
                   </strong>
                   <small className="num">
                     {dateEnChiffres(f.date, locale)}
+                    {f.avoir ? ` · ${t("cab.banque.factures.avoir")}` : ""}
                     {f.paiementId ? ` · ${t("cab.banque.factures.declare")}` : ""}
                   </small>
                 </span>

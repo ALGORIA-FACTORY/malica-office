@@ -23,7 +23,6 @@ import type {
   MotifDeTvaNonDeductible,
   NaturesDeLaVente,
   PropositionDePiece,
-  SensDUnTaux,
 } from "@malica/socle/ports/repositories";
 
 import {
@@ -34,7 +33,6 @@ import {
 } from "@malica/socle/ecriture-saisie";
 import { extraitSigne } from "@malica/socle/engines/tva/des-extraits";
 import { PackUnavailable } from "@malica/socle/juridictions/tn";
-import { lignesDeTaxe, type TvaDUneLigneAuCout } from "@malica/socle/use-cases/tva-non-deductible";
 import { z } from "zod";
 
 import type { Requete } from "../db.ts";
@@ -67,6 +65,12 @@ import {
 } from "../scan/reevaluation.ts";
 import { rejugerALOuverture, rejugerLesPieces, type BilanDuRejeu } from "../scan/rejeu.ts";
 
+import {
+  consignerLaTvaNonDeductible,
+  controlerLesCodesDeTaxe,
+  LIGNE_SAISIE,
+  lignesMotivees,
+} from "./codes-de-taxe.ts";
 import { dec } from "./decimal.ts";
 import { extraitsEnDeviseDuDossier } from "./en-devise-du-dossier.ts";
 import { refusMetier } from "./refus-metier.ts";
@@ -425,76 +429,6 @@ function empreinteDe(r: Proposee): string | null {
   return createHash("sha256").update(JSON.stringify(forme)).digest("hex");
 }
 
-/**
- * Ce que FORCER reçoit du navigateur, relu avant tout usage : une entrée
- * malformée est un refus qui dit quoi corriger, jamais une panne.
- */
-const LIGNE_FORCEE = z.object({
-  account_code: z.string(),
-  libelle: z.string(),
-  debit: z.string(),
-  credit: z.string(),
-  tax_code: z.string().nullable().optional(),
-  motif_tva: z.string().nullable().optional(),
-});
-/** Les lignes d'une écriture dont la TVA est au coût ; nul quand aucune ne le dit. */
-type LigneAConsigner = LigneSaisie & Pick<TvaDUneLigneAuCout, "code_lu">;
-function lignesMotivees(lignes: unknown): LigneAConsigner[] | null {
-  const lues = z.array(LIGNE_FORCEE.extend({ code_lu: z.string().optional() })).safeParse(lignes);
-  if (!lues.success || !lues.data.some((l) => l.motif_tva)) return null;
-  return lues.data.map(({ code_lu, ...l }) => ({
-    ...l,
-    tax_code: l.tax_code ?? null,
-    ...(code_lu ? { code_lu } : {}),
-  }));
-}
-
-/**
- * Le motif de chaque ligne se consigne avec l'écriture, et la part qui est la taxe elle-même : la
- * déclaration demande ces achats hors TVA (`app.tva_au_cout_des_ecritures` les relit).
- */
-async function consignerLaTvaNonDeductible(
-  db: Requete,
-  ecritureId: string,
-  lignes: readonly LigneAConsigner[],
-  contexte: { pack: string; date: string; devise: string },
-): Promise<void> {
-  const { rows: motifs } = await db.query<{ code: string; part_du_prorata: boolean }>(
-    "select code, part_du_prorata from ref.motifs_de_tva_non_deductible",
-  );
-  const { rows: taux } = await db.query<{ code: string; rate: string; motif_requis: boolean }>(
-    `select code, rate::text as rate, motif_requis from ref_tva_rates_v
-      where pack_version_id = $1 and valid_from <= $2::date
-        and (valid_to is null or valid_to >= $2::date)`,
-    [contexte.pack, contexte.date],
-  );
-  if (lignes.some((l) => l.motif_tva && !motifs.some((m) => m.code === l.motif_tva)))
-    throw refusMetier("refus.ecriture.taxe_motif");
-  const taxes = lignesDeTaxe(lignes, {
-    codes: new Set(taux.filter((t) => t.motif_requis).map((t) => t.code)),
-    motifsDeTaxe: new Set(motifs.filter((m) => m.part_du_prorata).map((m) => m.code)),
-    taux: taux.filter((t) => Number(t.rate) > 0).map((t) => t.rate),
-    decimales: await exposantDeLaDevise(db, contexte.devise),
-  });
-  await db.query("select public.fait_consigner('ecriture.tva_non_deductible', $1, $2::jsonb)", [
-    ecritureId,
-    JSON.stringify({
-      lignes: lignes.flatMap((l, i) =>
-        l.motif_tva
-          ? [
-              {
-                ordinal: i + 1,
-                motif: l.motif_tva,
-                taxe: taxes.has(i),
-                ...(l.code_lu ? { code_lu: l.code_lu } : {}),
-              },
-            ]
-          : [],
-      ),
-    }),
-  ]);
-}
-
 /** Un identifiant de pièce, relu avant tout usage. */
 const ID = z.string().guid();
 
@@ -503,7 +437,7 @@ const FORCER = z.object({
   journal: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   libelle: z.string(),
-  lignes: z.array(LIGNE_FORCEE),
+  lignes: z.array(LIGNE_SAISIE),
   typeDeDocument: z.string().nullable().optional(),
 });
 
@@ -1315,29 +1249,11 @@ export const office = {
     const lignes: LigneSaisie[] = input.lignes.map((l) => ({ ...l, tax_code: l.tax_code ?? null }));
     const { defaut } = controlerLaSaisie(lignes, decimales);
     if (defaut) throw refusMetier(`refus.ecriture.${defaut}`);
-    // Un code de taxe vient du référentiel du pack, en vigueur à la date de
-    // l'écriture : un code inconnu fausserait la TVA déclarée (R4).
-    const codes = [...new Set(lignes.map((l) => l.tax_code).filter((c): c is string => !!c))];
-    const codesConnus = new Map<string, { sens: SensDUnTaux; motif_requis: boolean }>();
-    if (codes.length > 0) {
-      const { rows: connus } = await db.query<{
-        code: string;
-        sens: SensDUnTaux;
-        motif_requis: boolean;
-      }>(
-        `select distinct code, sens, motif_requis from ref_tva_rates_v
-          where pack_version_id = $1 and code = any($2::text[])
-            and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)`,
-        [contexte.pack, codes, input.date],
-      );
-      if (connus.length !== codes.length) throw refusMetier("refus.ecriture.taxe");
-      // Un code réservé aux achats n'a pas de sens sur une vente, ni l'inverse.
-      if (connus.some((c) => c.sens !== "tous" && c.sens !== (contexte.vente ? "vente" : "achat")))
-        throw refusMetier("refus.ecriture.taxe_sens");
-      for (const c of connus) codesConnus.set(c.code, c);
-    }
-    if (lignes.some((l) => codesConnus.get(l.tax_code ?? "")?.motif_requis && !l.motif_tva))
-      throw refusMetier("refus.ecriture.taxe_motif");
+    const codesConnus = await controlerLesCodesDeTaxe(db, lignes, {
+      pack: contexte.pack,
+      date: input.date,
+      cote: contexte.vente ? "vente" : "achat",
+    });
     /*
      * Le taux d'une ligne de TVA se dit, il ne se devine pas (revue de #140) :
      * une facture à deux taux forcée sans codes sortait de la TVA du mois sans
@@ -1731,7 +1647,7 @@ export const office = {
       await consignerLaTvaNonDeductible(db, rows[0]!.id, motivees, {
         pack: input.packVersionId,
         date: input.date,
-        devise: input.devise,
+        decimales: await exposantDeLaDevise(db, input.devise),
       });
     return rows[0]!.id;
   },

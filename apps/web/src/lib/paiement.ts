@@ -86,3 +86,29 @@ export function demandeEnCours<
       .sort((a, b) => (a.cree_le < b.cree_le ? 1 : -1))[0] ?? null
   );
 }
+
+/**
+ * Le relevé qu'une comptabilité doit encore, le plus ancien d'abord, quand le paiement de son lien n'est
+ * plus à régler (réglé par virement, déjà payé). Le même payeur seulement ; `null` : rien n'est dû.
+ */
+export function releveARegler<
+  P extends Pick<
+    PaiementEnLigne,
+    "paiement_id" | "objet" | "etat" | "payeur_tenant_id" | "cree_le"
+  >,
+>(paiements: readonly P[], paiementId: string): P | null {
+  const payeur = paiements.find((p) => p.paiement_id === paiementId)?.payeur_tenant_id;
+  if (!payeur) return null;
+  return (
+    paiements
+      .filter(
+        (p) =>
+          p.objet === "releve" &&
+          p.payeur_tenant_id === payeur &&
+          p.paiement_id !== paiementId &&
+          p.etat !== "paye" &&
+          p.etat !== "remplace",
+      )
+      .sort((a, b) => (a.cree_le < b.cree_le ? -1 : 1))[0] ?? null
+  );
+}

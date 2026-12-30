@@ -269,7 +269,7 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
                   </span>
                 </span>
                 <span className="num hidden text-[12px] text-muted-foreground sm:block">
-                  {dateCourte(f.echeance_le, locale)}
+                  {f.origine_numero ? "—" : dateCourte(f.echeance_le, locale)}
                 </span>
                 <span className="num text-end text-[13px]">
                   {montant(f.montant_ttc, locale)} {f.devise}
@@ -282,7 +282,7 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
                     (f.etat === "a_echoir" || f.etat === "partielle") && "text-etat-warn",
                   )}
                 >
-                  {t(ETAT_DE_FACTURE[f.etat])}
+                  {t(f.etat ? ETAT_DE_FACTURE[f.etat] : "pme.reglages.factures.etat.avoir")}
                 </span>
               </li>
             ))}

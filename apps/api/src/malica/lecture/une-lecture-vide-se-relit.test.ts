@@ -27,6 +27,7 @@ import { fermerLePool, sousIdentite, sousIdentiteDuServeur } from "../../db.ts";
 import { fabrique } from "../../depots/fabrique.ts";
 import { inscrireIssue, prendreUnTravail } from "../../fabrique/travaux.ts";
 import { matriculeDEssai } from "../../matricule-d-essai.ts";
+import { refusLisible } from "../../refus.ts";
 import { executerRpc } from "../../rpc.ts";
 import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
 
@@ -216,7 +217,10 @@ describe("une lecture vide se relit", { skip: !BASE_CONFIGUREE }, () => {
       await demander(piece);
       await lireParLaFile(piece, vide);
     }
-    await assert.rejects(demander(piece), /refus\.lecture\.relectures_du_jour/);
+    await assert.rejects(
+      demander(piece),
+      (e) => refusLisible(e) === "refus.lecture.relectures_du_jour",
+    );
     // La porte directe refuse aussi, avant tout lecteur.
     await assert.rejects(
       readPieceFlow(api(), piece, lecteurs([])),
@@ -272,7 +276,10 @@ describe("une lecture vide se relit", { skip: !BASE_CONFIGUREE }, () => {
       assert.equal((await demander(piece)).deja, false, `essai ${i + 1}`);
       await finir(piece, "erreur_technique");
     }
-    await assert.rejects(demander(piece), /refus\.lecture\.relectures_du_jour/);
+    await assert.rejects(
+      demander(piece),
+      (e) => refusLisible(e) === "refus.lecture.relectures_du_jour",
+    );
     await assert.rejects(
       readPieceFlow(api(), piece, lecteurs([])),
       (e: unknown) => e instanceof LectureRefusee && e.motif === "relectures_du_jour",

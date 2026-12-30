@@ -10,7 +10,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ releves: null as unknown, role: "expert" }));
+const api = vi.hoisted(() => ({
+  releves: null as unknown,
+  role: "expert",
+  factures: [] as unknown[],
+}));
 
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
@@ -35,7 +39,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
     facturation: {
       offresDuCabinet: async () => [],
       abonnementsDuCabinet: async () => [],
-      facturesDuCabinet: async () => [],
+      facturesDuCabinet: async () => api.factures,
       relevesDuCabinet: async () => api.releves,
     },
   }),
@@ -88,6 +92,51 @@ function monter() {
 afterEach(() => {
   cleanup();
   api.role = "expert";
+});
+
+describe("les factures de la comptabilité", () => {
+  it("un avoir se lit avec la facture qu'il corrige, sans échéance ni paiement, et se télécharge", async () => {
+    const facture = {
+      id: "f-1",
+      numero: "MO-TN-I11-2026-000002",
+      periode: "2026-11-01",
+      emise_le: "2026-12-01",
+      echeance_le: "2026-12-16",
+      montant_ht: "58.000",
+      montant_tva: "11.020",
+      timbre: "1.000",
+      montant_ttc: "70.020",
+      devise: "TND",
+      organisations: 1,
+      reste_du: "0.000",
+      etat: "payee",
+      origine_numero: null,
+      avoirs: ["AV-1"],
+    };
+    api.releves = { ...RELEVES, releves: [] };
+    api.factures = [
+      {
+        ...facture,
+        id: "a-1",
+        numero: "AV-1",
+        montant_ttc: "-69.020",
+        etat: null,
+        origine_numero: facture.numero,
+        avoirs: [],
+      },
+      facture,
+    ];
+    monter();
+    const avoir = (await screen.findByText("AV-1")).closest("tr")!;
+    expect(avoir.textContent).toContain("pme.reglages.factures.etat.avoir");
+    expect(avoir.textContent).toContain(facture.numero);
+    expect(avoir.textContent).toMatch(/69[,.]020/);
+    expect(avoir.textContent).not.toMatch(/2026-12-16|déc/);
+    expect(screen.getByText(/factures\.corrigee_par/).textContent).toContain("AV-1");
+    expect(screen.getAllByText("pme.reglages.factures.pdf")).toHaveLength(2);
+    expect(screen.queryByText("pme.reglages.paiement.payer")).toBeNull();
+    api.factures = [];
+  });
 });
 
 describe("le relevé de la comptabilité", () => {

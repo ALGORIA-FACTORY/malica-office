@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  CommandeATrancher,
   adresseDeRetour,
   clictopay,
   flouci,
@@ -37,8 +38,8 @@ const FLC = { code: "flouci", clePublique: "pub", clePrivee: "priv" };
 const CTP = { code: "clictopay", langue: "fr", utilisateur: "u", motDePasse: "m" };
 
 const PAIEMENT = "11111111-2222-3333-4444-555555555555";
-const ATTENDU = { paiementId: PAIEMENT, unites: 17850 };
-const COMMANDE = "11111111222233334444555555555555";
+const COMMANDE = "0123456789abcdef0123456789abcdef";
+const ATTENDU = { paiementId: PAIEMENT, numero: COMMANDE, unites: 17850 };
 
 describe("les prestataires de paiement", () => {
   it("ClicToPay reçoit les unités, la devise et la langue que la table donne, et rend son lien", async () => {
@@ -48,7 +49,8 @@ describe("les prestataires de paiement", () => {
       fauxFetch({ orderId: "ORD-1", formUrl: "https://test.clictopay.com/pay/ORD-1" }, vus),
     );
     const r = await p.creerLien({
-      paiementId: "11111111-2222-3333-4444-555555555555",
+      paiementId: PAIEMENT,
+      numero: COMMANDE,
       unites: 17850,
       devise: "788",
       libelle: "Passage Solo -> Team",
@@ -60,7 +62,7 @@ describe("les prestataires de paiement", () => {
     assert.equal(corps.get("amount"), "17850");
     assert.equal(corps.get("currency"), "788");
     assert.equal(corps.get("language"), "fr");
-    assert.equal(corps.get("orderNumber"), "11111111222233334444555555555555");
+    assert.equal(corps.get("orderNumber"), COMMANDE, "le numéro de cette commande");
   });
 
   it("ClicToPay : 2 est payé pour CE paiement et CE montant, 3/4/6 refusé, le reste attend", async () => {
@@ -79,6 +81,33 @@ describe("les prestataires de paiement", () => {
       );
       assert.equal((await p.etat("ORD-1", ATTENDU)).etat, attendu, JSON.stringify(reponse));
     }
+  });
+
+  it("ClicToPay : une commande sans réponse, ou au numéro déjà pris, se cherche avant d'en ouvrir une autre", async () => {
+    const demande = {
+      paiementId: PAIEMENT,
+      numero: COMMANDE,
+      unites: 1,
+      devise: "788",
+      libelle: "x",
+      retour: "https://app.exemple.tn/",
+    };
+    const chez = (reponse: Record<string, unknown>, statut = 200) =>
+      clictopay({ ...CTP, url: "https://x/" }, fauxFetch(reponse, [], statut));
+    for (const p of [chez({}, 502), chez({ errorCode: "1", errorMessage: "x" })])
+      await assert.rejects(p.creerLien(demande), CommandeATrancher);
+    // Un refus net n'est pas un doute : on ne recommence pas.
+    await assert.rejects(
+      chez({ errorCode: "5", errorMessage: "accès refusé" }).creerLien(demande),
+      (e) => !(e instanceof CommandeATrancher),
+    );
+    for (const [reponse, payee] of [
+      [{ orderNumber: COMMANDE, orderStatus: 2 }, true],
+      [{ orderNumber: COMMANDE, orderStatus: 0 }, false],
+      [{ errorCode: "6", errorMessage: "commande inconnue" }, false],
+      [{ orderNumber: "autre", orderStatus: 2 }, false],
+    ] as const)
+      assert.equal(await chez(reponse).commandePayee!(COMMANDE), payee, JSON.stringify(reponse));
   });
 
   it("une seule adresse de retour, et le simulateur y revient marqué", async () => {

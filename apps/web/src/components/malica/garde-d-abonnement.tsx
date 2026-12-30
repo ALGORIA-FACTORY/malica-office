@@ -18,6 +18,8 @@
  *
  * En pause (26 décembre 2026) : au terme d'un package offert, ce qui dépasse l'offre du client, une
  * société ou une place, se ferme sans rien effacer ni facturer, et reprend quand l'offre le comprend.
+ * Une société ou une place ajoutée au-delà de ce qui est payé attend de même : elle s'ouvre au paiement,
+ * et le reste du dossier ne bouge pas.
  *
  * Résiliée (re-test B-17 du 4 décembre 2026) : la licence est l'unique vérité, avant l'essai et ce
  * qui est dû. Ni « il vous reste N jours » ni « Passer à l'abonnement » : la fin se date, ce qui reste
@@ -168,13 +170,13 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
           {t(`pme.abonnement.pause.${pause.data}`)}
         </h1>
         <p className="mt-2 text-sm text-text-2">{t(`pme.abonnement.pause.${pause.data}.corps`)}</p>
-        {pause.data === "societe" ? (
+        {pause.data === "societe" || pause.data === "societe_a_payer" ? (
           <button
             type="button"
             className={BOUTON}
             onClick={() => void navigate({ to: "/pme/reglages", search: { page: "abonnement" } })}
           >
-            {t("pme.abonnement.pause.offres")}
+            {t(`pme.abonnement.pause.${pause.data === "societe" ? "offres" : "payer"}`)}
           </button>
         ) : null}
       </section>
@@ -212,6 +214,7 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
     const titre = d?.etat === "ferme" ? "pme.abonnement.ferme.titre" : "pme.essai.termine.titre";
     const corps = d?.etat === "ferme" ? "pme.abonnement.ferme.corps" : "pme.essai.termine.corps";
     const date = d?.etat === "ferme" ? d.dernier_jour : e!.dernier_jour;
+    const retour = (d?.etat === "ferme" ? d : e)?.retour;
     return (
       <section aria-labelledby="abonnement-ferme" className="avis-abonnement" data-ton="ve">
         <h1 id="abonnement-ferme" className="text-lg font-semibold">
@@ -223,6 +226,22 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
             montant: d ? montantEtDevise(montant(d.montant_ttc, locale), d.devise) : "",
           })}
         </p>
+        {retour?.offerts ? (
+          <p className="mt-2 text-sm text-text-2">
+            {t("pme.abonnement.retour.offerts", {
+              du: dateEnLettres(retour.offerts.du, locale),
+              au: dateEnLettres(retour.offerts.au, locale),
+            })}
+          </p>
+        ) : null}
+        {retour ? (
+          <p className="mt-2 text-sm text-text-2">
+            {t("pme.abonnement.retour.periode", {
+              du: dateEnLettres(retour.du, locale),
+              au: dateEnLettres(retour.au, locale),
+            })}
+          </p>
+        ) : null}
         {bouton}
         {erreur}
         {d?.etat !== "ferme" && titulaire ? (
