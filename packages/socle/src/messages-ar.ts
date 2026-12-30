@@ -9248,6 +9248,7 @@ export const ar: DictArabe = {
   "tour.atraiter.aucun": "لا شيء ينتظر شخصاً.",
   "tour.atraiter.compteur": "{count} للمعالجة",
   "tour.atraiter.cause": "السبب",
+  "solde.en_attente": "مبلغ مقبوض لم يُستعمل بعد في فاتورة.",
   "tour.atraiter.depuis": "منذ {date}",
   "tour.atraiter.famille.reglage_manquant_emetteur": "مُصدر الفواتير غير معيّن",
   "tour.atraiter.famille.reglage_manquant_banque": "البيانات البنكية غير مضبوطة",

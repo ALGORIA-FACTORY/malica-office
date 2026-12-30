@@ -9158,6 +9158,7 @@ export const fr = {
   "tour.atraiter.aucun": "Rien n’attend une personne.",
   "tour.atraiter.compteur": "{count} à traiter",
   "tour.atraiter.cause": "Cause",
+  "solde.en_attente": "Argent reçu, pas encore utilisé pour une facture.",
   "tour.atraiter.depuis": "Depuis le {date}",
   "tour.atraiter.famille.reglage_manquant_emetteur": "Émetteur des factures non désigné",
   "tour.atraiter.famille.reglage_manquant_banque": "Coordonnées bancaires non réglées",
