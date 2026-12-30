@@ -32,9 +32,7 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
   let traitee = "";
   let ecritureDeLAncienne = "";
   let enAttente = "";
-  /** Le jour du mandat (celui de la base), et celui de l'écriture (celui du dossier) : ils diffèrent après minuit. */
   let jour = "";
-  let jourDuDossier = "";
 
   const chezLeComptable = async () => {
     const id = await s.deposer("sami", "entite");
@@ -81,12 +79,7 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
     await sousIdentiteDuServeur(s.gens.amel.id, (db) =>
       identite.repondreAuMandat(db, propose!.id, true),
     );
-    const { rows } = await s.admin.query<{ base: string; dossier: string }>(
-      `select current_date::text as base, public.jour_du_dossier($1)::text as dossier`,
-      [s.pme],
-    );
-    jour = rows[0]!.base;
-    jourDuDossier = rows[0]!.dossier;
+    jour = (await s.admin.query<{ j: string }>(`select current_date::text as j`)).rows[0]!.j;
   });
 
   after(async () => {
@@ -188,13 +181,19 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
     const rev = await parLaNouvelle((db) =>
       office.contrePasserLEcritureDuConfrere(db, ecritureDeLAncienne),
     );
-    const { rows } = await s.admin.query<{ date: string; booked_by: string; motif: string }>(
-      `select e.date_ecriture::text as date, e.booked_by, m.code as motif
+    const { rows } = await s.admin.query<{
+      date: string;
+      booked_by: string;
+      motif: string;
+      jour_du_dossier: string;
+    }>(
+      `select e.date_ecriture::text as date, e.booked_by, m.code as motif,
+              public.jour_du_dossier(e.tenant_id)::text as jour_du_dossier
          from socle.ecritures e join ref.rejet_motifs m on m.id = e.reversal_reason_id
         where e.id = $1`,
       [rev],
     );
-    assert.equal(rows[0]?.date, jourDuDossier, "jamais dans la période de l'ancienne");
+    assert.equal(rows[0]?.date, rows[0]?.jour_du_dossier, "jamais dans la période de l'ancienne");
     assert.equal(rows[0]?.booked_by, confrere.id);
     assert.equal(rows[0]?.motif, "contre_passation_du_confrere");
     // Une seconde fois : il n'y a plus rien de vivant à contre-passer.
@@ -206,7 +205,7 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
       const id = await office.propose(db, {
         pieceId: traitee,
         journal: "ACH",
-        date: jourDuDossier,
+        date: jour,
         libelle: "Régularisation",
         packVersionId: s.pack,
         devise: "TND",
@@ -239,7 +238,7 @@ describe("la nouvelle comptabilité lit sans réécrire", { skip: !BASE_CONFIGUR
       const id = await office.propose(db, {
         pieceId: piece,
         journal: "ACH",
-        date: jourDuDossier,
+        date: jour,
         libelle: "Facture essai",
         packVersionId: s.pack,
         devise: "TND",
