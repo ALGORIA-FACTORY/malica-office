@@ -75,7 +75,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       createAccount: api.ouvrirCompte,
       importerLeReleveLu: api.importer,
     },
-    office: { ecrituresForPiece: async () => [] },
+    office: { ecrituresForPiece: async () => [], reevaluationDeLaPiece: async () => null },
     supervision: {
       listClients: async () => [{ tenantId: "client", name: "Société d'essai", currency: "TND" }],
       motifs: async () => [],

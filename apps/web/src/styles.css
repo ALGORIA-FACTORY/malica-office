@@ -97,6 +97,7 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-voile: var(--voile);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
@@ -157,6 +158,8 @@
 
 :root {
   --radius: 0px;
+  /* Le voile derrière une fenêtre : noir en clair comme en sombre. */
+  --voile: rgb(0 0 0 / 50%);
 
   /* papier / encre / pierre */
   --background: oklch(0.985 0.002 90);

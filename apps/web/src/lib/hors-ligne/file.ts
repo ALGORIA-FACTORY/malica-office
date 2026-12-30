@@ -28,6 +28,7 @@
  *
  * Ce module est pur : la transition est une fonction, le vidage est ailleurs.
  */
+import type { DefautDePhoto } from "@/capabilities/scanner";
 import type { Visibility } from "@malica/socle/ports/repositories";
 
 export type EtatElement =
@@ -84,6 +85,8 @@ export interface ElementDeFile {
    */
   remplace?: string | null;
   nomFichier: string;
+  /** Les défauts d'une photo importée, tant que sa question attend (`photos-en-attente.ts`). */
+  defauts?: readonly DefautDePhoto[];
   /** En octets — pour le plafond, et pour dire « 1,2 Mo » à l'écran. */
   taille: number;
   /** ISO. Décide de l'ordre d'envoi, et du mois affiché. */

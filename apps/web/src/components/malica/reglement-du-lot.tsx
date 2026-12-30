@@ -16,12 +16,14 @@ import { lireUnRefus } from "@malica/socle/refus-a-dire";
 
 import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { FeuilleDuJustificatif } from "@/components/malica/feuille-du-justificatif";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
+import { usePackDuPays } from "@/hooks/use-pack-du-pays";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
-import { montant } from "@/lib/lisible";
+import { jourLocal, montant } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 const OU = "components/malica/reglement-du-lot";
@@ -66,7 +68,7 @@ export function ReglementDuLot({
   const [oui, setOui] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [reference, setReference] = useState("");
-  const aujourdHui = new Date().toISOString().slice(0, 10);
+  const aujourdHui = jourLocal(new Date());
   const [payeLe, setPayeLe] = useState(aujourdHui);
   /** Le règlement d'une seule pièce attend son justificatif : la feuille s'ouvre avant le bilan. */
   const [aJoindre, setAJoindre] = useState<{
@@ -80,13 +82,10 @@ export function ReglementDuLot({
   const moyens = useQuery({
     queryKey: ["moyens-de-paiement", pme.packId, locale],
     enabled: !!pme.packId,
-    queryFn: () =>
-      office().referential.moyensDePaiement(
-        pme.packId!,
-        locale,
-        new Date().toISOString().slice(0, 10),
-      ),
+    queryFn: () => office().referential.moyensDePaiement(pme.packId!, locale, aujourdHui),
   });
+  // Sans le pack du pays, la liste des moyens ne part pas : son échec est aussi le nôtre.
+  const pack = usePackDuPays();
   const moyen = (moyens.data ?? []).find((m) => m.code === code) ?? null;
   const payees = pieces.filter((p) => !pasPayees.has(p.id));
   const dit = reference.trim();
@@ -178,6 +177,7 @@ export function ReglementDuLot({
 
       {oui ? (
         <>
+          <LectureEnEchec lectures={[pack, moyens]} ou={OU} surface="societe" />
           <div className="c-puces" role="group" aria-label={t("pme.paiement.moyen")}>
             {(moyens.data ?? [])
               .filter((m) => m.code !== NON_PAYE)
@@ -271,7 +271,8 @@ export function ReglementDuLot({
             </div>
           ) : null}
           <div className="go">
-            {manque ? (
+            {/* On ne demande de choisir que parmi des moyens montrés. */}
+            {manque && moyens.data ? (
               <p role="status" className="text-[13px] text-text-2">
                 {t(manque)}
               </p>

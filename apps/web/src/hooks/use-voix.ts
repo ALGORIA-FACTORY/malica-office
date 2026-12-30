@@ -27,11 +27,25 @@ interface Dictee {
   continuous: boolean;
   onresult: ((e: EvenementDeDictee) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: { readonly error?: string }) => void) | null;
   start: () => void;
   stop: () => void;
   abort: () => void;
 }
+/** Pourquoi la dictée s'est arrêtée sans rien donner. */
+export type PanneDeDictee = "refus" | "sansMicro" | "reseau" | "silence" | "echec";
+
+/**
+ * Les codes du navigateur (`SpeechRecognitionErrorEvent.error`). `service-not-allowed` n'est pas ici :
+ * c'est la dictée que l'appareil refuse, pas le micro ; elle se dit comme une panne ordinaire.
+ */
+const PANNES: Readonly<Record<string, PanneDeDictee>> = {
+  "not-allowed": "refus",
+  "audio-capture": "sansMicro",
+  network: "reseau",
+  "no-speech": "silence",
+};
+
 type ConstructeurDeDictee = new () => Dictee;
 
 function constructeur(): ConstructeurDeDictee | null {
@@ -53,6 +67,7 @@ function langueParlee(locale: string): string {
 export function useVoix(locale: string) {
   const [ecoute, setEcoute] = useState(false);
   const [entendu, setEntendu] = useState("");
+  const [panne, setPanne] = useState<PanneDeDictee | null>(null);
   const [parle, setParle] = useState(false);
   const dictee = useRef<Dictee | null>(null);
   const [disponible, setDisponible] = useState(false);
@@ -77,17 +92,30 @@ export function useVoix(locale: string) {
     d.lang = langueParlee(locale);
     d.interimResults = true;
     d.continuous = false;
+    let quelqueChose = false;
+    // Une dictée remplacée ou abandonnée se termine après coup : elle ne parle plus pour l'écran.
+    const finir = (raison: PanneDeDictee) => {
+      if (dictee.current !== d) return;
+      setEcoute(false);
+      if (!quelqueChose) setPanne((deja) => deja ?? raison);
+    };
     d.onresult = (e) => {
       let texte = "";
       for (let i = 0; i < e.results.length; i += 1) texte += e.results[i]![0].transcript;
+      quelqueChose = texte.trim() !== "";
       setEntendu(texte);
     };
-    d.onend = () => setEcoute(false);
-    d.onerror = () => setEcoute(false);
+    d.onend = () => finir("silence");
+    d.onerror = (e) => finir(PANNES[e.error ?? ""] ?? "echec");
     dictee.current = d;
     setEntendu("");
+    setPanne(null);
     setEcoute(true);
-    d.start();
+    try {
+      d.start();
+    } catch {
+      finir("echec");
+    }
   }, [locale]);
 
   /** Arrêter d'écouter ; ce qui a été entendu reste dans `entendu`. */
@@ -97,9 +125,12 @@ export function useVoix(locale: string) {
   }, []);
 
   const annuler = useCallback(() => {
-    dictee.current?.abort();
+    const d = dictee.current;
+    dictee.current = null;
+    d?.abort();
     setEcoute(false);
     setEntendu("");
+    setPanne(null);
   }, []);
 
   /** Lire une réponse à voix haute, si l'appareil sait le faire. */
@@ -123,5 +154,5 @@ export function useVoix(locale: string) {
     setParle(false);
   }, []);
 
-  return { disponible, ecoute, entendu, parle, ecouter, arreter, annuler, lire, taire };
+  return { disponible, ecoute, entendu, panne, parle, ecouter, arreter, annuler, lire, taire };
 }

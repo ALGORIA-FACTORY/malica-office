@@ -23,6 +23,14 @@ const pastille = (locale: string) => {
   const page = renderToStaticMarkup(
     createElement(EcheancesProches, {
       echeances: [{ tenantId: "t", label: "TVA", dueDate: "2027-01-15" }] as never,
+      lecture: {
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+        data: [],
+        error: null,
+        refetch: vi.fn(),
+      },
       nomDuClient: () => "Client",
     }),
   );

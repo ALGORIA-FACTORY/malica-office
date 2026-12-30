@@ -18,10 +18,13 @@ export const CHIFFRES_PV: Record<string, MessageKey> = {
   retourneesDuMois: "cab.pv.chiffre.retourneesDuMois",
   echeances: "cab.pv.chiffre.echeances",
 };
-export const SOURCES_PV: Record<string, MessageKey> = {
+const SOURCES_PV: Record<string, MessageKey> = {
   pnl: "cab.pv.source.pnl",
   tva: "cab.pv.source.tva",
   declaration: "cab.pv.source.declaration",
   file: "cab.pv.source.file",
   calendrier: "cab.pv.source.calendrier",
 };
+/** La source d'un chiffre, en mots : une source que l'écran ne connaît pas vient du dossier, sans montrer son code. */
+export const sourceDuChiffre = (source: string): MessageKey =>
+  SOURCES_PV[source] ?? "cab.pv.source.dossier";

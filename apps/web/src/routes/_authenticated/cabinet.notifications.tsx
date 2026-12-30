@@ -18,7 +18,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { EmptyState, MalicaNote, SectionTitle, EnTeteCabinet } from "@/components/malica/office-ui";
+import { useHorlogeDuCabinet } from "@/hooks/use-horloge-du-cabinet";
 import { useNotificationsDuCabinet } from "@/hooks/use-notifications-du-cabinet";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -53,6 +55,8 @@ export const Route = createFileRoute("/_authenticated/cabinet/notifications")({
   }),
   component: CabinetNotifications,
 });
+
+const OU = "routes/_authenticated/cabinet.notifications";
 
 function CabinetNotifications() {
   const { t, locale } = useI18n();
@@ -90,19 +94,27 @@ function CabinetNotifications() {
     texteDuPayload(n, "client") ??
     "—";
 
-  // Groupées par jour, les plus récentes d'abord.
+  const aFaire = nonLues.filter((n) => ATTEND_LE_CABINET.has(n.kind));
+  // Ce qui n'est pas « À traiter » : le bouton les compte, et ce sont elles qu'il ouvre.
+  const informations = useMemo(
+    () => liste.filter((n) => n.readAt || !ATTEND_LE_CABINET.has(n.kind)),
+    [liste],
+  );
+  const horloge = useHorlogeDuCabinet(org.id);
+
+  // Groupées par jour de la comptabilité, les plus récentes d'abord.
   const parJour = useMemo(() => {
     const groupes = new Map<string, Notification[]>();
-    for (const n of [...liste].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-      const jour = n.createdAt.slice(0, 10);
+    for (const n of [...informations].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+      const jour = horloge.jour(new Date(n.createdAt));
       groupes.set(jour, [...(groupes.get(jour) ?? []), n]);
     }
     return [...groupes.entries()];
-  }, [liste]);
+  }, [informations, horloge]);
 
   // Un titre de section ouvre une phrase : « Mercredi 4 novembre », pas
-  // « mercredi 4 novembre ». Le jour est une date UTC (`createdAt` tronqué) :
-  // il se formate en UTC, sans quoi un fuseau à l'ouest de Greenwich lirait la veille.
+  // « mercredi 4 novembre ». Le jour est une date sans fuseau : il se formate
+  // en UTC, sans quoi un poste à l'ouest de Greenwich lirait la veille.
   const jourLisible = (iso: string) =>
     enDebutDePhrase(
       new Intl.DateTimeFormat(locale, {
@@ -113,8 +125,6 @@ function CabinetNotifications() {
       }).format(new Date(`${iso}T00:00:00Z`)),
       locale,
     );
-  const heureLisible = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
   const ligneDe = (n: Notification) => {
     const piece = pieceDe(n);
@@ -136,7 +146,7 @@ function CabinetNotifications() {
         <span className="min-w-0 flex-1">
           <span className="block text-[13.5px]">{t(phraseDeLaNotification(n))}</span>
           <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-            {nomDuClient(n)} · <span className="num">{heureLisible(n.createdAt)}</span>
+            {nomDuClient(n)} · <span className="num">{horloge.heure(new Date(n.createdAt))}</span>
           </span>
           {texteDuPayload(n, "motif") ? (
             <span className="mt-1 block text-[12px] text-text-2">
@@ -181,7 +191,6 @@ function CabinetNotifications() {
       </li>
     );
   };
-  const aFaire = nonLues.filter((n) => ATTEND_LE_CABINET.has(n.kind));
   const groupesAFaire = [
     ...aFaire
       .reduce((m, n) => {
@@ -190,8 +199,8 @@ function CabinetNotifications() {
       }, new Map<string, Notification[]>())
       .entries(),
   ].sort((a, b) => b[1].length - a[1].length);
-  const informations = liste.length - aFaire.length;
 
+  const lues = notifications.data !== undefined;
   const erreur = marquer.error ?? toutMarquer.error;
 
   return (
@@ -201,9 +210,11 @@ function CabinetNotifications() {
           <>
             {/* « En attente » compte ce qui attend la comptabilité — la liste « À
                 traiter » —, pas les simples informations non lues (8 novembre). */}
-            {aFaire.length > 0
-              ? t("cab.notif.kicker.attente", { n: aFaire.length })
-              : t("cab.notif.kicker.rien")}
+            {!lues
+              ? null
+              : aFaire.length > 0
+                ? t("cab.notif.kicker.attente", { n: aFaire.length })
+                : t("cab.notif.kicker.rien")}
           </>
         }
         titre={<>{t("cab.nav.notifications")}</>}
@@ -231,13 +242,14 @@ function CabinetNotifications() {
 
       {erreur ? (
         <p className="text-[12.5px] text-signal-warn">
-          {texteDeLErreur(erreur, "routes/_authenticated/cabinet.notifications", t("common.error"))}
+          {texteDeLErreur(erreur, OU, t("common.error"))}
         </p>
       ) : null}
 
-      {notifications.isPending ? (
+      <LectureEnEchec lectures={[clients, notifications]} ou={OU} surface="comptabilite" />
+      {clients.isLoading || notifications.isLoading ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-      ) : liste.length === 0 ? (
+      ) : !lues ? null : liste.length === 0 ? (
         <EmptyState>{t("cab.notif.vide")}</EmptyState>
       ) : (
         <>
@@ -277,7 +289,7 @@ function CabinetNotifications() {
               ))}
             </section>
           ) : null}
-          {informations > 0 ? (
+          {informations.length > 0 ? (
             <button
               type="button"
               aria-expanded={infosOuvertes}
@@ -285,7 +297,7 @@ function CabinetNotifications() {
               className="min-h-[48px] text-[14px] font-semibold underline-offset-4 hover:underline"
             >
               {t(infosOuvertes ? "cab.notif.infos.masquer" : "cab.notif.infos.voir", {
-                count: informations,
+                count: informations.length,
               })}
             </button>
           ) : null}

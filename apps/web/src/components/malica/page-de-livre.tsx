@@ -4,7 +4,7 @@
  *
  * Rien de métier ici : chaque page donne ses colonnes, ses lignes et ce que fait un clic.
  */
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Users } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { useSuperposition } from "@/hooks/use-superposition";
@@ -22,23 +22,33 @@ function initiales(nom: string): string {
   );
 }
 
-/** Le dossier courant, choisi dans la liste des clients : une puce à initiales, un menu. */
+/**
+ * Le dossier courant, choisi dans la liste des clients : une puce à initiales, un menu. Une vue de
+ * portefeuille y ajoute « Tous les clients », en tête et par défaut (`onTous`).
+ */
 export function ChoixDuDossier({
   clients,
   courant,
   onChoisir,
+  onTous,
 }: {
   clients: ReadonlyArray<{ id: string; nom: string }>;
   courant: string | null;
   onChoisir: (id: string) => void;
+  onTous?: () => void;
 }) {
   const { t } = useI18n();
   const [ouvert, setOuvert] = useState(false);
   const menu = useRef<HTMLDivElement | null>(null);
   const fermer = useCallback(() => setOuvert(false), []);
   useSuperposition(ouvert, fermer, menu);
-  const choisi = clients.find((c) => c.id === courant) ?? clients[0] ?? null;
-  if (!choisi) return null;
+  if (!clients[0]) return null;
+  const choisi = clients.find((c) => c.id === courant) ?? (onTous ? null : clients[0]);
+  const nom = choisi?.nom ?? t("cab.equipe.tousLesClients");
+  const options = [
+    ...(onTous ? [{ id: null, nom: t("cab.equipe.tousLesClients"), choisir: onTous }] : []),
+    ...clients.map((c) => ({ ...c, choisir: () => onChoisir(c.id) })),
+  ];
   return (
     <div className="cb-choix-dossier">
       <button
@@ -50,26 +60,28 @@ export function ChoixDuDossier({
         className="cb-choix-dossier-puce"
       >
         <span aria-hidden className="cb-initiales">
-          {initiales(choisi.nom)}
+          {choisi ? initiales(nom) : <Users className="h-3.5 w-3.5" />}
         </span>
-        <span className="truncate">{choisi.nom}</span>
+        <span className="truncate">{nom}</span>
         <ChevronDown className="h-3.5 w-3.5 flex-none" aria-hidden />
       </button>
       {ouvert ? (
         <div ref={menu} role="menu" className="cb-choix-dossier-menu">
-          {clients.map((c) => (
+          {options.map((c) => (
             <button
-              key={c.id}
+              key={c.id ?? ""}
               type="button"
               role="menuitemradio"
-              aria-checked={c.id === choisi.id}
+              aria-checked={c.id === (choisi?.id ?? null)}
               onClick={() => {
-                onChoisir(c.id);
+                c.choisir();
                 setOuvert(false);
               }}
             >
               <span className="truncate">{c.nom}</span>
-              {c.id === choisi.id ? <Check className="h-4 w-4 flex-none" aria-hidden /> : null}
+              {c.id === (choisi?.id ?? null) ? (
+                <Check className="h-4 w-4 flex-none" aria-hidden />
+              ) : null}
             </button>
           ))}
         </div>

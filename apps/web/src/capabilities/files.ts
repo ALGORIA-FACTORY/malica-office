@@ -44,6 +44,8 @@ export interface PickedFile {
    * que la caméra a déjà refusées si elles étaient mauvaises.
    */
   defauts?: readonly DefautDePhoto[];
+  /** La clé de sa future pièce, si la photo est déjà gardée sur l'appareil (`photosEnAttente`). */
+  cle?: string;
 }
 
 const IMAGE_ACCEPT = "image/*";

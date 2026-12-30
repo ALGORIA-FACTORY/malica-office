@@ -305,9 +305,7 @@ async function avecStatuts(
   if (documents.length === 0) return documents;
   const ids = documents.map((d) => d.id);
   const { rows } = await db.query<Record<string, unknown>>(
-    `select p.id, ${COLONNES_DU_SUIVI}
-       from unnest($1::uuid[]) as p(id)
-       cross join lateral app.suivi_de_la_piece(p.id) s`,
+    `select s.piece_id as id, ${COLONNES_DU_SUIVI} from app.suivis_des_pieces($1::uuid[]) s`,
     [ids],
   );
   const comptabilisees = await piecesComptabilisees(db, cabinetId, ids);

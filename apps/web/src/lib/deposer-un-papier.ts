@@ -33,7 +33,7 @@ export function deposerUnPapier(
 ): Promise<string> {
   return vidage().deposer(
     {
-      cle: files.newIdempotencyKey(),
+      cle: pris.cle ?? files.newIdempotencyKey(),
       tenantId: p.tenantId,
       entityId: p.entityId,
       source: pris.source,

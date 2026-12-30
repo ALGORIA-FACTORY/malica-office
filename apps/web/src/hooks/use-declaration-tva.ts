@@ -68,15 +68,15 @@ export function useDeclarationsTva(
 }
 
 /**
- * Vrai si la lecture a échoué après ses reprises : l'accueil sort alors de son
- * attente neutre au lieu d'attendre une donnée qui ne viendra pas (revue de
- * #222). Même clé que `useDeclarationsTva` : aucune requête de plus.
+ * La lecture elle-même : en échec, l'accueil sort de son attente neutre au lieu
+ * d'attendre une donnée qui ne viendra pas (revue de #222), le dit et la relance.
+ * Même clé que `useDeclarationsTva` : aucune requête de plus.
  */
-export function useDeclarationsTvaEnEchec(
+export function useLectureDesDeclarationsTva(
   packId: string | null | undefined,
   dossierId: string | null | undefined,
   jours: readonly string[],
-): boolean {
+) {
   const { locale } = useI18n();
-  return useQuery(serie(packId, dossierId, jours, locale)).isError;
+  return useQuery(serie(packId, dossierId, jours, locale));
 }

@@ -574,6 +574,71 @@ describe("la matrice des droits", { skip: !BASE_CONFIGUREE }, () => {
     assert.equal(await vis(id), null);
   });
 
+  it("7 · Avant un accord — la file dit au comptable si la pièce demandée est au journal", async () => {
+    const enFile = async (id: string) =>
+      (
+        (await s.fait("expert", "supervision.queue", s.cabinet)) as Array<{
+          pieceId: string;
+          ecritureId: string | null;
+          demandeEnAttente: string | null;
+        }>
+      ).find((p) => p.pieceId === id);
+    const recue = await chezLeComptable();
+    await s.fait("amel", "collab.demanderSurPiece", recue, "rappel");
+    assert.equal((await enFile(recue))?.demandeEnAttente, "rappel");
+    assert.equal((await enFile(recue))?.ecritureId, null, "rien au journal");
+
+    const prise = await chezLeComptable();
+    const ecriture = await s.priseEnCharge(prise);
+    await s.fait("amel", "collab.demanderSurPiece", prise, "rappel");
+    assert.equal((await enFile(prise))?.demandeEnAttente, "rappel");
+    assert.equal((await enFile(prise))?.ecritureId, ecriture, "l'écriture qu'un accord annulerait");
+  });
+
+  it("7 · Un règlement ne s'inscrit pas sous un rappel ; inscrit sous une suppression demandée, il fait refuser l'accord et rien ne change", async () => {
+    const id = await chezLeComptable();
+    // Ce que l'analyse a tranché : le total que le règlement solde.
+    await s.admin.query(
+      `insert into capture.analyses
+         (tenant_id, piece_id, extraction_id, pack_version_id, normalisation, controles, verdict, motifs)
+       select x.tenant_id, x.piece_id, x.id, $2,
+              '{"etat":"tranche","montants":{"ttc":100000,"tva":null}}'::jsonb,
+              '[{"controle":"essai","ok":true}]'::jsonb, 'à comptabiliser', '[{"motif":"essai"}]'::jsonb
+         from capture.extractions x where x.piece_id = $1`,
+      [id, s.pack],
+    );
+    await s.priseEnCharge(id);
+    const paiement = await s.fait("amel", "capture.enregistrerPaiement", {
+      pieceId: id,
+      packId: s.pack,
+      moyenCode: "especes",
+      montantMineur: 100000,
+      devise: "TND",
+      payeLe: "2026-10-03",
+    });
+    const inscrire = () => s.fait("expert", "office.inscrireLeReglement", paiement);
+    await s.fait("amel", "collab.demanderSurPiece", id, "rappel");
+    await assert.rejects(inscrire(), /refus\.piece\.rappelEnAttente/);
+    await s.fait("expert", "collab.repondreSurPiece", id, "rappel", false, "Pièce conservée.");
+
+    // Demandée avant que le règlement s'inscrive : après, la demande elle-même est refusée.
+    await s.fait("amel", "collab.demanderSurPiece", id, "suppression", "Pièce en double.");
+    await inscrire();
+    const vivantes = async () =>
+      (
+        await s.admin.query(
+          `select 1 from socle.ecritures where piece_id = $1 and app.ecriture_vivante(id)`,
+          [id],
+        )
+      ).rows.length;
+    assert.equal(await vivantes(), 2);
+    await assert.rejects(
+      s.fait("expert", "collab.repondreSurPiece", id, "suppression", true, null),
+      /refus\.suppression\.engagee/,
+    );
+    assert.equal(await vivantes(), 2, "rien n'est contre-passé");
+  });
+
   it("7 · Après un accord — récupérer : dans la société ; supprimer : effacée, ou archivée si prise en charge (contre-passation)", async () => {
     const prise = await chezLeComptable();
     const ecriture = await s.priseEnCharge(prise);

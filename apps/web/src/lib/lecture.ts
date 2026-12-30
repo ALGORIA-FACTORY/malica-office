@@ -292,6 +292,8 @@ export function avancementDeLaListe(liste: ReadonlyArray<LigneDeLaListe>) {
  * ordre » seulement quand rien n'attend la personne.
  */
 export function etatDeLAccueil(a: {
+  /** Faux : la liste des pièces n'est pas lue, et rien ne se dit d'elle (ni « rien encore »). */
+  piecesLues?: boolean;
   avancement: number | null;
   enAttente: number;
   retournees: number;
@@ -307,6 +309,7 @@ export function etatDeLAccueil(a: {
   /** Les pièces déposées que Malica n'a pas encore lues (recette Play du 7 décembre 2026). */
   documentsNonLus?: number;
 }):
+  | "pieces_a_lire"
   | "vide"
   | "a_regler"
   | "a_envoyer"
@@ -316,6 +319,7 @@ export function etatDeLAccueil(a: {
   | "en_lecture"
   | "echeances_a_lire"
   | "en_ordre" {
+  if (a.piecesLues === false) return "pieces_a_lire";
   if (a.avancement === null) return "vide";
   if (a.retournees > 0) return "a_regler";
   if (a.enAttente > 0) return "a_envoyer";

@@ -2,10 +2,15 @@
 import { MESSAGES } from "@malica/socle/messages";
 import { expect, it } from "vitest";
 
-import { CHIFFRES_PV, SOURCES_PV } from "@/lib/pv-chiffres";
+import { CHIFFRES_PV, sourceDuChiffre } from "@/lib/pv-chiffres";
 
 it("chaque chiffre et chaque source du PV a son mot à l'écran", () => {
   const cles = (prefixe: string) => Object.keys(MESSAGES.fr).filter((c) => c.startsWith(prefixe));
   expect(Object.values(CHIFFRES_PV).sort()).toEqual(cles("cab.pv.chiffre.").sort());
-  expect(Object.values(SOURCES_PV).sort()).toEqual(cles("cab.pv.source.").sort());
+  for (const cle of cles("cab.pv.source."))
+    expect(sourceDuChiffre(cle.replace("cab.pv.source.", ""))).toBe(cle);
+});
+
+it("une source inconnue se dit en mots, jamais par son code", () => {
+  expect(sourceDuChiffre("collab.stats")).toBe("cab.pv.source.dossier");
 });

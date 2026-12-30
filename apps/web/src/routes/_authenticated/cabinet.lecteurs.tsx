@@ -51,6 +51,7 @@ import { ClientPicker } from "@/components/malica/ClientPicker";
 import { Aide } from "@/components/malica/aide";
 import { EnteteDesReglages } from "@/components/malica/entete-des-reglages";
 import { FenetreDuGeste } from "@/components/malica/fenetre-du-geste";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { ListeDeReglages } from "@/components/malica/liste-de-reglages";
 import type { TonDuLivre } from "@/components/malica/page-de-livre";
 import { ecrireDossierCourant, useDossierCourant } from "@/components/malica/dossier-courant";
@@ -285,6 +286,14 @@ function CabinetLecteurs() {
     volet?.format !== undefined
       ? ((formats.data?.formats ?? []).find((f) => f.signatureCle === volet.format) ?? null)
       : null;
+  // Une rubrique est lue quand sa lecture a réussi, ou qu'il n'y a aucun client à lire.
+  const aucunClient = clients.isSuccess && !client;
+  const attente = (rubrique: { data?: unknown; isLoading: boolean }) =>
+    aucunClient || rubrique.data !== undefined
+      ? null
+      : clients.isLoading || rubrique.isLoading
+        ? "encours"
+        : "echec";
   const nombre = (n: number) => new Intl.NumberFormat(locale).format(n);
 
   return (
@@ -306,12 +315,14 @@ function CabinetLecteurs() {
         }
       />
       <p className="cb-note">{t("cab.lecteurs.lede")}</p>
+      <LectureEnEchec lectures={[clients]} ou={OU} surface="comptabilite" />
 
-      {client && recettes.isPending ? (
+      <LectureEnEchec lectures={[recettes]} ou={OU} surface="comptabilite" />
+      {attente(recettes) === "encours" ? (
         <p role="status" className="cb-note">
           {t("common.loading")}
         </p>
-      ) : versions.length === 0 ? (
+      ) : attente(recettes) === "echec" ? null : versions.length === 0 ? (
         <p className="cb-vide">{t("cab.lecteurs.vide")}</p>
       ) : (
         <ListeDeReglages
@@ -352,11 +363,12 @@ function CabinetLecteurs() {
           ]}
         />
       </p>
-      {client && formats.isPending ? (
+      <LectureEnEchec lectures={[formats]} ou={OU} surface="comptabilite" />
+      {attente(formats) === "encours" ? (
         <p role="status" className="cb-note">
           {t("common.loading")}
         </p>
-      ) : (formats.data?.formats.length ?? 0) === 0 ? (
+      ) : attente(formats) === "echec" ? null : (formats.data?.formats.length ?? 0) === 0 ? (
         <p className="cb-vide">{t("cab.lecteurs.formats.vide")}</p>
       ) : (
         <ListeDeReglages
@@ -399,11 +411,12 @@ function CabinetLecteurs() {
           paragraphes={[{ texte: t("cab.lecteurs.derives.doctrine") }]}
         />
       </p>
-      {client && derives.isPending ? (
+      <LectureEnEchec lectures={[derives]} ou={OU} surface="comptabilite" />
+      {attente(derives) === "encours" ? (
         <p role="status" className="cb-note">
           {t("common.loading")}
         </p>
-      ) : (derives.data ?? []).length === 0 ? (
+      ) : attente(derives) === "echec" ? null : (derives.data ?? []).length === 0 ? (
         <p className="cb-vide">{t("cab.lecteurs.derives.vide")}</p>
       ) : (
         <ListeDeReglages
@@ -632,9 +645,12 @@ function CarteDeRecette({ tenantId, version }: { tenantId: string; version: Rece
         {/* ---- la dernière décision : qui a tranché, et pourquoi */}
         <div>
           <p className={LABEL}>{t("cab.lecteurs.decision")}</p>
+          <LectureEnEchec lectures={[decisions]} ou={OU} surface="comptabilite" />
           <p className="mt-1 text-[12.5px] leading-[1.5]">
-            {decisions.isPending
-              ? t("common.loading")
+            {decisions.data === undefined
+              ? decisions.isLoading
+                ? t("common.loading")
+                : null
               : derniere
                 ? `${t(MOT_DE_L_ETAT[derniere.etat])} — ${derniere.motif}`
                 : t("cab.lecteurs.decision.aucune")}

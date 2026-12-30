@@ -59,6 +59,7 @@ const DOSSIERS = CODES.map((code) => ({
 }));
 vi.mock("@/hooks/use-dossiers", () => ({
   useDossiers: () => ({
+    lectures: [],
     dossiers: DOSSIERS,
     types: CODES.map((c) => ({ code: `type_${c}`, dossier: c, dossierSiVente: null })),
     pret: true,

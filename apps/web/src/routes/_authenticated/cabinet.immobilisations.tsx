@@ -196,7 +196,7 @@ function CabinetImmobilisations() {
   const basculer = (v: Volet) => setVolets((s) => ({ ...s, [v]: !s[v] }));
 
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
-  const { clients: rows, dossier } = useDossierDesLivres();
+  const { clients: rows, dossier, lecture: lectureDesClients } = useDossierDesLivres();
   const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
   /** « Céder » : la liste des biens en service, pour choisir lequel sort. */
   const [choixDeSortie, setChoixDeSortie] = useState(false);
@@ -859,11 +859,18 @@ function CabinetImmobilisations() {
         }
       />
 
-      {rows.length === 0 ? (
+      <LectureEnEchec
+        lectures={[lectureDesClients, pack, params, assets, ...livresDuBien]}
+        ou={OU}
+      />
+      {lectureDesClients.isPending ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : !lectureDesClients.data ? null : rows.length === 0 ? (
         <p className="cb-vide">{t("cab.clients.empty")}</p>
       ) : (
         <>
-          <LectureEnEchec lectures={[pack, params, assets, ...livresDuBien]} ou={OU} />
           {error && !asset && !form ? (
             <p className="text-[13px] text-signal-stop" role="alert">
               {error}
@@ -876,7 +883,11 @@ function CabinetImmobilisations() {
 
           <TuilesDuLivre
             tuiles={[
-              { cle: "biens", intitule: t("cab.immo.kpi.biens"), valeur: enService.length },
+              {
+                cle: "biens",
+                intitule: t("cab.immo.kpi.biens"),
+                valeur: assets.data ? enService.length : "—",
+              },
               {
                 cle: "vb",
                 intitule: t("cab.immo.vb"),
