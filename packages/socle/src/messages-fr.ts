@@ -7215,6 +7215,7 @@ export const fr = {
   "facture.pdf.reglee": "Réglée le {date} par {moyen}.",
   "facture.pdf.reglee.ref": "Réglée le {date} par {moyen}, réf. {reference}.",
   "facture.pdf.moyen.carte": "carte bancaire",
+  "facture.pdf.moyen.portefeuille": "portefeuille mobile",
   "facture.pdf.moyen.compensation": "compensation avec un avoir",
   "facture.pdf.moyen.virement": "virement",
   "facture.pdf.moyen.cheque": "chèque",

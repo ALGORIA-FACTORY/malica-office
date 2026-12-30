@@ -7260,6 +7260,7 @@ export const ar: DictArabe = {
   "facture.pdf.reglee": "دُفعت يوم {date} عن طريق {moyen}.",
   "facture.pdf.reglee.ref": "دُفعت يوم {date} عن طريق {moyen}، المرجع {reference}.",
   "facture.pdf.moyen.carte": "البطاقة البنكية",
+  "facture.pdf.moyen.portefeuille": "المحفظة الإلكترونية",
   "facture.pdf.moyen.compensation": "المقاصّة مع إشعار دائن",
   "facture.pdf.moyen.virement": "التحويل البنكي",
   "facture.pdf.moyen.cheque": "الشيك",
