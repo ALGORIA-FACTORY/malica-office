@@ -1354,10 +1354,46 @@ export const tour = {
   },
 
   /** La seconde personne valide la demande d'avoir d'une autre (double validation ouverte). */
-  async validerAvoir(db: Requete, demandeId: string) {
-    const { rows } = await db.query<{ r: unknown }>(`select plateforme.avoir_valider($1) as r`, [
-      saisie(Id, demandeId),
-    ]);
+  async validerAvoir(db: Requete, demandeId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.avoir_valider($1, $2) as r`,
+      [saisie(Id, demandeId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Refuser la demande d'avoir d'un autre, ou retirer la sienne. */
+  async refuserAvoir(db: Requete, demandeId: string, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.avoir_refuser($1, $2) as r`,
+      [saisie(Id, demandeId), saisie(Motif, motif)],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Les demandes d'avoir ouvertes, avec ce qu'un second opérateur doit savoir pour trancher. */
+  async avoirsAValider(db: Requete) {
+    const { rows } = await db.query(
+      `select demande_id, facture, societe, raison, suite, arret_le::text, demandee_par,
+              demandee_par_moi
+         from plateforme.avoirs_a_valider_lire()`,
+    );
+    return rows;
+  },
+
+  /** À partir de quel montant un avoir attend un second opérateur. */
+  async secondePersonne(db: Requete) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.seconde_personne_lire() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  async reglerSecondePersonne(db: Requete, des: string | null, motif: string) {
+    const { rows } = await db.query<{ r: unknown }>(
+      `select plateforme.seconde_personne_regler($1::numeric, $2) as r`,
+      [saisie(Montant.nullable(), des), saisie(Motif, motif)],
+    );
     return rows[0]!.r;
   },
 

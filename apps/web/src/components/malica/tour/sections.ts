@@ -95,6 +95,7 @@ import {
   LaQualiteDesReponses,
   LesControlesAutomatiques,
 } from "./juger-les-reponses";
+import { LaSecondePersonne } from "./seconde-personne";
 import { LeTimbreADeclarer } from "./timbre-a-declarer";
 
 /** Une section de réglage : son libellé de menu, son icône, ses cartes. */
@@ -124,6 +125,7 @@ export const SECTIONS = {
     icone: FileText,
     cartes: [
       ReglerLesFactures,
+      LaSecondePersonne,
       LesRelevesAEncaisser,
       LesFacturesEmises,
       LesSoldesCrediteurs,

@@ -48,6 +48,8 @@ import {
   montantTape,
   useRetour,
 } from "./commun";
+import { CLE_DE_LA_LISTE } from "./a-traiter";
+import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
 import { LaFactureCorrigee } from "./facture-corrigee";
 import {
   SANS_CORRECTION,
@@ -404,6 +406,8 @@ export function LesFacturesEmises() {
         qc.invalidateQueries({ queryKey: ["tour-factures-emises"] }),
         qc.invalidateQueries({ queryKey: ["tour-soldes-crediteurs"] }),
         qc.invalidateQueries({ queryKey: CLE_DU_TIMBRE }),
+        qc.invalidateQueries({ queryKey: CLE_DU_COMPTEUR }),
+        qc.invalidateQueries({ queryKey: CLE_DE_LA_LISTE }),
       ]);
     },
     onError: echec,

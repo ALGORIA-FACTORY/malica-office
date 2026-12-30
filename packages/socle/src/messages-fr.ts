@@ -3871,6 +3871,9 @@ export const fr = {
     "La société de cette facture est introuvable : l’avoir ne peut pas être tracé.",
   "refus.avoir.demande_introuvable": "Cette demande d’avoir est introuvable.",
   "refus.avoir.demande_deja_validee": "Cette demande d’avoir est déjà validée.",
+  "refus.avoir.demande_deja_refusee": "Cette demande d’avoir est déjà refusée ou retirée.",
+  "refus.avoir.un_seul_operateur":
+    "Il faut au moins deux opérateurs dans la tour pour demander une seconde validation.",
   "refus.avoir.validation_par_un_autre":
     "La double validation demande une seconde personne : vous ne pouvez pas valider votre propre demande.",
   "refus.remplacement.sans_periode":
@@ -6789,6 +6792,13 @@ export const fr = {
   "tour.timbre.a_regulariser": "{count} avoirs émis sans timbre, à régulariser : {montant}",
   "tour.timbre.a_regulariser#one": "{count} avoir émis sans timbre, à régulariser : {montant}",
   "tour.timbre.a_regulariser#other": "{count} avoirs émis sans timbre, à régulariser : {montant}",
+  "tour.seconde.titre": "Seconde personne pour les avoirs",
+  "tour.seconde.aide":
+    "À partir du montant choisi, un avoir demandé par un opérateur attend la validation d’un autre. Vide : jamais.",
+  "tour.seconde.des": "À partir de (montant HT)",
+  "tour.seconde.seul":
+    "Il faut au moins deux opérateurs dans la tour. Vous êtes seul pour l’instant.",
+  "tour.seconde.fait": "Réglage enregistré.",
   "tour.soldes.titre": "Soldes créditeurs",
   "tour.soldes.aide":
     "L'argent reçu et pas encore imputé à une facture : un paiement plus grand que sa facture, un lien payé deux fois, un acompte d'avant. Celui d'une société se déduit de lui-même de sa facture suivante. Un solde que rien n'attend se rembourse à la banque ou chez le prestataire, puis s'inscrit ici.",
@@ -9166,6 +9176,25 @@ export const fr = {
   "tour.atraiter.famille.lien_non_constate": "Lien de paiement non constaté",
   "tour.atraiter.famille.releve_non_regle": "Relevé non réglé",
   "tour.atraiter.famille.periode_creditee": "Facture annulée, abonnement toujours ouvert",
+  "tour.atraiter.famille.avoir_a_valider": "Avoir à valider",
+  "tour.atraiter.geste.valider_l_avoir": "Valider l’avoir",
+  "tour.atraiter.geste.refuser_l_avoir": "Refuser",
+  "tour.atraiter.geste.retirer_l_avoir": "Retirer ma demande",
+  "tour.atraiter.effet.valider_l_avoir":
+    "L’avoir est émis et le client est prévenu. Il ne se reprend pas.",
+  "tour.atraiter.effet.valider_l_avoir_remplacee":
+    "L’avoir et la facture corrigée sont émis, et le client est prévenu. S’il lui reste une somme à régler, ils le sont au paiement.",
+  "tour.atraiter.avoir.facture": "Facture {numero}",
+  "tour.atraiter.avoir.facture_de": "Facture {numero}, {societe}",
+  "tour.atraiter.avoir.raison": "Raison : {raison}",
+  "tour.atraiter.avoir.suite.geste": "L’abonnement continue",
+  "tour.atraiter.avoir.suite.arret": "L’abonnement s’arrête le {date}",
+  "tour.atraiter.avoir.suite.remplacee": "L’abonnement continue, sur une facture corrigée",
+  "tour.atraiter.avoir.demande_par": "Demandé par {qui}, le {date}",
+  "tour.atraiter.avoir.demande_par_moi": "Demandé par vous, le {date}",
+  "tour.atraiter.avoir.demande_le": "Demandé le {date}",
+  "tour.atraiter.avoir.un_autre": "Un autre opérateur doit valider.",
+  "tour.atraiter.avoir.ht": "HT",
   "tour.atraiter.famille.facture_a_corriger": "Facture à corriger, règlement attendu",
   "tour.atraiter.famille.descente_refusee": "Descente d’offre refusée",
   "tour.atraiter.famille.licence_sans_tarif": "Licence sans tarif",

@@ -3756,6 +3756,10 @@ export const en: Dict = {
     "This invoice’s company cannot be found: the credit note cannot be traced.",
   "refus.avoir.demande_introuvable": "This credit note request cannot be found.",
   "refus.avoir.demande_deja_validee": "This credit note request is already validated.",
+  "refus.avoir.demande_deja_refusee":
+    "This credit note request has already been refused or withdrawn.",
+  "refus.avoir.un_seul_operateur":
+    "The tower needs at least two operators to ask for a second validation.",
   "refus.avoir.validation_par_un_autre":
     "Double validation needs a second person: you cannot validate your own request.",
   "refus.remplacement.sans_periode":
@@ -6616,6 +6620,12 @@ export const en: Dict = {
     "{count} credit note issued without stamp duty, to regularise: {montant}",
   "tour.timbre.a_regulariser#other":
     "{count} credit notes issued without stamp duty, to regularise: {montant}",
+  "tour.seconde.titre": "Second person for credit notes",
+  "tour.seconde.aide":
+    "From the chosen amount, a credit note requested by one operator waits for another to approve it. Empty: never.",
+  "tour.seconde.des": "From (amount excl. VAT)",
+  "tour.seconde.seul": "The tower needs at least two operators. You are the only one for now.",
+  "tour.seconde.fait": "Setting saved.",
   "tour.soldes.titre": "Credit balances",
   "tour.soldes.aide":
     "Money received and not yet applied to an invoice: a payment larger than its invoice, a link paid twice, an earlier deposit. A company's balance is deducted automatically from its next invoice. A balance nothing is waiting for is refunded at the bank or the provider, then recorded here.",
@@ -8884,6 +8894,25 @@ export const en: Dict = {
   "tour.atraiter.famille.lien_non_constate": "Payment link not recorded",
   "tour.atraiter.famille.releve_non_regle": "Unpaid statement",
   "tour.atraiter.famille.periode_creditee": "Invoice cancelled, subscription still open",
+  "tour.atraiter.famille.avoir_a_valider": "Credit note to approve",
+  "tour.atraiter.geste.valider_l_avoir": "Approve the credit note",
+  "tour.atraiter.geste.refuser_l_avoir": "Refuse",
+  "tour.atraiter.geste.retirer_l_avoir": "Withdraw my request",
+  "tour.atraiter.effet.valider_l_avoir":
+    "The credit note is issued and the customer is told. It cannot be undone.",
+  "tour.atraiter.effet.valider_l_avoir_remplacee":
+    "The credit note and the corrected invoice are issued, and the customer is told. If the customer still has a sum to pay, they are issued on payment.",
+  "tour.atraiter.avoir.facture": "Invoice {numero}",
+  "tour.atraiter.avoir.facture_de": "Invoice {numero}, {societe}",
+  "tour.atraiter.avoir.raison": "Reason: {raison}",
+  "tour.atraiter.avoir.suite.geste": "The subscription continues",
+  "tour.atraiter.avoir.suite.arret": "The subscription stops on {date}",
+  "tour.atraiter.avoir.suite.remplacee": "The subscription continues, on a corrected invoice",
+  "tour.atraiter.avoir.demande_par": "Requested by {qui}, on {date}",
+  "tour.atraiter.avoir.demande_par_moi": "Requested by you, on {date}",
+  "tour.atraiter.avoir.demande_le": "Requested on {date}",
+  "tour.atraiter.avoir.un_autre": "Another operator must approve.",
+  "tour.atraiter.avoir.ht": "excl. VAT",
   "tour.atraiter.famille.facture_a_corriger": "Invoice to correct, payment awaited",
   "tour.atraiter.famille.descente_refusee": "Refused downgrade",
   "tour.atraiter.famille.licence_sans_tarif": "Licence without a price",

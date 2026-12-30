@@ -18,9 +18,10 @@ import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
 import { jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
-import type { LigneATraiter } from "@malica/socle/ports/repositories";
+import type { AvoirAValider, LigneATraiter } from "@malica/socle/ports/repositories";
 import { lireUnRefus } from "@malica/socle/refus-a-dire";
 
+import { LAvoirAValider } from "./avoir-a-valider";
 import type { CleDeSection } from "./cles-des-sections";
 
 import { CLE_DU_COMPTEUR } from "./compteur-a-traiter";
@@ -36,8 +37,11 @@ import {
   useRetour,
   montantTape,
 } from "./commun";
+import { CLE_DU_TIMBRE } from "./timbre-a-declarer";
 
 export const CLE_DE_LA_LISTE = ["tour-a-traiter"] as const;
+/** Sous la clé de la liste : ce qui relit la liste relit aussi le détail des demandes d'avoir. */
+const CLE_DES_AVOIRS = [...CLE_DE_LA_LISTE, "avoirs"] as const;
 
 const FAMILLES: Record<string, MessageKey> = {
   paiement_a_regulariser: "tour.atraiter.famille.paiement_a_regulariser",
@@ -47,6 +51,7 @@ const FAMILLES: Record<string, MessageKey> = {
   releve_non_regle: "tour.atraiter.famille.releve_non_regle",
   descente_refusee: "tour.atraiter.famille.descente_refusee",
   periode_creditee: "tour.atraiter.famille.periode_creditee",
+  avoir_a_valider: "tour.atraiter.famille.avoir_a_valider",
   facture_a_corriger: "tour.atraiter.famille.facture_a_corriger",
   licence_sans_tarif: "tour.atraiter.famille.licence_sans_tarif",
   courriel_en_echec: "tour.atraiter.famille.courriel_en_echec",
@@ -129,7 +134,10 @@ type Geste =
   | "reactiver_societe"
   | "regler_verification"
   | "garder_l_abonnement"
-  | "arreter_l_abonnement";
+  | "arreter_l_abonnement"
+  | "valider_l_avoir"
+  | "refuser_l_avoir"
+  | "retirer_l_avoir";
 
 /** Ce que la porte prend en plus du motif : chaque champ a son libellé (`tour.atraiter.<champ>`). */
 type Champ =
@@ -175,6 +183,7 @@ const EFFET: Partial<Record<Geste, MessageKey>> = {
   regler_verification: "tour.atraiter.effet.regler_verification",
   garder_l_abonnement: "tour.atraiter.effet.garder_l_abonnement",
   arreter_l_abonnement: "tour.atraiter.effet.arreter_l_abonnement",
+  valider_l_avoir: "tour.atraiter.effet.valider_l_avoir",
 };
 
 /**
@@ -185,8 +194,25 @@ const GESTES_DE_LA_FAMILLE: Partial<Record<string, readonly Geste[]>> = {
   licence_sans_societe: ["suspendre", "resilier"],
 };
 
+/**
+ * Une demande d'avoir se tranche en connaissance de cause : aucun geste tant que son détail n'est pas
+ * lu. Celle d'un autre se valide ou se refuse, la sienne se retire.
+ */
+function gestesDeLAvoir(demande: AvoirAValider | undefined): Geste[] {
+  if (!demande) return [];
+  return demande.demandee_par_moi ? ["retirer_l_avoir"] : ["valider_l_avoir", "refuser_l_avoir"];
+}
+
+/** L'effet d'un geste, dit avant sa validation : une facture corrigée peut attendre le règlement. */
+function effetDe(geste: Geste, demande: AvoirAValider | undefined): MessageKey | undefined {
+  return geste === "valider_l_avoir" && demande?.suite === "remplacee"
+    ? "tour.atraiter.effet.valider_l_avoir_remplacee"
+    : EFFET[geste];
+}
+
 /** Les gestes que la porte d'une ligne offre : d'après la porte nommée par la base, jamais devinés. */
-function gestesDe(l: LigneATraiter): Geste[] {
+function gestesDe(l: LigneATraiter, demande: AvoirAValider | undefined): Geste[] {
+  if (l.porte === "plateforme.avoir_valider") return gestesDeLAvoir(demande);
   return [...gestesDeLaPorte(l), ...(GESTES_DE_LA_FAMILLE[l.famille] ?? [])];
 }
 
@@ -271,6 +297,11 @@ export function LesChosesATraiter() {
     queryKey: CLE_DE_LA_LISTE,
     queryFn: () => office().tour.aTraiter(),
   });
+  const avoirs = useQuery({
+    queryKey: CLE_DES_AVOIRS,
+    queryFn: () => office().tour.avoirsAValider(),
+    enabled: (liste.data ?? []).some((l) => l.famille === "avoir_a_valider"),
+  });
   const [ouvert, setOuvert] = useState<{ cle: string; geste: Geste } | null>(null);
   const [motif, setMotif] = useState("");
   const [v, setV] = useState<Valeurs>(VIDES);
@@ -354,6 +385,11 @@ export function LesChosesATraiter() {
           return tour.avoirSuiteDire(id, "geste", null, m);
         case "arreter_l_abonnement":
           return tour.avoirSuiteDire(id, "arret", v.arret_le, m);
+        case "valider_l_avoir":
+          return tour.validerAvoir(id, m);
+        case "refuser_l_avoir":
+        case "retirer_l_avoir":
+          return tour.refuserAvoir(id, m);
       }
     },
     onSuccess: async () => {
@@ -364,6 +400,10 @@ export function LesChosesATraiter() {
       await qc.invalidateQueries({ queryKey: CLE_DE_LA_LISTE });
       await qc.invalidateQueries({ queryKey: CLE_DU_COMPTEUR });
       await qc.invalidateQueries({ queryKey: CLE_LICENCES });
+      // Un avoir émis d'ici change ce que la section des factures montre.
+      await qc.invalidateQueries({ queryKey: ["tour-factures-emises"] });
+      await qc.invalidateQueries({ queryKey: ["tour-soldes-crediteurs"] });
+      await qc.invalidateQueries({ queryKey: CLE_DU_TIMBRE });
     },
     onError: echec,
   });
@@ -391,7 +431,7 @@ export function LesChosesATraiter() {
     <div className={CARTE} data-a-traiter>
       <h2 className={TITRE}>{t("tour.atraiter.titre")}</h2>
       <p className={TEXTE}>{t("tour.atraiter.aide")}</p>
-      <LectureEnEchec lectures={[liste]} ou={`${OU}/a-traiter`} />
+      <LectureEnEchec lectures={[liste, avoirs]} ou={`${OU}/a-traiter`} />
       {liste.isSuccess && lignes.length === 0 ? (
         <p className={TEXTE} role="status">
           {t("tour.atraiter.aucun")}
@@ -400,8 +440,13 @@ export function LesChosesATraiter() {
       <ul className="divide-y divide-border">
         {lignes.map((l) => {
           const cle = `${l.famille}:${l.objet_id}`;
-          const gestes = gestesDe(l);
+          const estUnAvoir = l.famille === "avoir_a_valider";
+          const demande = estUnAvoir
+            ? avoirs.data?.find((a) => a.demande_id === l.objet_id)
+            : undefined;
+          const gestes = gestesDe(l, demande);
           const geste = ouvert?.cle === cle ? ouvert.geste : null;
+          const effet = geste ? effetDe(geste, demande) : undefined;
           const famille = FAMILLES[l.famille];
           return (
             <li key={cle} className="py-3" data-a-traiter-ligne={l.famille}>
@@ -415,7 +460,8 @@ export function LesChosesATraiter() {
                       {t("tour.atraiter.cause")} : {dire(l.cle_du_refus)}
                     </span>
                   ) : null}
-                  {l.depuis ? (
+                  {demande ? <LAvoirAValider demande={demande} depuis={l.depuis} /> : null}
+                  {l.depuis && !demande ? (
                     <span className={`${TEXTE} block`}>
                       {t("tour.atraiter.depuis", {
                         date: jourOuInstant(l.depuis, locale, {
@@ -428,8 +474,11 @@ export function LesChosesATraiter() {
                   ) : null}
                 </span>
                 {l.montant ? (
-                  <span className="font-mono text-[13px] text-foreground" dir="ltr">
-                    {montantEtDevise(montant(l.montant, locale), l.devise ?? "")}
+                  <span className="font-mono text-[13px] text-foreground">
+                    <bdi dir="ltr">
+                      {montantEtDevise(montant(l.montant, locale), l.devise ?? "")}
+                    </bdi>
+                    {estUnAvoir ? ` ${t("tour.atraiter.avoir.ht")}` : null}
                   </span>
                 ) : null}
                 <span className="flex flex-wrap gap-2">
@@ -437,12 +486,12 @@ export function LesChosesATraiter() {
                     <Link
                       to="/tour/$section"
                       params={{ section: SECTION_DU_REGLAGE[l.famille]! }}
-                      className={`${SECONDAIRE} min-h-11`}
+                      className={`${SECONDAIRE} inline-flex min-h-11 items-center`}
                       data-regler-dans={SECTION_DU_REGLAGE[l.famille]}
                     >
                       {t("tour.atraiter.regler_dans_la_section")}
                     </Link>
-                  ) : gestes.length === 0 ? (
+                  ) : estUnAvoir && !demande ? null : gestes.length === 0 ? (
                     <span className={TEXTE}>
                       {t(
                         PORTE_AILLEURS.has(l.famille)
@@ -465,11 +514,14 @@ export function LesChosesATraiter() {
                   )}
                 </span>
               </div>
+              {demande?.demandee_par_moi ? (
+                <p className={`${TEXTE} mt-1`}>{t("tour.atraiter.avoir.un_autre")}</p>
+              ) : null}
               {geste ? (
                 <div className="mt-2 flex flex-col gap-2">
-                  {EFFET[geste] ? (
+                  {effet ? (
                     <p className="text-[13px] font-medium text-foreground" data-effet={geste}>
-                      {t(EFFET[geste])}
+                      {t(effet)}
                     </p>
                   ) : null}
                   {(CHAMPS_DU_GESTE[geste] ?? []).map((c) => (

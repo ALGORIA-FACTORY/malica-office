@@ -33,9 +33,9 @@ async function regler(db: pg.PoolClient, timbre: string) {
   await db.query("reset role");
   await db.query(
     `insert into plateforme.reglages_avoirs
-       (serie, chiffres, intitule, mention, timbre, imputation_tva, raison_min, double_validation,
+       (serie, chiffres, intitule, mention, timbre, imputation_tva, raison_min, seconde_personne_des,
         valide_des, motif, decide_le)
-     select serie, chiffres, intitule, mention, $1, imputation_tva, raison_min, double_validation,
+     select serie, chiffres, intitule, mention, $1, imputation_tva, raison_min, seconde_personne_des,
             plateforme.jour_de_la_plateforme(), 'réglage d''essai', clock_timestamp()
        from plateforme.reglages_avoirs order by valide_des desc, rang desc limit 1`,
     [timbre],

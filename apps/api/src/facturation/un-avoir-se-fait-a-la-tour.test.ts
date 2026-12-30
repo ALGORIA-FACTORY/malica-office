@@ -21,6 +21,7 @@ import type pg from "pg";
 
 import { facturation } from "../depots/facturation.ts";
 import { tour } from "../depots/tour.ts";
+import { personnesDEssai } from "../personne-d-essai.ts";
 
 import { ADMIN, aBlanc, enPersonne, passer, pool } from "./decor-d-avance.ts";
 import { enTour, refus, uneFactureEmise } from "./decor-d-un-avoir.ts";
@@ -106,7 +107,7 @@ async function reglerLesAvoirs(
   operateur: string,
   modif: Partial<{
     timbre: string;
-    double_validation: boolean;
+    seconde_personne_des: number;
     raison_min: number;
     imputation_tva: string;
   }>,
@@ -114,10 +115,10 @@ async function reglerLesAvoirs(
   await db.query("reset role");
   await db.query(
     `insert into plateforme.reglages_avoirs
-       (serie, chiffres, intitule, mention, timbre, imputation_tva, raison_min, double_validation,
+       (serie, chiffres, intitule, mention, timbre, imputation_tva, raison_min, seconde_personne_des,
         valide_des, motif, decide_par)
      select serie, chiffres, intitule, mention, coalesce($2, timbre), coalesce($3, imputation_tva),
-            coalesce($4, raison_min), coalesce($5, double_validation),
+            coalesce($4, raison_min), coalesce($5, seconde_personne_des),
             facturation.jour_de_la_plateforme(), 'réglage d''essai', $1
        from plateforme.reglages_avoirs order by valide_des desc, rang desc limit 1`,
     [
@@ -125,9 +126,18 @@ async function reglerLesAvoirs(
       modif.timbre ?? null,
       modif.imputation_tva ?? null,
       modif.raison_min ?? null,
-      modif.double_validation ?? null,
+      modif.seconde_personne_des ?? null,
     ],
   );
+}
+
+/** Un second opérateur de la tour ; rend son identité. */
+async function unAutreOperateur(db: pg.PoolClient): Promise<string> {
+  const id = randomUUID();
+  await db.query("reset role");
+  await personnesDEssai(db, id);
+  await db.query("insert into app.platform_operators (user_id) values ($1)", [id]);
+  return id;
 }
 
 describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
@@ -711,33 +721,116 @@ describe("un avoir se fait à la tour", { skip: !ADMIN }, () => {
     });
   });
 
-  describe("la double validation (paramètre, éteint par défaut)", () => {
+  describe("la seconde personne (éteinte par défaut)", () => {
     it("éteinte : l'avoir naît du premier geste", async () => {
       await aBlanc(async (db) => {
         const { s, facture } = await uneFactureEmise(db);
-        const { rows } = await db.query<{ d: boolean }>(
-          `select double_validation as d from plateforme.reglages_avoirs
+        const { rows } = await db.query<{ d: string | null }>(
+          `select seconde_personne_des::text as d from plateforme.reglages_avoirs
             order by valide_des desc, rang desc limit 1`,
         );
-        assert.equal(rows[0]!.d, false);
+        assert.equal(rows[0]!.d, null);
         const a = await emettre(db, s.operateur, facture.id, RAISON, 1);
         assert.equal(a.en_attente, false);
       });
     });
 
-    it("ne s'ouvre pas tant qu'aucun écran ne valide la demande", async () => {
-      // La porte de la seconde validation existe (plateforme.avoir_valider), mais aucun
-      // écran de la tour ne l'appelle : une demande ouverte attendrait une validation que
-      // personne ne peut donner. Le réglage est refusé tant que l'écran n'existe pas (audit
-      // du 16 décembre 2026, piège 3c) ; le parcours complet se retrouve dans l'historique
-      // de cet essai, à rejouer quand l'écran naîtra et que la garde tombera.
+    it("ne s'allume qu'avec deux opérateurs, et se rend vide", async () => {
       await aBlanc(async (db) => {
         const { s } = await uneFactureEmise(db);
+        await db.query("delete from app.platform_operators where user_id <> $1", [s.operateur]);
+        await db.query("savepoint seul");
+        await enPersonne(db, s.operateur);
         await assert.rejects(
-          reglerLesAvoirs(db, s.operateur, { double_validation: true }),
-          (e: { code?: string; constraint?: string }) =>
-            e.code === "23514" && e.constraint === "reglages_avoirs_double_validation_sans_ecran",
+          tour.reglerSecondePersonne(db, "5", "essai"),
+          /refus\.avoir\.un_seul_operateur$/,
         );
+        await db.query("rollback to savepoint seul");
+        await db.query("reset role");
+        await unAutreOperateur(db);
+        const regler = (des: string | null) =>
+          enTour(db, s.operateur, () => tour.reglerSecondePersonne(db, des, "essai"));
+        assert.deepEqual(await regler("5"), { des: "5.000", operateurs: 2 });
+        assert.deepEqual(await regler(null), { des: null, operateurs: 2 });
+      });
+    });
+
+    it("au montant réglé, deux avoirs réunis compris, la demande attend un autre opérateur", async () => {
+      await aBlanc(async (db) => {
+        const { s, facture } = await uneFactureEmise(db);
+        const second = await unAutreOperateur(db);
+        await reglerLesAvoirs(db, s.operateur, { seconde_personne_des: 3 });
+        const petit = await emettre(db, s.operateur, facture.id, RAISON, 1);
+        assert.equal(petit.en_attente, false, "sous le montant, l'avoir part");
+        const attend = await emettre(db, s.operateur, facture.id, `${RAISON}, suite`, 2);
+        assert.equal(attend.en_attente, true, "1 + 2 atteint le montant");
+
+        const lire = (qui: string) => enTour(db, qui, () => tour.avoirsAValider(db));
+        const [chezLui] = await lire(second);
+        assert.deepEqual(
+          [chezLui!.demande_id, chezLui!.facture, chezLui!.raison, chezLui!.demandee_par_moi],
+          [attend.demande_id, facture.numero, `${RAISON}, suite`, false],
+        );
+        assert.equal((await lire(s.operateur))[0]!.demandee_par_moi, true);
+        const aTraiter = async () =>
+          (await enTour(db, second, () => tour.aTraiter(db))).filter(
+            (l) => l["famille"] === "avoir_a_valider",
+          );
+        assert.deepEqual(
+          (await aTraiter()).map((l) => [l["objet_id"], Number(l["montant"]), l["porte"]]),
+          [[attend.demande_id, 2, "plateforme.avoir_valider"]],
+        );
+
+        await db.query("savepoint soi");
+        await enPersonne(db, s.operateur);
+        await assert.rejects(
+          tour.validerAvoir(db, attend.demande_id!, "ok"),
+          /refus\.avoir\.validation_par_un_autre/,
+        );
+        await db.query("rollback to savepoint soi");
+        const avoir = (await enTour(db, second, () =>
+          tour.validerAvoir(db, attend.demande_id!, "vérifié"),
+        )) as Avoir;
+        assert.ok(avoir.numero, "l'avoir est émis");
+        assert.deepEqual(await aTraiter(), []);
+        await db.query("reset role");
+        const { rows } = await db.query<{ emis_par: string; valide_par: string }>(
+          "select emis_par, valide_par from facturation.avoirs_manuels where avoir_id = $1",
+          [avoir.avoir_id],
+        );
+        assert.deepEqual(rows, [{ emis_par: s.operateur, valide_par: second }]);
+      });
+    });
+
+    it("refusée, la demande n'émet rien, ne se valide plus, et se refait pour la même raison", async () => {
+      await aBlanc(async (db) => {
+        const { s, facture } = await uneFactureEmise(db);
+        const second = await unAutreOperateur(db);
+        await reglerLesAvoirs(db, s.operateur, { seconde_personne_des: 0 });
+        const demande = await emettre(db, s.operateur, facture.id, RAISON, 1);
+        assert.match(
+          await refuseEnTour(db, s.operateur, facture.id, RAISON, 1),
+          /refus\.avoir\.motif_deja_credite/,
+        );
+        await enTour(db, second, () => tour.refuserAvoir(db, demande.demande_id!, "pas fondé"));
+        await db.query("savepoint refusee");
+        for (const geste of [tour.validerAvoir, tour.refuserAvoir]) {
+          await enPersonne(db, second);
+          await assert.rejects(
+            geste(db, demande.demande_id!, "encore"),
+            /refus\.avoir\.demande_deja_refusee/,
+          );
+          await db.query("rollback to savepoint refusee");
+        }
+        await db.query("reset role");
+        const { rows } = await db.query("select 1 from facturation.factures where avoir_de = $1", [
+          facture.id,
+        ]);
+        assert.equal(rows.length, 0);
+        const refaite = await emettre(db, s.operateur, facture.id, RAISON, 1);
+        assert.equal(refaite.en_attente, true);
+        await enTour(db, s.operateur, () => tour.refuserAvoir(db, refaite.demande_id!, "retirée"));
+        assert.deepEqual(await enTour(db, second, () => tour.avoirsAValider(db)), []);
       });
     });
   });
