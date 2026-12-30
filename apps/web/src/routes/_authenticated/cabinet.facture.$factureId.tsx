@@ -32,7 +32,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourLocal, montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
-import { cn } from "@/lib/utils";
+import { cn, resteDansLeChamp } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type {
   EncaissementDeLaNote,
@@ -1214,12 +1214,13 @@ function FormulaireEncaissement({
           setAssiettes((a) => ({ ...a, [famille]: saisie }));
         }}
         // Vidé puis quitté, le champ reprend l'assiette calculée ; vidé, il attend la frappe.
-        onBlur={() =>
+        onBlur={(e) => {
+          if (resteDansLeChamp(e)) return;
           setAssiettes((a) => {
             const { [famille]: saisie, ...autres } = a;
             return saisie === "" ? autres : a;
-          })
-        }
+          });
+        }}
         className={cn(CHAMP, "num mt-1.5 w-full text-end")}
       />
     </label>

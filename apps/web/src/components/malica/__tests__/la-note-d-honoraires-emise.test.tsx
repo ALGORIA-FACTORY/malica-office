@@ -462,6 +462,10 @@ describe("ce que le client a retenu", () => {
     fireEvent.blur(assiette());
     expect(assiette().value).toBe("848.470");
     fireEvent.change(assiette(), { target: { value: "" } });
+    // Aller lire un montant dans une autre fenêtre n'est pas quitter le champ.
+    act(() => assiette().focus());
+    fireEvent.blur(assiette());
+    expect(assiette().value).toBe("");
     fireEvent.change(assiette(), { target: { value: "500" } });
     await waitFor(() =>
       expect(appels.calculer.mock.lastCall![0]).toMatchObject({

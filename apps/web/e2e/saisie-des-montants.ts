@@ -36,6 +36,18 @@ export async function unMontantSeCorrige(page: Page, locale: Locale) {
   await credit.focus();
   await expect(debit).toHaveValue(milliers);
 
+  // Aller lire un montant dans une autre fenêtre puis revenir : le montant reste sélectionné.
+  await debit.fill("1500");
+  await credit.focus();
+  await page.keyboard.press("Shift+Tab");
+  await debit.evaluate((champ) => {
+    for (const annonce of ["focusout", "focusin"])
+      champ.dispatchEvent(new FocusEvent(annonce, { bubbles: true }));
+  });
+  await page.keyboard.type("1800");
+  await credit.focus();
+  await expect(debit).toHaveValue(milliers);
+
   // Un clic au bord du dernier chiffre : le suivant s'écrit à la suite.
   const cadre = (await debit.boundingBox())!;
   await page.mouse.click(cadre.x + cadre.width - 4, cadre.y + cadre.height / 2);

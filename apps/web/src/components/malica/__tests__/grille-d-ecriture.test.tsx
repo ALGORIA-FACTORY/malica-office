@@ -71,6 +71,20 @@ describe("un montant de la grille d'écriture", () => {
     expect(selection()).toEqual([0, 4]);
   });
 
+  it("passer à une autre fenêtre puis revenir laisse le montant et sa sélection en place", () => {
+    langue.locale = "fr";
+    render(<Grille debit="1500" />);
+    act(() => champ().focus());
+    champ().select();
+    // La fenêtre quittée, le navigateur annonce une sortie mais le champ reste l'élément actif.
+    fireEvent.blur(champ());
+    fireEvent.focus(champ());
+    expect(champ().value).toBe("1500");
+    expect(selection()).toEqual([0, 4]);
+    act(() => champ().blur());
+    expect(sansEspaceFixe(champ().value)).toBe("1 500");
+  });
+
   it("à la souris, le curseur reste après le chiffre cliqué", () => {
     langue.locale = "fr";
     render(<Grille debit="1234567" />);
