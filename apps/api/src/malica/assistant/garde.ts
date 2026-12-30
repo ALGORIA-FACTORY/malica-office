@@ -411,7 +411,7 @@ interface SourceAppelee {
  * avant sa ponctuation finale, et dans la dernière cellule d'une ligne de tableau. `null` quand il
  * n'y a pas de phrase où le poser (le trait d'un tableau, un texte vide).
  */
-export function placeDeLAppel(texte: string): number | null {
+function placeDeLAppel(texte: string): number | null {
   const ligne = /[^\n]*$/.exec(texte.trimEnd())![0];
   if (/^[\s|:-]*$/.test(ligne)) return null;
   return texte

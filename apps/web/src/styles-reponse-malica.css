@@ -110,7 +110,6 @@
 .reponse-malica sup button {
   position: relative;
   min-width: 0;
-  min-height: 0;
   margin-inline-start: 2px;
   padding: 1px 5px;
   border-radius: 6px;
@@ -168,8 +167,10 @@
   border-radius: 999px;
   background: var(--rm-fond);
   color: inherit;
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
+  align-content: center;
   gap: 0.3125rem;
   text-align: start;
   text-decoration: none;
@@ -284,6 +285,12 @@
   font-size: 0.96875rem;
   line-height: 1.7;
   animation: rm-cote 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Chez la comptabilité, Malica tient dans une colonne : la source s'ouvre à côté d'elle, pas dessus. */
+@media (min-width: 1024px) {
+  :has(.cab-assistant) > .panneau-de-source {
+    inset-inline-end: 20rem;
+  }
 }
 .panneau-de-source header {
   display: flex;

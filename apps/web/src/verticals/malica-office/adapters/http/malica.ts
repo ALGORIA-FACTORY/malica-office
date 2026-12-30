@@ -26,6 +26,7 @@ import type {
 import type { SuiviDeTrace } from "@malica/socle/ports/repositories";
 import {
   decouperLeFlux,
+  type BlocDeSimulation,
   type EvenementDeLAssistant,
   type FeuilleDeBloc,
   type FinDeLaReponse,
@@ -194,6 +195,14 @@ export function creerMalicaHttp(): MalicaPort {
         );
       }
       return reponse.blob();
+    },
+
+    simuler(input: {
+      simulation: BlocDeSimulation;
+      valeurs: Record<string, string>;
+      locale: Locale;
+    }): Promise<BlocDeSimulation> {
+      return appelerRoute("/simulation", { corps: input });
     },
 
     demander(question: QuestionAMalica): Promise<ReponseDeMalica> {

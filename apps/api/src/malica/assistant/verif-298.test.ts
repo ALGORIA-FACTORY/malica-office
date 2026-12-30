@@ -205,6 +205,15 @@ describe("verif #298 — tools under RLS, route, browser payload", { skip: !BASE
       ["echeances_des_clients", { tenantId: orgB }],
       ["action_proposer", { action: "envoyer_au_cabinet", piece_id: pieceB, raison: "x" }],
       ["calculer", { expression: "1 + 1", tenantId: orgB }],
+      [
+        "simuler",
+        {
+          titre: "Essai",
+          variables: [{ id: "a", libelle: "Montant", valeur: "1" }],
+          cas: [{ libelle: "Cas", parts: [{ libelle: "Part", formule: "a" }] }],
+          tenantId: orgB,
+        },
+      ],
       ["texte_ouvrir", { corpus: "CTVA", numero: "7", tenantId: orgB }],
       ["sql", { requete: "select * from capture.pieces" }],
       ["executer_code", { code: "process.exit(1)" }],

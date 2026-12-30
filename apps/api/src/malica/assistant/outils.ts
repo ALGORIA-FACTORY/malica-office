@@ -74,6 +74,7 @@ import {
   moisEnClair,
   montant,
 } from "./blocs.ts";
+import { simuler } from "./simulation.ts";
 import { nommerLaCause } from "./cause-de-la-panne.ts";
 import type { Sommaire, TexteDuSujet, TexteOuvert } from "../../depots/corpus.ts";
 import { etatAuJour, type ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
@@ -128,6 +129,20 @@ export interface DefinitionDOutil {
 
 const MOIS = { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "Le mois, AAAA-MM." };
 const UUID = { type: "string", description: "L'identifiant rendu par un autre outil." };
+
+/** Une somme d'une simulation : ce qu'elle est, et sa formule. */
+const SOMME_A_SIMULER = {
+  type: "object",
+  properties: {
+    libelle: { type: "string", description: "« Au consultant », « Impôt retenu »." },
+    formule: {
+      type: "string",
+      description: "Les noms des variables, des nombres et + - * / ( ) %.",
+    },
+  },
+  required: ["libelle", "formule"],
+  additionalProperties: false,
+};
 
 /**
  * Les définitions remises à Claude. Longues à dessein : la documentation de
@@ -337,6 +352,72 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
     },
   },
   {
+    name: "simuler",
+    description:
+      "Montre à la personne un calcul dont elle change elle-même les valeurs : une barre par situation, avec ce " +
+      "qui la compose et son total. À prendre quand la réponse est un partage d'argent (ce qui va au fournisseur, " +
+      "à l'État, à la société ; net et cotisations ; prix, charges et marge) et qu'elle change avec un montant ou " +
+      "avec une situation que la personne peut choisir. Jamais pour un résultat unique : calculer suffit. " +
+      "Tu écris les formules, le serveur calcule : « honoraires * (1 + tva %) ». Chaque nombre et chaque valeur " +
+      "de départ vient de la personne ou d'un résultat d'outil de ce tour. Un libellé ne porte aucun chiffre.",
+    input_schema: {
+      type: "object",
+      properties: {
+        titre: { type: "string", description: "Ce que l'on simule, en quelques mots." },
+        variables: {
+          type: "array",
+          minItems: 1,
+          maxItems: 3,
+          description: "Les valeurs que la personne pourra changer.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Le nom dans les formules : « honoraires »." },
+              libelle: {
+                type: "string",
+                description: "Le nom pour la personne : « Honoraires hors TVA ».",
+              },
+              valeur: { type: "string", description: "La valeur de départ : « 10000 », « 7.5 »." },
+              taux: {
+                type: "boolean",
+                description: "true pour un pourcentage, false pour un montant.",
+              },
+            },
+            required: ["id", "libelle", "valeur"],
+            additionalProperties: false,
+          },
+        },
+        cas: {
+          type: "array",
+          minItems: 1,
+          maxItems: 4,
+          description: "Les situations possibles, la plus probable d'abord.",
+          items: {
+            type: "object",
+            properties: {
+              libelle: { type: "string", description: "La situation : « Avec retenue »." },
+              parts: {
+                type: "array",
+                minItems: 1,
+                maxItems: 4,
+                description: "Ce qui compose la barre.",
+                items: SOMME_A_SIMULER,
+              },
+              total: {
+                ...SOMME_A_SIMULER,
+                description: "Ce que la personne retient : « Coût réel ».",
+              },
+            },
+            required: ["libelle", "parts"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["titre", "variables", "cas"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "achats_par_fournisseur",
     description:
       "Rend le classement des achats du dossier par fournisseur : pour chaque fournisseur, la somme TTC de ses " +
@@ -433,6 +514,7 @@ const SANS_DOSSIER: ReadonlySet<string> = new Set([
   "conseil_fiscal",
   "texte_ouvrir",
   "calculer",
+  "simuler",
   "cours_de_change",
 ]);
 
@@ -485,6 +567,7 @@ const ETAPES: Readonly<Record<string, MessageKey>> = {
   conseil_fiscal: "pme.assistant.outil.conseil_fiscal",
   texte_ouvrir: "pme.assistant.outil.texte_ouvrir",
   calculer: "pme.assistant.outil.calculer",
+  simuler: "pme.assistant.outil.calculer",
   action_proposer: "pme.assistant.outil.action_proposer",
   reglements_et_impayes: "pme.assistant.outil.reglements_et_impayes",
   releves_bancaires: "pme.assistant.outil.releves_bancaires",
@@ -2266,6 +2349,7 @@ const EXECUTANTS: Record<
   conseil_fiscal: conseilFiscal,
   texte_ouvrir: texteOuvrir,
   calculer,
+  simuler,
   action_proposer: actionProposer,
   ...EXECUTANTS_DU_DOSSIER,
   ...EXECUTANTS_CHARGES_ET_VENTES,
@@ -2276,6 +2360,21 @@ const EXECUTANTS: Record<
 
 /** Les constantes d'une opération qui n'affirment rien : zéro, l'unité et le « pour cent ». */
 const NEUTRES: ReadonlySet<string> = new Set(["0", "1", "100"]);
+
+/** Le refus d'un calcul qui emploie un nombre venu du modèle ; `null` quand chacun a son origine. */
+export function nombresEtrangers(
+  ctx: ContexteDesOutils,
+  operandes: readonly string[],
+): ResultatDOutil | null {
+  const admis = ctx.nombresAdmis?.() ?? new Set<string>();
+  const etrangers = [...new Set(operandes)].filter((n) => !NEUTRES.has(n) && !admis.has(n));
+  if (etrangers.length === 0) return null;
+  return erreur(
+    `Ce calcul emploie ${etrangers.join(", ")}, que ni la personne ni un outil de ce tour n'a donné. ` +
+      "Demande ce nombre à la personne, ou consulte l'outil qui le porte (le dossier, ou conseil_fiscal " +
+      "pour un taux), puis recalcule. Ne parle à la personne ni de ce refus, ni d'un outil.",
+  );
+}
 
 /** « 1200000,5 » se lit « 1 200 000,5 » ; les décimales restent serrées. */
 const parMilliers = (texte: string) =>
@@ -2299,15 +2398,8 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         : "Opération illisible. Écris seulement des nombres, les signes + - * / ( ) %, et min(a ; b), max(a ; b) ou si(a >= b ; alors ; sinon), par exemple « 2450 * 17 / 100 ».",
     );
   }
-  const admis = ctx.nombresAdmis?.() ?? new Set<string>();
-  const etrangers = rendu.operandes.filter((n) => !NEUTRES.has(n) && !admis.has(n));
-  if (etrangers.length > 0) {
-    return erreur(
-      `Ce calcul emploie ${etrangers.join(", ")}, que ni la personne ni un outil de ce tour n'a donné. ` +
-        "Demande ce nombre à la personne, ou consulte l'outil qui le porte (le dossier, ou conseil_fiscal " +
-        "pour un taux), puis recalcule. Ne parle à la personne ni de ce refus, ni d'un outil.",
-    );
-  }
+  const refus = nombresEtrangers(ctx, rendu.operandes);
+  if (refus) return refus;
   const enClair = (n: string) => n.replace(".", ",");
   // Une opération sur des pourcentages rend un taux : il se dit « 6,75 % », jamais « 0,0675 ».
   const dit = (n: string) => {

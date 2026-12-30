@@ -1962,6 +1962,12 @@ export const en: Dict = {
   "pme.bloc.resultat.charges": "Expenses",
   "pme.bloc.resultat.resultat": "Result",
   "pme.bloc.resultat.source": "Posted entries, totals by class",
+  "pme.bloc.simulation.source": "Malica's calculation, from your figures",
+  "pme.bloc.simulation.cas": "Situation",
+  "pme.bloc.simulation.choisir": "Choose the situation",
+  "pme.bloc.simulation.valeurs": "Your figures",
+  "pme.bloc.simulation.echec":
+    "This calculation is not possible with that figure. Try another one.",
   "pme.bloc.feuille.libelle": "Label",
   "pme.bloc.feuille.montant": "Amount",
   "pme.bloc.feuille.mois": "Month",
@@ -8351,8 +8357,10 @@ export const en: Dict = {
   "pme.malica.point.retard.detail": "I will tell you which ones, and what the delay may cost.",
   "pme.malica.point.retard.question": "Which deadlines have I missed, and what may the delay cost?",
   "pme.malica.point.retournees.detail": "One correction from you and they go back.",
-  "pme.malica.point.retournees.question": "Which documents did my accounting team send back, and what should I correct?",
-  "pme.malica.point.aEnvoyer.detail": "As long as they stay here, your accounting team cannot see them.",
+  "pme.malica.point.retournees.question":
+    "Which documents did my accounting team send back, and what should I correct?",
+  "pme.malica.point.aEnvoyer.detail":
+    "As long as they stay here, your accounting team cannot see them.",
   "pme.malica.point.tva.due": "**{montant}** of VAT to pay for {mois}",
   "pme.malica.point.tva.credit": "**{montant}** of VAT credit for {mois}",
   "pme.malica.point.tva.detail": "Based on your documents to date.",

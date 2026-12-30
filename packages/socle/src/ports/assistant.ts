@@ -220,7 +220,44 @@ export type BlocDeReponse =
         debut: number;
         fin: number;
       }>;
-    });
+    })
+  | BlocDeSimulation;
+
+/** Une valeur que la personne peut changer dans une simulation. */
+export interface VariableDeSimulation {
+  /** Le nom que les formules emploient. */
+  id: string;
+  libelle: string;
+  unite: string | null;
+  /** La valeur en cours, en chaîne décimale : « 10000 », « 7.5 ». */
+  valeur: string;
+}
+
+/** Une somme de la simulation : sa formule, et ce que le serveur en a tiré. */
+export interface SommeDeSimulation {
+  libelle: string;
+  formule: string;
+  valeur: string;
+}
+
+/**
+ * Une simulation : la personne change une valeur ou choisit un cas, et le SERVEUR refait le calcul
+ * avec le moteur du Socle (`simuler`). L'écran renvoie le bloc et les valeurs écrites, rien d'autre.
+ */
+export interface BlocDeSimulation extends EnTeteDeBloc {
+  type: "simulation";
+  unite: string | null;
+  /** Les décimales de la devise du dossier. */
+  decimales: number;
+  variables: VariableDeSimulation[];
+  /** Les situations possibles : « avec retenue », « payé sans retenue ». */
+  cas: Array<{
+    libelle: string;
+    /** Ce qui compose la barre ; `part`, de 0 à 1, est sa longueur. */
+    parts: Array<SommeDeSimulation & { part: number }>;
+    total: SommeDeSimulation | null;
+  }>;
+}
 
 export interface FinDeLaReponse {
   conversationId: string;

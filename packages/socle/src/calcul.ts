@@ -9,7 +9,8 @@
  * `+ - * / ( )`, les signes « × » et « ÷ », et « % » après un nombre ou une
  * parenthèse (« 17 % » vaut 0,17). Un plancher, un plafond, un seuil s'écrivent avec trois
  * fonctions, aux arguments séparés par « ; » (la virgule est décimale) : `min(a ; b)`,
- * `max(a ; b)`, `si(a >= b ; alors ; sinon)`. Rien d'autre : ni variable, ni autre fonction.
+ * `max(a ; b)`, `si(a >= b ; alors ; sinon)`. Rien d'autre. Un nom n'est lu que si l'appelant en a
+ * donné la valeur (`variables`) : c'est la simulation qui s'en sert.
  *
  * Pur : aucune dépendance au monde.
  */
@@ -55,7 +56,11 @@ const COMPARAISONS: Record<string, readonly [vraie: string, sinon: string]> = {
 const LONGUEUR_MAX = 300;
 
 /** Refus : `calcul.invalide`, `calcul.division_par_zero`, `calcul.trop_long`. */
-export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu {
+export function evaluerLeCalcul(
+  expression: string,
+  decimales = 6,
+  variables: Readonly<Record<string, string>> = {},
+): CalculRendu {
   if (expression.length > LONGUEUR_MAX) throw new Error("calcul.trop_long");
   const texte = expression
     .replace(/[\u00a0\u202f]/g, " ")
@@ -152,6 +157,11 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
       i += 1;
       return pourcent(t);
     }
+    const nom = /^[a-z][a-z0-9_]*/.exec(texte.slice(i))?.[0];
+    if (nom && Object.hasOwn(variables, nom)) {
+      i += nom.length;
+      return pourcent({ v: new D(variables[nom]!), lu: variables[nom]!.replace(".", ",") });
+    }
     const m = /^\d+(?:[.,]\d+)?/.exec(texte.slice(i));
     if (!m) throw new Error("calcul.invalide");
     i += m[0].length;
@@ -193,7 +203,7 @@ export function evaluerLeCalcul(expression: string, decimales = 6): CalculRendu 
   };
   const resultat = somme();
   blancs();
-  if (i !== texte.length || operandes.length === 0) throw new Error("calcul.invalide");
+  if (i !== texte.length) throw new Error("calcul.invalide");
   return {
     valeur: resultat.v.toDecimalPlaces(decimales).toString(),
     operandes: [...new Set(operandes)],

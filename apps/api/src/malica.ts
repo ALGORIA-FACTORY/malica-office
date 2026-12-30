@@ -67,6 +67,7 @@ import {
   readPieceFlow,
   relireSousLeTypeChoisi,
 } from "./malica/lecture/read-flow.ts";
+import { refaireLaSimulation, SimulationARefaire } from "./malica/assistant/simulation.ts";
 import { redigerLePv } from "./malica/pv/rediger.ts";
 import { introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
 import { RpcIntrouvable } from "./rpc.ts";
@@ -623,6 +624,19 @@ malica.post("/blocs/classeur", (req, res, next) => {
   } catch (erreur) {
     next(erreur);
   }
+});
+
+/** Refaire une simulation : les formules du bloc, aux valeurs que la personne vient d'écrire. */
+malica.post("/simulation", (req, res, next) => {
+  repondre(res, next, async () => {
+    const { simulation, valeurs, locale } = SimulationARefaire.parse(req.body);
+    try {
+      return refaireLaSimulation(simulation, valeurs, locale);
+    } catch {
+      // Une valeur qui rend l'opération impossible (une division par zéro) : la personne la corrige.
+      throw new SaisieInvalide("refus.saisie.mal_formee");
+    }
+  });
 });
 
 /* ------------------------------------------------------------ rédaction */

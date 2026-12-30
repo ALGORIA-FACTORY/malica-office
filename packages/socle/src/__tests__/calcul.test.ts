@@ -74,6 +74,14 @@ describe("le calcul de Malica", () => {
     for (const e of ["", "abc", "2 +", "(2 + 3", "2 ** 3", "A2*(1+B2)", "process.exit()"]) {
       expect(() => evaluerLeCalcul(e), e).toThrow("calcul.invalide");
     }
+    // Un nom n'est lu que si l'appelant en a donné la valeur.
+    expect(evaluerLeCalcul("prix * (1 + tva %)", 3, { prix: "100.5", tva: "19" })).toMatchObject({
+      valeur: "119.595",
+      operandes: ["1"],
+    });
+    for (const nom of ["autre", "constructor", "prixx"]) {
+      expect(() => evaluerLeCalcul(`${nom} + 1`, 3, { prix: "1" }), nom).toThrow("calcul.invalide");
+    }
     expect(() => evaluerLeCalcul("5 / (2 - 2)")).toThrow("calcul.division_par_zero");
     expect(() => evaluerLeCalcul("1+".repeat(200) + "1")).toThrow("calcul.trop_long");
   });

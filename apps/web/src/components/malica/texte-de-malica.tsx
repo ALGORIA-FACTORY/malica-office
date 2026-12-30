@@ -42,8 +42,10 @@ function Appel({ numero }: { numero: number }) {
   if (!appels) return null;
   return (
     <sup>
+      {/* Dans la ligne : sa cible au doigt déborde autour de lui (`::after`), sans grandir le texte. */}
       <button
         type="button"
+        className="min-h-0"
         aria-pressed={appels.ouverte === numero}
         aria-label={t("pme.assistant.source.appel", { numero, titre: appels.titreDe(numero) })}
         onClick={() => appels.ouvrir(numero)}

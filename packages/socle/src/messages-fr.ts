@@ -2033,6 +2033,12 @@ export const fr = {
   "pme.bloc.resultat.charges": "Charges",
   "pme.bloc.resultat.resultat": "Résultat",
   "pme.bloc.resultat.source": "Écritures comptabilisées, totaux par classe",
+  "pme.bloc.simulation.source": "Calcul de Malica, à partir de vos valeurs",
+  "pme.bloc.simulation.cas": "Situation",
+  "pme.bloc.simulation.choisir": "Choisir la situation",
+  "pme.bloc.simulation.valeurs": "Vos valeurs",
+  "pme.bloc.simulation.echec":
+    "Ce calcul n'est pas possible avec cette valeur. Essayez-en une autre.",
   "pme.bloc.feuille.libelle": "Libellé",
   "pme.bloc.feuille.montant": "Montant",
   "pme.bloc.feuille.mois": "Mois",
