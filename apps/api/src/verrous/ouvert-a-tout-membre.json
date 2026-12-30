@@ -86,5 +86,35 @@
       "collab.remboursements_honoraires",
       "collab.retenues_honoraires"
     ]
+  },
+  "fonctions": {
+    "Une règle, un réglage ou un calendrier, sans montant de la société": [
+      "app.cours_applicable",
+      "app.relecture_de_nuit",
+      "public.cabinet_calendrier_lire",
+      "public.cabinet_fuseau_lire",
+      "public.cabinet_reports_lire",
+      "public.echeances_deriver",
+      "public.immo_seuil_de_faible_valeur"
+    ],
+    "L'offre de la société et ce qui l'interrompt, que chacun lit à l'écran": [
+      "public.mandats_proposes_lire",
+      "public.mon_echeance",
+      "public.mon_essai",
+      "public.mon_report"
+    ],
+    "La licence de la personne elle-même": ["public.mes_factures"],
+    "Le travail d'une comptabilité, où chaque rôle voit toute l'organisation": [
+      "facturation.a_facturer",
+      "facturation.a_facturer_cabinet",
+      "public.arbitrage_decider",
+      "public.releves_du_cabinet"
+    ],
+    "Une question posée à Malica : le budget, le cabinet, et la question de la personne": [
+      "public.arbitrage_creer",
+      "public.conseil_budget_exiger",
+      "public.conseil_contexte"
+    ],
+    "Un geste réservé à qui prépare le dossier, qui rend son reçu": ["public.document_deposer"]
   }
 }

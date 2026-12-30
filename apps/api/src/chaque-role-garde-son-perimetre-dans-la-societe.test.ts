@@ -29,7 +29,7 @@ const SANS_TOUT_VOIR: readonly Role[] = ["collaborateur", "assistant"];
 
 const OUVERT = JSON.parse(
   readFileSync(new URL("./verrous/ouvert-a-tout-membre.json", import.meta.url), "utf8"),
-) as { raisons: Record<string, string[]> };
+) as { raisons: Record<string, string[]>; fonctions: Record<string, string[]> };
 
 const JOUR = "2026-06-15";
 const FAIT = Symbol("geste accompli, à défaire");
@@ -221,6 +221,44 @@ describe("chaque rôle garde son périmètre dans la société", { skip: !BASE_C
     );
   });
 
+  it("chacun répond sur une charge, à la suite des réponses qu'il ne lit pas", async () => {
+    const repondre = (role: Role) =>
+      sousIdentiteDuServeur(gens[role].id, (db) =>
+        executerRpc(db, {
+          depot: "charges",
+          methode: "answer",
+          args: [
+            {
+              tenantId: s.pme,
+              period: "2026-06",
+              familleCode: "essai",
+              observed: "200.000",
+              baseline: "100.000",
+              deviationRatio: "1.0000",
+              thresholdCode: "ecart_charge",
+              packVersionId: s.pack,
+              answer: "exceptionnel",
+            },
+          ],
+        }),
+      );
+    for (const role of ROLES) await repondre(role);
+    const { rows } = await s.admin.query<{ seq: number; qui: string }>(
+      `select seq, answered_by as qui from collab.charge_questions
+        where tenant_id = $1 and famille_code = 'essai' order by seq`,
+      [s.pme],
+    );
+    assert.deepEqual(
+      rows,
+      ROLES.map((role, i) => ({ seq: i + 1, qui: gens[role].id })),
+    );
+    // Le collaborateur lit la sienne, et elle seule.
+    const vues = await sousIdentiteDuServeur(gens.collaborateur.id, (db) =>
+      db.query("select seq from public.charge_questions_v where tenant_id = $1", [s.pme]),
+    );
+    assert.deepEqual(vues.rows, [{ seq: 3 }]);
+  });
+
   it("le mandat d'une comptabilité s'accepte ou se refuse par le dirigeant", async () => {
     const { rows } = await s.admin.query<{ id: string }>(
       `update identity.engagements set status = 'propose' where pme_org_id = $1 returning id`,
@@ -269,6 +307,13 @@ describe("chaque rôle garde son périmètre dans la société", { skip: !BASE_C
       );
       assert.equal(rows[0]!.tient, admis.includes(role), role);
     }
+    // Le comptable de la société supervise : le cours est à lui, et le dirigeant le lui demande.
+    const cours = (db: Requete) =>
+      db.query(
+        `select public.cours_de_change_saisir($1, 'EUR', 'TND', $2::date, 3.4, 1, 'BCT', null, null, 3.4)`,
+        [s.pme, JOUR],
+      );
+    await partage("cours de change, avec un comptable", cours, ["comptable"]);
     // Le comptable de la société parti, le dirigeant supervise lui-même.
     await s.admin.query("delete from identity.memberships where tenant_id = $1 and user_id = $2", [
       s.pme,
@@ -276,11 +321,7 @@ describe("chaque rôle garde son périmètre dans la société", { skip: !BASE_C
     ]);
     await partage(
       "cours de change",
-      (db) =>
-        db.query(
-          `select public.cours_de_change_saisir($1, 'EUR', 'TND', $2::date, 3.4, 1, 'BCT', null, null, 3.4)`,
-          [s.pme, JOUR],
-        ),
+      cours,
       ["dirigeant"],
       ["dirigeant", "collaborateur", "assistant"],
     );
@@ -303,6 +344,27 @@ describe("chaque rôle garde son périmètre dans la société", { skip: !BASE_C
       inscrites,
       "une table ouverte à tout membre s'inscrit dans verrous/ouvert-a-tout-membre.json, avec sa raison ; " +
         "sinon sa politique demande un droit (`app.orgs_avec_droit`)",
+    );
+  });
+
+  it("une fonction qui rend un montant à tout membre est inscrite, avec sa raison", async () => {
+    // Une fonction dont le propriétaire ne passe par aucune politique porte elle-même la règle.
+    const { rows } = await s.admin.query<{ objet: string }>(
+      `select n.nspname || '.' || p.proname as objet
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         join pg_roles r on r.oid = p.proowner
+        where p.prosecdef and (r.rolsuper or r.rolbypassrls)
+          and has_function_privilege('authenticated', p.oid, 'execute')
+          and pg_get_function_result(p.oid) ~ 'numeric|bigint|money|jsonb'
+          and p.prosrc ~ 'app\\.(member_orgs|mes_dossiers_sans_cabinet|dossier_ouvert)\\('
+          and p.prosrc !~ 'pieces?_lisibles?|has_org_role|orgs_avec_droit|mes_livres_sans_cabinet'
+        order by 1`,
+    );
+    assert.deepEqual(
+      rows.map((r) => r.objet),
+      Object.values(OUVERT.fonctions).flat().sort(),
+      "une fonction qui rend un montant à tout membre s'inscrit dans verrous/ouvert-a-tout-membre.json, " +
+        "avec sa raison ; sinon elle demande un droit, ou suit la pièce que la personne lit",
     );
   });
 });
