@@ -7124,6 +7124,7 @@ export const ar: DictArabe = {
   "pme.reglages.factures.corrigee_par": "صحّحها الإشعار الدائن {numeros}",
   "pme.reglages.factures.etat.a_echoir": "لم يحن أجلها",
   "pme.reglages.factures.etat.en_retard": "متأخرة",
+  "refus.paiement.facture_annulee": "أُلغيت هذه الفاتورة: لا شيء للدفع.",
   "refus.paiement.facture_rien_a_regler": "لم يعد على هذه الفاتورة شيء للدفع.",
   "refus.paiement.depasse_le_total": "هذا الخلاص يتجاوز ما تبقّى من الفاتورة.",
   "refus.paiement.autre_devise": "هذه الفاتورة بعملة {devise}: يُسجَّل الخلاص بالعملة نفسها.",

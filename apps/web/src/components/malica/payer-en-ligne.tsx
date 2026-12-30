@@ -833,7 +833,7 @@ const OU_REGLER = "components/malica/payer-en-ligne#regler";
  * Le bouton « Payer la facture » du courriel de la facture du mois (20261231300000) : il ouvre
  * ICI, connecté, le paiement de CETTE facture — son reste dû, préparé par la base — puis la page
  * de choix (case des CGV, payeur, Flouci). Pas de lien de prestataire dans le courriel : il
- * expirerait, et passerait outre ce que la base exige avant de payer. Déjà réglée : on le dit.
+ * expirerait, et passerait outre ce que la base exige avant de payer. Déjà réglée, ou annulée : on le dit.
  */
 export function ReglerLaFactureDuCabinet() {
   const { t } = useI18n();
@@ -856,15 +856,16 @@ export function ReglerLaFactureDuCabinet() {
     if (isIdle) mutate();
   }, [isIdle, mutate]);
 
-  const reglee = String((preparer.error as Error | null)?.message ?? "").startsWith(
-    "refus.paiement.facture_rien_a_regler",
-  );
+  const refus = String((preparer.error as Error | null)?.message ?? "");
+  const reglee = refus.startsWith("refus.paiement.facture_rien_a_regler");
+  // Annulée n'est pas réglée : rien n'est à payer, et la base dit pourquoi.
+  const annulee = refus.startsWith("refus.paiement.facture_annulee");
   return (
     <div className="space-y-6">
       <EnTeteCabinet surtitre={<>{t("cab.payer.kicker")}</>} titre={<>{t("cab.regler.titre")}</>} />
       {preparer.isError ? (
         <div className="space-y-3">
-          <p className="text-sm" role={reglee ? "status" : "alert"}>
+          <p className="text-sm" role={reglee || annulee ? "status" : "alert"}>
             {reglee
               ? t("cab.regler.dejaReglee")
               : texteDeLErreur(preparer.error, OU_REGLER, t("common.error"))}

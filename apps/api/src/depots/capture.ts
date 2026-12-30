@@ -2446,8 +2446,9 @@ export const capture = {
       ecran,
       roles.some((r) => r.grandeurs)
         ? (
-            await db.query<{ motif: string; grandeur: string }>(
-              `select motif, grandeur from ref.libelles_de_frais_bancaires order by rang`,
+            await db.query<{ motif: string; grandeur: string; avecUnFraisDuJour: boolean }>(
+              `select motif, grandeur, avec_un_frais_du_jour as "avecUnFraisDuJour"
+                 from ref.libelles_de_frais_bancaires order by rang`,
             )
           ).rows
         : [],

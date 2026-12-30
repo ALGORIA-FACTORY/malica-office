@@ -25,7 +25,12 @@
  * Module pur : aucune base, aucun réseau. Les rôles qu'il connaît (`solde_initial`, `solde_final`,
  * `total_credits`, `total_debits`, `debit`, `credit`) sont le vocabulaire de `ref.grille_vue`.
  */
-import { reconnaitre, type LibelleDeFrais } from "./engines/banque/frais-de-ligne.ts";
+import {
+  estUnFrais,
+  GRANDEUR_TVA,
+  reconnaitre,
+  type LibelleDeFrais,
+} from "./engines/banque/frais-de-ligne.ts";
 import { totauxEnEcart } from "./engines/banque/totaux-du-releve.ts";
 
 export type StatutDuChamp = "prouve" | "conforme" | "signale" | "absent" | "deduit" | "coupe";
@@ -216,7 +221,7 @@ export function construireLaVue(
   mise: MiseEnFormeDeLaVue,
   ecran: EcranDeLaFamille | null = null,
   /** Les libellés de frais du référentiel, par rang : ils classent les lignes d'un relevé. */
-  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur">[] = [],
+  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur" | "avecUnFraisDuJour">[] = [],
 ): VueDeLaLecture {
   const parOrdre = [...roles].sort((a, b) => a.ordre - b.ordre);
   const enTete = new Map<string, ChampLuPourLaVue>();
@@ -337,12 +342,13 @@ interface FraisDUneRangee {
 function fraisDesRangees(
   roles: readonly RoleDeVue[],
   parRang: ReadonlyMap<number, ReadonlyMap<string, ChampLuPourLaVue>>,
-  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur">[],
+  libelles: readonly Pick<LibelleDeFrais, "motif" | "grandeur" | "avecUnFraisDuJour">[],
 ): FraisDUneRangee[] {
   const de = (role: string) => roles.find((x) => x.role === role && x.section === "rangee")?.champ;
   const [champLibelle, champDebit, champCredit] = [de("libelle"), de("debit"), de("credit")];
+  const champDate = de("date");
   if (!champLibelle || !champDebit) return [];
-  return [...parRang.values()].flatMap((champs) => {
+  const reconnues = [...parRang.values()].flatMap((champs) => {
     const debit = champs.get(champDebit);
     const montant = entier(debit?.valeur);
     const label = champs.get(champLibelle)?.valeur;
@@ -350,9 +356,27 @@ function fraisDesRangees(
     if (!label || montant === 0n || (montant === null && entree)) return [];
     const reconnu = reconnaitre({ label, reference: null }, libelles);
     return reconnu
-      ? [{ grandeur: reconnu.grandeur, montant, statut: debit?.statut ?? "signale" }]
+      ? [
+          {
+            libelle: reconnu,
+            jour: (champDate && champs.get(champDate)?.valeur) || null,
+            grandeur: reconnu.grandeur,
+            montant,
+            statut: debit?.statut ?? ("signale" as const),
+          },
+        ]
       : [];
   });
+  const imprime = (f: FraisDUneRangee) => f.montant?.toString() ?? null;
+  return reconnues.filter((f) =>
+    estUnFrais(
+      f.libelle,
+      imprime(f),
+      reconnues
+        .filter((x) => x.grandeur !== GRANDEUR_TVA && x.jour !== null && x.jour === f.jour)
+        .map(imprime),
+    ),
+  );
 }
 
 /** Une somme de lignes n'est pas plus sûre que la moins sûre d'entre elles. Nulle : aucune ligne. */
