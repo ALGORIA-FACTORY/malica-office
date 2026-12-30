@@ -454,7 +454,7 @@ function PmeMalica() {
                   to="/pme/comptabilite/$cabinetId"
                   params={{ cabinetId: cabinet.id }}
                 >
-                  {cabinet.nom}
+                  <span className="nom">{cabinet.nom}</span>
                   {cabinet.aRepondre > 0 ? <em>{cabinet.aRepondre}</em> : null}
                 </Link>
               ) : null}

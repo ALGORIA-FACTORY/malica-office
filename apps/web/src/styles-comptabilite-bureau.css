@@ -3073,7 +3073,7 @@
   font-size: 12px;
 }
 [data-surface="comptabilite"] .cb-kpi[data-ligne] {
-  flex-direction: row;
+  flex-flow: row wrap;
   align-items: baseline;
   justify-content: space-between;
   padding: 14px 18px;
@@ -3102,19 +3102,27 @@
   color: var(--cb-t2);
   font-size: 13px;
 }
-[data-surface="comptabilite"] .cb-conseil-seuil > button:not(.cb-bouton) {
-  width: 32px;
-  height: 32px;
+/* Moins, le seuil, plus : un seul geste, jamais coupé en deux lignes. */
+[data-surface="comptabilite"] .cb-conseil-crans {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-surface="comptabilite"] .cb-conseil-crans > button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  aspect-ratio: 1;
   border: 1px solid var(--cb-ln);
   border-radius: 999px;
   background: var(--cb-bg);
   color: var(--cb-tx);
   font-size: 13px;
 }
-[data-surface="comptabilite"] .cb-conseil-seuil > button:not(.cb-bouton):disabled {
+[data-surface="comptabilite"] .cb-conseil-crans > button:disabled {
   opacity: 0.45;
 }
-[data-surface="comptabilite"] .cb-conseil-seuil > .num {
+[data-surface="comptabilite"] .cb-conseil-crans > .num {
   color: var(--cb-tx);
   font-size: 14px;
 }

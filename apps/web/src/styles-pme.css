@@ -2693,9 +2693,11 @@ body:has([data-surface="pme"]) { background: #FFFFFF }
 [data-surface="pme"] [data-ecran="chat"][data-parle] .top .qui{opacity:1;transform:none}
 [data-surface="pme"] [data-ecran="chat"] .chips{display:flex;gap:.375rem;margin-inline-start:auto;flex:none}
 [data-surface="pme"] [data-ecran="chat"] .chip{height:32px;padding:0 .75rem;border-radius:999px;border:1px solid var(--hr);background:var(--s1);color:var(--t2);font:inherit;font-size:.75rem;font-weight:600;display:inline-flex;align-items:center;gap:.3125rem;text-decoration:none;cursor:pointer;white-space:nowrap;max-width:9.5rem;overflow:hidden;text-overflow:ellipsis}
-[data-surface="pme"] [data-ecran="chat"] .top .qui{min-width:5.5rem}
+[data-surface="pme"] [data-ecran="chat"] .top .qui{min-width:0}
+[data-surface="pme"] [data-ecran="chat"][data-parle] .top .qui{min-width:5.5rem}
 [data-surface="pme"] [data-ecran="chat"] .top .chips{flex:0 1 auto;min-width:0}
 [data-surface="pme"] [data-ecran="chat"] .chip{min-width:0}
+[data-surface="pme"] [data-ecran="chat"] .chip .nom{min-width:0;overflow:hidden;text-overflow:ellipsis}
 [data-surface="pme"] [data-ecran="chat"] .chip.ico{width:36px;height:36px;padding:0;flex:none;justify-content:center;border-radius:50%}
 [data-surface="pme"] [data-ecran="chat"] .chip.ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 [data-surface="pme"] [data-ecran="chat"] .chip[aria-pressed="true"]{background:var(--tx);color:var(--bg);border-color:var(--tx)}
@@ -3281,7 +3283,7 @@ html.dark:has([data-surface="pme"]),
 [data-surface="pme"] [data-ecran="parametres"] .rg-geste .ic svg{width:18px;height:18px}
 [data-surface="pme"] [data-ecran="parametres"] .rg-geste .ic img{width:100%;height:100%;object-fit:cover}
 [data-surface="pme"] [data-ecran="parametres"] .rg-tuile{padding:1rem .75rem;min-width:0}
-[data-surface="pme"] [data-ecran="parametres"] .rg-tuile span{font-size:.75rem;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-surface="pme"] [data-ecran="parametres"] .rg-tuile span{font-size:.75rem;line-height:1.3;color:var(--t2)}
 [data-surface="pme"] [data-ecran="parametres"] .rg-tuile b{font-family:var(--mono);font-size:1.375rem;font-weight:600;letter-spacing:-.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-surface="pme"] [data-ecran="parametres"] .rg-tuiles{margin-top:.75rem}
 [data-surface="pme"] [data-ecran="parametres"] .rg-espace-parti{margin-top:.625rem}
@@ -3583,7 +3585,7 @@ html.dark:has([data-surface="pme"]),
 }
 [data-surface="pme"] [data-ecran="charges"] .ac-choix button {
   min-height: 44px;
-  padding: 0 1.125rem;
+  padding: 0.5rem 1.125rem;
   border: 1px solid var(--dl);
   border-radius: 999px;
   background: var(--d0);
