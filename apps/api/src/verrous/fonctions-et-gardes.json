@@ -36,6 +36,7 @@
     "app.regle_de_change": "La règle de change d'un dossier ; refuse qui ne le lit pas.",
     "app.reprises_ouvertes": "La photo a été reprise, et la personne suit ses reprises ; par app.chaine_ouverte.",
     "app.supervise_le_dossier": "La personne supervise ce dossier pour son cabinet.",
+    "app.tient_les_livres": "L'expert qui tient les livres de ce dossier, ou la société sans cabinet.",
     "facturation.licence_ouverte": "Le titulaire de la licence, ou la plateforme.",
     "facturation.ma_licence": "La licence dont la personne est titulaire.",
     "facturation.peut_payer": "La personne paie pour cette licence ou pour ce cabinet.",

@@ -423,6 +423,7 @@
     "secteursDuCabinet",
     "terminerMiseEnRoute"
   ],
+  "rapprochement": ["arreter", "exporter", "lire"],
   "referentiel": [
     "accountMappings",
     "activePack",
@@ -485,7 +486,10 @@
     "classer",
     "comptesCollectifs",
     "creer",
+    "delettrer",
     "desactiver",
+    "lettrer",
+    "lignesDuCompte",
     "lister",
     "modifier",
     "suggeres"

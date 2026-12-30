@@ -139,6 +139,11 @@ export interface LigneExport {
   tiersNum?: string | null;
   tiersLib?: string | null;
   /**
+   * Le code de lettrage de la ligne et le jour où il a été posé ; absents : la ligne n'est pas
+   * lettrée. Une facture réglée en partie ne l'est pas.
+   */
+  lettrage?: { code: string; le: string } | null;
+  /**
    * Le numéro de l'écriture dans un lot traduit pour un logiciel : « 042-0001 », le lot puis
    * le rang de l'écriture.
    */
@@ -199,9 +204,9 @@ function champCsv(v: string | null | undefined): string {
  * ou si l'écriture elle-même est tenue dans une autre devise que celle du
  * pack : sinon les deux colonnes restent vides, comme le format le demande. Le tiers (`CompAuxNum`,
  * `CompAuxLib`) est porté sur la ligne de contrepartie depuis le 20 octobre
- * 2026, lu sur la pièce ; sans matricule lu, il reste vide. Le lettrage reste
- * vide : le Socle ne le porte pas encore, et un fichier légal n'invente pas
- * ce qu'il n'a pas.
+ * 2026, lu sur la pièce ; sans matricule lu, il reste vide. Le code et la date de
+ * lettrage (`EcritureLet`, `DateLet`) sont ceux du compte de tiers ; une ligne
+ * non lettrée les laisse vides.
  *
  * `EcritureLib` nomme l'ÉCRITURE — « Facture VERRES DE TUNISIE 2026-114 » —,
  * pas la ligne : le libellé d'une ligne est, dans ce produit, celui du
@@ -235,8 +240,8 @@ export function formaterFec(
         champFec(libelleDEcriture(l)),
         dec(l.debit, decimales),
         dec(l.credit, decimales),
-        "",
-        "",
+        champFec(l.lettrage?.code),
+        l.lettrage ? dateFec(l.lettrage.le) : "",
         l.valideLe ? dateFec(l.valideLe) : "",
         l.montantOrigine ?? (autreDevise ? dec(montant, decimales) : ""),
         champFec(l.deviseOrigine ?? (autreDevise ? l.devise : "")),
@@ -486,7 +491,23 @@ async function lignesDe(
        from public.export_lignes_lire($1, $2, $3, $4)`,
     [cabinetTenantId, clientTenantId, du, au],
   );
-  return (rows as Record<string, unknown>[]).map(versLigne);
+  const { rows: lettrees } = await db.query<{
+    ecriture_id: string;
+    ordinal: number;
+    code: string;
+    le: string;
+  }>(
+    `select ecriture_id, ordinal, code, lettre_le::text as le
+       from public.export_lettrages_lire($1, $2, $3, $4)`,
+    [cabinetTenantId, clientTenantId, du, au],
+  );
+  const lettrages = new Map(
+    lettrees.map((l) => [`${l.ecriture_id}|${l.ordinal}`, { code: l.code, le: l.le }]),
+  );
+  return (rows as Record<string, unknown>[]).map((r) => {
+    const l = versLigne(r);
+    return { ...l, lettrage: lettrages.get(`${l.ecritureId}|${l.ordinal}`) ?? null };
+  });
 }
 
 async function planDe(

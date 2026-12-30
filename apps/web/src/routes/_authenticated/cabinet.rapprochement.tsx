@@ -814,23 +814,34 @@ function CabinetRapprochement() {
       <EnteteDesLivres
         comptes={{ "/cabinet/rapprochement": ouvertes.length }}
         gestes={
-          lectureSeule ? (
-            <span className="cb-surtitre">{t("cab.archive.badge")}</span>
-          ) : (
-            <button
-              type="button"
-              className="cb-bouton"
-              data-plein=""
-              disabled={!client}
-              onClick={() => {
-                setSource("lus");
-                setVolet("import");
-              }}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {t("cab.banque.import")}
-            </button>
-          )
+          <>
+            {compte ? (
+              <Link
+                to="/cabinet/etat-de-rapprochement"
+                search={{ compte: compte.id }}
+                className="cb-bouton"
+              >
+                {t("cab.etat.titre")}
+              </Link>
+            ) : null}
+            {lectureSeule ? (
+              <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+            ) : (
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={!client}
+                onClick={() => {
+                  setSource("lus");
+                  setVolet("import");
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                {t("cab.banque.import")}
+              </button>
+            )}
+          </>
         }
       />
 

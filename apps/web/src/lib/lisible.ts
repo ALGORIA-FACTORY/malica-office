@@ -221,6 +221,13 @@ export function jourEtMois(iso: string, locale: string): string {
   return jourOuInstant(iso, locale);
 }
 
+/** Un jour dans une liste : « 13/10 » cette année, « 13/10/2025 » les autres. */
+export function jourCourt(iso: string, locale: string, maintenant = new Date()): string {
+  return iso.startsWith(String(maintenant.getFullYear()))
+    ? jourEtMois(iso, locale)
+    : dateEnChiffres(iso, locale);
+}
+
 /**
  * Quand une chose est partie, dit comme on le dit (écran « Envoyé », maquette
  * validée le 27 octobre 2026) : l'heure si c'est aujourd'hui (« 10:42 »),
