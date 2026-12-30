@@ -670,7 +670,7 @@ export function PayerEnLigneCabinet() {
       {attente ? (
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : paiements.isError || choix.isError ? (
-        <p className="text-sm text-signal-warn" role="alert">
+        <p className="text-sm text-signal-stop" role="alert">
           {texteDeLErreur(paiements.error ?? choix.error, OU_CABINET, t("common.error"))}
         </p>
       ) : !paiement || paiement.etat === "paye" || paiement.etat === "remplace" ? (

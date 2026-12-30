@@ -1389,23 +1389,6 @@
   background: var(--secondary);
 }
 
-/* Sombre : les teintes posées en classe arbitraire dans les écrans (`bg-[#…]`) suivent les jetons. */
-.dark .cabinet-workspace[data-surface="comptabilite"] :is([class*="bg-[#f"], [class*="bg-[#e"]) {
-  background-color: var(--secondary);
-}
-.dark .cabinet-workspace[data-surface="comptabilite"] :is([class*="bg-[#fff"], .bg-white) {
-  background-color: var(--card);
-}
-.dark
-  .cabinet-workspace[data-surface="comptabilite"]
-  :is([class*="border-[#e"], [class*="border-[#d"]) {
-  border-color: var(--border);
-}
-.dark
-  .cabinet-workspace[data-surface="comptabilite"]
-  :is([class*="text-[#0"], [class*="text-[#1"], [class*="text-[#2"], [class*="text-[#3"]) {
-  color: var(--foreground);
-}
 .dark .cabinet-workspace[data-surface="comptabilite"] .cab-button-primary {
   background: var(--cb-acc);
   border-color: var(--cb-acc);

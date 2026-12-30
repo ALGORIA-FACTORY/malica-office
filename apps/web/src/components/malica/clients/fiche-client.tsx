@@ -356,7 +356,7 @@ export function NouveauClient({
             <span className={AIDE}>{t("cab.cli.champ.mf.aide")}</span>
           </label>
           {vu?.lettre === "discordante" ? (
-            <p role="status" className="text-[12px] text-marigold sm:col-span-2">
+            <p role="status" className="text-[12px] text-etat-warn sm:col-span-2">
               {t("cab.cli.matricule.lettre")}
             </p>
           ) : null}
@@ -369,7 +369,7 @@ export function NouveauClient({
             <p
               role="status"
               data-matricule-archive
-              className="text-[12.5px] text-marigold-on-paper sm:col-span-2"
+              className="text-[12.5px] text-etat-warn sm:col-span-2"
             >
               {t("cab.cli.nouveau.archivee")}
             </p>
@@ -408,7 +408,7 @@ export function NouveauClient({
           )}
         </div>
         {dejaDansMalica ? null : (
-          <p className="rounded-lg bg-[#f4f8f5] p-3 text-[12.5px] leading-[1.5] text-text-2">
+          <p className="rounded-lg bg-secondary p-3 text-[12.5px] leading-[1.5] text-text-2">
             {t("cab.cli.nouveau.note")}
           </p>
         )}
@@ -731,7 +731,7 @@ function OngletSociete({
     onError: (e: unknown) => setErreur(texteDeLErreur(e, OU, t("common.error"))),
   });
 
-  const champ = (complet: boolean) => cn(CHAMP, !complet && "border-[#e9d3a6] bg-card");
+  const champ = (complet: boolean) => cn(CHAMP, !complet && "border-etat-warn bg-card");
 
   return (
     <form
@@ -756,7 +756,11 @@ function OngletSociete({
             onChange={setMf}
             disabled={matriculeFige}
             aria-describedby="fiche-mf-aide"
-            className={cn(CHAMP, "num", matriculeFige && "cursor-not-allowed opacity-60")}
+            className={cn(
+              CHAMP,
+              "num",
+              matriculeFige && "cursor-not-allowed bg-secondary text-text-2",
+            )}
           />
           <span id="fiche-mf-aide" className={AIDE}>
             {t(fige.data ? "cab.cli.champ.mf.figeDepuis" : "cab.cli.champ.mf.fige")}
@@ -959,7 +963,7 @@ function OngletAcces({
           </p>
         ) : (
           <>
-            <p className="mt-1 text-marigold">
+            <p className="mt-1 text-etat-warn">
               {etat?.invitationEmail
                 ? etat.invitationExpiree
                   ? t("cab.cli.acces.expiree", { email: etat.invitationEmail })
@@ -1052,8 +1056,8 @@ function OngletAcces({
             {paye ? t("cab.cli.acces.places.paye") : t("cab.cli.acces.places.propose")}
           </span>
         </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eef0f3]">
-          <div className="cab-jauge h-1.5 bg-[#168b50]" style={{ width: `${jauge}%` }} />
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+          <div className="cab-jauge h-1.5 bg-etat-ok" style={{ width: `${jauge}%` }} />
         </div>
         {etat?.dirigeantPresent ? (
           expert ? (

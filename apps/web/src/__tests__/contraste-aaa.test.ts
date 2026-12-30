@@ -318,10 +318,33 @@ describe("une étiquette tient 7:1 : l'encre d'un état sur son fond sourd", () 
   });
 });
 
-describe("le Marigold n'écrit aucun texte", () => {
+describe("le Marigold n'écrit aucun texte, et aucune classe de couleur n'est inventée", () => {
   it("les feuilles de style n'écrivent rien en `var(--mg)`", () => {
     for (const source of [PME, CABINET, BUREAU, ARRIVEE])
       expect(source.match(/(?<![\w-])color:\s*var\(--(?:mg|marigold)\)/g)).toBeNull();
+  });
+  it("les composants", () => {
+    const fautes = fichiersTsx(SRC).flatMap((f) =>
+      [
+        ...readFileSync(f, "utf8").matchAll(
+          /(?<![\w-])(?:text-marigold(?![\w-])|text-marigold-on-paper|text-signal-ko|text-text-3)/g,
+        ),
+      ].map((m) => `${f.slice(SRC.length + 1)} ${m[0]}`),
+    );
+    expect(fautes).toEqual([]);
+  });
+  it("la page Clients et ses fenêtres n'ont aucune couleur écrite en dur", () => {
+    // Le scanner et l'écran sans cadrage restent sur leur plan toujours noir : ils ne suivent aucun thème.
+    const fautes = [
+      "routes/_authenticated/cabinet.clients.tsx",
+      "components/malica/clients/import-clients.tsx",
+      "components/malica/clients/abonnement-du-client.tsx",
+      "components/malica/clients/fiche-client.tsx",
+      "components/malica/inviter-l-equipe.tsx",
+    ].flatMap((f) =>
+      [...lire(f).matchAll(/[\w-]+-\[#[0-9a-f]{3,8}\]/gi)].map((m) => `${f} ${m[0]}`),
+    );
+    expect(fautes).toEqual([]);
   });
 });
 

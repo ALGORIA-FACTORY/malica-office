@@ -730,7 +730,7 @@ export function CommentCEstPaye({
         <p role="status">{t("common.loading")}</p>
       ) : null}
       {paiements.error || soldeDeLaPiece.error || moyens.error ? (
-        <div role="alert" className="text-[13px] text-signal-warn">
+        <div role="alert" className="text-[13px] text-signal-stop">
           <p>
             {texteDeLErreur(
               paiements.error ?? soldeDeLaPiece.error ?? moyens.error,
@@ -937,7 +937,7 @@ export function CommentCEstPaye({
         </div>
       ) : null}
       {erreur && erreurDe !== "recu" && !ajoutOuvert ? (
-        <p role="alert" className="text-[12.5px] text-signal-warn">
+        <p role="alert" className="text-[12.5px] text-signal-stop">
           {erreur}
         </p>
       ) : null}
@@ -1140,7 +1140,7 @@ export function CommentCEstPaye({
             </button>
           ) : null}
           {erreur && erreurDe === "recu" ? (
-            <p className="text-[12.5px] text-signal-warn">{erreur}</p>
+            <p className="text-[12.5px] text-signal-stop">{erreur}</p>
           ) : null}
           {recuEnAttente ? (
             <p role="status" className="text-[12.5px] text-text-2">
@@ -1355,7 +1355,7 @@ export function CommentCEstPaye({
             ) : null}
             {/* Le bouton ne se grise pas sans raison (revue de la PR 144). */}
             {partiel && refusDuMontant ? (
-              <p role="alert" className="text-[12.5px] text-signal-warn">
+              <p role="alert" className="text-[12.5px] text-signal-stop">
                 {t(refusDuMontant)}
               </p>
             ) : null}
@@ -1367,7 +1367,7 @@ export function CommentCEstPaye({
               // Une indication tant que le montant tient ; une alerte quand il dépasse.
               <p
                 role={depasseLePlafond ? "alert" : undefined}
-                className={`text-[12.5px] ${depasseLePlafond ? "text-signal-warn" : "text-text-2"}`}
+                className={`text-[12.5px] ${depasseLePlafond ? "text-signal-stop" : "text-text-2"}`}
               >
                 {plafondEstLeReste
                   ? t(vente ? "pme.paiement.borneVente" : "pme.paiement.borne", {
@@ -1454,7 +1454,7 @@ export function CommentCEstPaye({
           </div>
 
           {erreur && erreurDe !== "recu" ? (
-            <p role="alert" className="text-[12.5px] text-signal-warn">
+            <p role="alert" className="text-[12.5px] text-signal-stop">
               {erreur}
             </p>
           ) : null}
