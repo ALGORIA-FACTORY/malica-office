@@ -1,8 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-
 import { useCabinet } from "@/components/malica/cabinet-context";
-import { office } from "@/verticals/malica-office/composition";
 
+import { useFuseauDuCabinet } from "./use-horloge-du-cabinet";
 import { currentPeriod } from "./use-tva";
 
 /**
@@ -14,10 +12,6 @@ import { currentPeriod } from "./use-tva";
  */
 export function useMoisDuCabinet(): string {
   const { org } = useCabinet();
-  const fuseau = useQuery({
-    queryKey: ["cab-fuseau", org.id],
-    queryFn: () => office().parametrage.fuseauDuCabinet(org.id),
-    staleTime: 10 * 60 * 1000,
-  });
+  const fuseau = useFuseauDuCabinet(org.id);
   return fuseau.data?.aujourdhui?.slice(0, 7) ?? currentPeriod();
 }

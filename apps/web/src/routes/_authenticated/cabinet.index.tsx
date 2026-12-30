@@ -434,8 +434,8 @@ function CabinetToday() {
         {/* ---- la colonne de droite */}
         <aside className="flex flex-col gap-4">
           <DemandesDesClients pieces={demandes} cabinetId={org.id} />
-          <ComplementsEnAttente pieces={complements} />
-          <EcheancesProches echeances={proches} nomDuClient={nomDuClient} />
+          <ComplementsEnAttente pieces={complements} limite={4} />
+          <EcheancesProches echeances={proches} lecture={echeances} nomDuClient={nomDuClient} />
           <MiseEnRouteDuJour />
         </aside>
       </div>

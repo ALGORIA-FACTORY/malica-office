@@ -17,6 +17,12 @@
 }
 
 @media (min-width: 1024px) {
+  /* « Réessayer » à sa mesure : sur toute la largeur, il se lisait comme l'action de la page. */
+  [data-surface="pme"] .card.lecture-en-echec > .btn {
+    width: auto;
+    justify-self: start;
+  }
+
   /* ───────────────────────────────────────────── la page : barre latérale + colonne */
   [data-surface="pme"] .app {
     --largeur-barre: 248px;

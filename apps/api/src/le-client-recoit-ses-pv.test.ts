@@ -165,4 +165,16 @@ describe("un livrable publié appartient à son client", { skip: !BASE }, () => 
     );
     assert.deepEqual(await lire(tiers), []);
   });
+
+  it("le mandat terminé, la comptabilité relit son brouillon sans plus y écrire", async () => {
+    await assert.rejects(
+      sousIdentite(expert.id, (db) =>
+        collab.pvEnregistrer(db, { id: brouillon, decisions: "Après la fin du mandat" }),
+      ),
+      /refus\.pv\.mandat_inactif/,
+    );
+    const relu = await sousIdentite(expert.id, (db) => collab.pvOuvrir(db, brouillon));
+    assert.equal(relu?.decisions, null);
+    assert.equal(relu?.sections.length, 1);
+  });
 });

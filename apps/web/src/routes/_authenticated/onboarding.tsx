@@ -24,12 +24,13 @@ import { files, FichierNonPdf, type PickedFile } from "@/capabilities/files";
 import { LigneDeLAdresse } from "@/components/malica/adresse-du-compte";
 import { CadreArrivee, PortraitDeMalica } from "@/components/malica/cadre-arrivee";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { ChampDuTelephone, type SaisieDuTelephone } from "@/components/malica/champ-du-telephone";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { useArriveeVue } from "@/hooks/use-arrivee-vue";
 import { usePriseDeVue } from "@/hooks/use-prise-de-vue";
 import { useI18n } from "@/i18n";
-import { writeActiveOrgId } from "@/lib/active-org";
+import { ouvrirLaSociete } from "@/lib/active-org";
 import { deposerUnPapier, TYPE_DE_LA_CARTE } from "@/lib/deposer-un-papier";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { noterAuJournal } from "@/lib/journal-atelier";
@@ -91,18 +92,28 @@ function Onboarding() {
   const [fiche, setFiche] = useState<{ carte: CarteLue | null; jurisdiction: string } | null>(null);
 
   if (orgs.isPending) return <CadreArrivee>{null}</CadreArrivee>;
+  // Sans la liste, rien ne dit si c'est un compte neuf : la fiche ne s'ouvre pas à sa place.
+  if (orgs.data === undefined)
+    return (
+      <CadreArrivee>
+        <LectureEnEchec lectures={[orgs]} ou={OU} surface="societe" />
+        <span className="arv-espace" />
+        <SeDeconnecter className="arv-bouton" data-genre="second" />
+      </CadreArrivee>
+    );
   // Qui a déjà une organisation en ajoute une : la fiche, sans bienvenue.
-  const premiere = orgs.isSuccess && orgs.data.length === 0;
+  const premiere = orgs.data.length === 0;
   if (premiere && nature !== "cabinet" && !fiche)
     return (
       <Bienvenue
-        juridictions={juridictions.data ?? []}
+        lecture={juridictions}
         onFiche={(carte, jurisdiction) => setFiche({ carte, jurisdiction })}
       />
     );
   return (
     <VotreSociete
       key={nature ?? "pme"}
+      juridictions={juridictions}
       carte={fiche?.carte ?? null}
       jurisdictionChoisie={fiche?.jurisdiction ?? ""}
       retour={() => {
@@ -113,6 +124,8 @@ function Onboarding() {
     />
   );
 }
+
+type LectureDesJuridictions = ReturnType<typeof useJuridictions>;
 
 /** Les juridictions en vigueur : une option s'affiche parce qu'un pack l'est, jamais par le code. */
 function useJuridictions() {
@@ -154,13 +167,14 @@ function ChoixDeLaJuridiction({
 }
 
 function Bienvenue({
-  juridictions,
+  lecture: lues,
   onFiche,
 }: {
-  juridictions: readonly { jurisdiction: string; currency: string }[];
+  lecture: LectureDesJuridictions;
   onFiche: (carte: CarteLue | null, jurisdiction: string) => void;
 }) {
   const { t } = useI18n();
+  const juridictions = lues.data ?? [];
   const profil = useQuery({
     queryKey: ["mon-profil"],
     queryFn: () => office().identity.monProfil(),
@@ -235,6 +249,8 @@ function Bienvenue({
       <p className="arv-sous arv-centre" role="status">
         {t(lecture.isPending ? "arrivee.bienvenue.lecture" : "arrivee.bienvenue.sous")}
       </p>
+      {/* Sans elles, la carte ne se lit pas : on dit pourquoi les gestes attendent. */}
+      <LectureEnEchec lectures={[lues]} ou={OU} surface="societe" />
       {juridictions.length > 1 ? (
         <ChoixDeLaJuridiction
           juridictions={juridictions}
@@ -300,10 +316,12 @@ function Bienvenue({
 
 /** La société ou la comptabilité, à confirmer ou à remplir. */
 function VotreSociete({
+  juridictions,
   carte,
   jurisdictionChoisie,
   retour,
 }: {
+  juridictions: LectureDesJuridictions;
   carte: CarteLue | null;
   jurisdictionChoisie: string;
   retour: () => void;
@@ -323,8 +341,6 @@ function VotreSociete({
   const [essaye, setEssaye] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const juridictions = useJuridictions();
 
   // Une seule juridiction disponible : elle est choisie d'office. Ce n'est pas
   // un défaut en dur — c'est le référentiel qui n'en propose qu'une.
@@ -364,7 +380,7 @@ function VotreSociete({
       if (kind === "pme") {
         // La société créée est celle de l'en-tête ; elle vient d'être confirmée ici, l'ancienne
         // vérification n'a plus lieu d'être.
-        writeActiveOrgId(tenantId);
+        ouvrirLaSociete(tenantId);
         arrivee.marquerVue();
         if (carte) void ranger(carte, tenantId);
         await navigate({ to: "/pme" });
@@ -449,7 +465,8 @@ function VotreSociete({
          * une seule option ne demande rien ; on la dit, en une pastille. Plusieurs juridictions :
          * le menu revient.
          */}
-        {juridictions.data?.length === 1 ? (
+        <LectureEnEchec lectures={[juridictions]} ou={OU} surface="societe" />
+        {juridictions.isError && !juridictions.data ? null : juridictions.data?.length === 1 ? (
           <span className="arv-puce" data-juridiction-unique>
             {t("arrivee.societe.juridiction", {
               pays: nomDuPays(juridictions.data[0]!.jurisdiction, locale),

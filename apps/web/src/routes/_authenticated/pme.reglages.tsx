@@ -18,6 +18,7 @@ import {
   Resilier,
 } from "@/components/malica/abonnement-pilote";
 import { useApparence, type Apparence } from "@/components/malica/apparence";
+import { LectureEnEchec, RassemblerLesEchecs } from "@/components/malica/lecture-en-echec";
 import { MonNom } from "@/components/malica/mon-nom";
 import { TelephoneDeLaSociete } from "@/components/malica/telephone-de-la-societe";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
@@ -35,6 +36,7 @@ import { usePme } from "@/components/malica/pme-context";
 import { SeDeconnecter } from "@/components/malica/se-deconnecter";
 import { LienMonEspaceParti } from "@/components/malica/mon-espace-parti";
 import { MaPhoto } from "@/components/malica/ma-photo";
+import { requeteDuForfait, useForfait } from "@/hooks/use-forfait";
 import { usePhotosDeProfil } from "@/hooks/use-photos-de-profil";
 import { usePrix } from "@/hooks/use-decimales";
 import { usePrixEnPlus } from "@/hooks/use-prix-en-plus";
@@ -63,6 +65,8 @@ import type {
   OffreAuCatalogue,
   SiegeDeLaLicence,
 } from "@malica/socle/ports/repositories";
+
+const OU = "routes/_authenticated/pme.reglages";
 
 /**
  * Les écrans des Réglages, chacun derrière un bouton de l'accueil (maquette du
@@ -574,7 +578,8 @@ function PageAbonnement() {
   const bientot = lecturesQuiSAchevent(f);
   // La comptabilité a choisi l'abonnement : aucun prix, son nom (8 novembre 2026).
   const prixAffiche = !f?.pris_en_charge_par;
-  const { ttc, report } = useTtcEtReport(f?.prix_mensuel_ht ?? null, prixAffiche);
+  const lectureDuForfait = useForfait(pme.tenantId);
+  const { ttc, report, lectures } = useTtcEtReport(f?.prix_mensuel_ht ?? null, prixAffiche);
   const aide: ParagrapheDAide[] = [
     { texte: t("pme.reglages.abo.sous") },
     { texte: t("pme.reglages.abo.facture") },
@@ -590,7 +595,7 @@ function PageAbonnement() {
           },
         ]
       : []),
-    ...(report > 0
+    ...(report
       ? [
           {
             texte: t("pme.reglages.abo.report", {
@@ -691,49 +696,57 @@ function PageAbonnement() {
               <u>{t("pme.reglages.sieges")}</u>
             </div>
             <div>
-              <b>{report > 0 ? `+${quantite(String(report), locale)}` : quantite("0", locale)}</b>
+              <b>{report ? `+${nombre(report, locale)}` : nombre(report, locale)}</b>
               <u>{t("pme.reglages.abo.reportees")}</u>
             </div>
           </div>
         </div>
 
-        {/*
-         * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
-         * se change ici, les factures restent consultables. Archivée : rien ne se souscrit
-         * ni ne se paie (F-18) ; la base le refuse aussi.
-         */}
-        {resiliee ? <LigneDesFactures /> : null}
-        {!resiliee && !pme.archivee ? (
-          <>
-            {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
-            <ARegler />
-            {/* La proposition de la comptabilité, là où l'on regarde son abonnement. */}
-            <AbonnementDeLaComptabilite tenantId={pme.tenantId} propositionsSeules />
-            <div className="sec">
-              <h2>
-                {t("pme.reglages.offres")}
-                <Aide
-                  titre={t("pme.reglages.offres")}
-                  paragraphes={[{ texte: t("pme.reglages.offres.sous") }]}
-                />
-              </h2>
-            </div>
-            <OffresAuMoisOuALAnnee offreDuSite={offreDuSite} />
-            <div className="sec">
-              <h2>
-                {t("pme.reglages.recharges")}
-                <Aide
-                  titre={t("pme.reglages.recharges")}
-                  paragraphes={[{ texte: t("pme.reglages.recharges.sous") }]}
-                />
-              </h2>
-            </div>
-            <MesRecharges key={pme.tenantId} />
-            <LigneDesFactures />
-            {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
-            <Resilier />
-          </>
-        ) : null}
+        {/* Tout ce que la page n'a pas pu lire, en un seul bloc, sous la carte. */}
+        <RassemblerLesEchecs ou={OU} surface="societe">
+          <LectureEnEchec lectures={[lectureDuForfait, ...lectures]} ou={OU} surface="societe" />
+          {/*
+           * Résiliée (B-17) : la garde dit la fin et comment repartir ; rien ne se paie ni ne
+           * se change ici, les factures restent consultables. Archivée : rien ne se souscrit
+           * ni ne se paie (F-18) ; la base le refuse aussi.
+           */}
+          {resiliee ? <LigneDesFactures /> : null}
+          {!resiliee && !pme.archivee ? (
+            <>
+              {/* Ce qui reste à payer, juste sous l'offre : c'est le geste qui attend. */}
+              <ARegler />
+              {/* La proposition de la comptabilité, là où l'on regarde son abonnement. */}
+              <AbonnementDeLaComptabilite tenantId={pme.tenantId} propositionsSeules />
+              <div className="rg-partie">
+                <div className="sec">
+                  <h2>
+                    {t("pme.reglages.offres")}
+                    <Aide
+                      titre={t("pme.reglages.offres")}
+                      paragraphes={[{ texte: t("pme.reglages.offres.sous") }]}
+                    />
+                  </h2>
+                </div>
+                <OffresAuMoisOuALAnnee offreDuSite={offreDuSite} />
+              </div>
+              <div className="rg-partie">
+                <div className="sec">
+                  <h2>
+                    {t("pme.reglages.recharges")}
+                    <Aide
+                      titre={t("pme.reglages.recharges")}
+                      paragraphes={[{ texte: t("pme.reglages.recharges.sous") }]}
+                    />
+                  </h2>
+                </div>
+                <MesRecharges key={pme.tenantId} />
+              </div>
+              <LigneDesFactures />
+              {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
+              <Resilier />
+            </>
+          ) : null}
+        </RassemblerLesEchecs>
       </div>
     </>
   );
@@ -745,11 +758,13 @@ function PageAbonnement() {
  */
 function OffresAuMoisOuALAnnee({ offreDuSite }: { offreDuSite: string | null }) {
   const { t } = useI18n();
-  const annuel = useMonAnnuel().data ?? null;
+  const lectureDeLAnnee = useMonAnnuel();
+  const annuel = lectureDeLAnnee.data ?? null;
   const [rythme, setRythme] = useState<"mois" | "annee">("mois");
   const proposition = annuel && !annuel.en_cours ? annuel.proposition : null;
   return (
     <>
+      <LectureEnEchec lectures={[lectureDeLAnnee]} ou={OU} surface="societe" />
       {annuel?.en_cours ? <PayerALAnnee /> : null}
       {proposition ? (
         <div className="seg rg-rythme" role="group" aria-label={t("pme.reglages.offres")}>
@@ -1074,7 +1089,7 @@ function useLAbonnement(): LAbonnement {
   const ennui = forfait.illisible
     ? t("pme.reglages.verrou.nonLu")
     : panne
-      ? texteDeLErreur(panne, "routes/_authenticated/pme.reglages", t("common.error"))
+      ? texteDeLErreur(panne, OU, t("common.error"))
       : forfait.enCours
         ? null
         : forfait.ligne === null
@@ -1128,7 +1143,7 @@ interface Verrou {
  * |---------|----------------------------------------------------------------|
  * | Basic   | pas de bloc sièges ouvert ; « Mes sièges » et « Mes sociétés » en cartes verrouillées |
  * | Solo    | idem : seul le volume de lectures change                        |
- * | Team    | les sièges s'ouvrent — invitation et reprise de place          |
+ * | Team    | les sièges s'ouvrent — invitation et retrait d'accès           |
  * | Premium | les sociétés s'ouvrent, et la vue par société avec elles        |
  *
  * Cette fonction décidait elle-même, et l'accueil décidait autrement : ici
@@ -1368,11 +1383,8 @@ function Organisation({
    * le nom et les lectures, pas le prix (`mon_forfait`, branche du membre).
    */
   const forfait = useQuery({
-    queryKey: [CLE_FORFAIT, org.tenantId],
-    queryFn: () => office().facturation.monForfait(org.tenantId),
+    ...requeteDuForfait(org.tenantId),
     enabled: dossier !== undefined,
-    retry: false,
-    staleTime: 5 * 60 * 1000,
   });
   const catalogue = useCatalogueDesOffres().data;
 
@@ -1396,10 +1408,15 @@ function Organisation({
         {matricule ?? ABSENT}
       </span>
       {/* L'origine du matricule et son immuabilité : dans le ⓘ de « Sociétés ». */}
-      <p className="mn">
-        {t("pme.reglages.org.cabinet")}{" "}
-        <b>{cabinet.data?.name ?? t("pme.reglages.org.cabinet.aucun")}</b>
-      </p>
+      {cabinet.data !== undefined ? (
+        <p className="mn">
+          {t("pme.reglages.org.cabinet")}{" "}
+          <b>{cabinet.data?.name ?? t("pme.reglages.org.cabinet.aucun")}</b>
+        </p>
+      ) : cabinet.isPending ? (
+        <p className="mn">{t("common.loading")}</p>
+      ) : null}
+      <LectureEnEchec lectures={[cabinet]} ou={OU} surface="societe" />
       {forfait.data?.offre ? (
         <p className="mn">
           {t("pme.reglages.org.offre")} <b>{libelleDOffre(catalogue, forfait.data.offre)}</b>
@@ -1413,8 +1430,9 @@ function Organisation({
       ) : null}
       {/* La place « Comptable interne », comprise dans toute offre (7.2). */}
       <ComptableInterne tenantId={org.tenantId} />
-      {/* Le propriétaire invite sa comptabilité, externe ou interne (7.1, 7.2). */}
-      {dossier?.role === "dirigeant" ? (
+      {/* Le propriétaire invite sa comptabilité, externe ou interne (7.1, 7.2) — une fois lu
+          s'il en a déjà une : on n'en invite pas une seconde sur une panne. */}
+      {dossier?.role === "dirigeant" && cabinet.data !== undefined ? (
         <InviterMaComptabilite tenantId={org.tenantId} aUnMandat={Boolean(cabinet.data)} />
       ) : null}
       {cabinet.data ? <LeMandat tenantId={org.tenantId} onRevoque={setRevoque} /> : null}
@@ -1451,7 +1469,12 @@ function useTtcEtReport(ht: string | null, actif: boolean) {
     queryFn: () => office().facturation.monReport(pme.tenantId),
     enabled: actif,
   });
-  return { ttc: ttc.data ?? null, report: report.data?.report ?? 0 };
+  return {
+    ttc: ttc.data ?? null,
+    // Pas encore lu, le report n'est pas zéro ; sous la comptabilité qui paie, il n'y en a pas.
+    report: actif && report.data === undefined ? null : (report.data?.report ?? 0),
+    lectures: [ttc, report],
+  };
 }
 
 /**
@@ -1516,7 +1539,7 @@ export function LeMandat({
       ]);
     },
     onError: (e: unknown) => {
-      setRetour(texteDeLErreur(e, "routes/_authenticated/pme.reglages", t("common.error")));
+      setRetour(texteDeLErreur(e, OU, t("common.error")));
     },
   });
 
@@ -1540,7 +1563,8 @@ export function LeMandat({
         ) : null}
       </div>
 
-      {ouvert ? (
+      {ouvert ? <LectureEnEchec lectures={[mandat]} ou={OU} surface="societe" /> : null}
+      {ouvert && (mandat.data !== undefined || mandat.isPending) ? (
         <p className="mn" aria-live="polite">
           {mandat.isPending
             ? t("common.loading")
@@ -1627,7 +1651,7 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
   /*
    * PAR PERSONNE (planche 4, 7 novembre 2026) : « une ligne par personne, pas
    * par société ». Un propriétaire de cent sociétés se voyait cent fois. Ses
-   * places, société par société — et « Reprendre la place » — s'ouvrent dans
+   * places, société par société — et « Retirer l'accès » — s'ouvrent dans
    * sa fiche, en feuille.
    */
   const personnes = grouperParPersonne(abo.sieges, locale);
@@ -1781,7 +1805,7 @@ function Sieges({ abo, verrou }: { abo: LAbonnement; verrou: Verrou }) {
 /**
  * Une personne sur une place.
  *
- * « Reprendre la place » appelle `facturation.libererPlace`. La base peut
+ * « Retirer l'accès » appelle `facturation.libererPlace`. La base peut
  * refuser : tant qu'il reste des pièces personnelles à trancher, elle rend
  * `{ libere: false, motif, pieces }` — et c'est cette phrase-là qui s'affiche,
  * avec le nombre. Le refus n'est pas une panne : c'est la règle, et elle se
@@ -1804,9 +1828,12 @@ function Siege({
   const { t } = useI18n();
   const qc = useQueryClient();
   const [retour, setRetour] = useState<string | null>(null);
+  const [aConfirmer, setAConfirmer] = useState(false);
+  const personne = siege.nom ?? siege.email ?? ABSENT;
 
   const liberer = useMutation({
     mutationFn: () => office().facturation.libererPlace(siege.tenant_id, siege.user_id),
+    onSettled: () => setAConfirmer(false),
     onSuccess: async (r) => {
       if (r.libere) {
         setRetour(t("pme.reglages.siege.liberee"));
@@ -1830,8 +1857,7 @@ function Siege({
         setRetour(t("pme.reglages.siege.nonLiberee", { count: r.pieces }));
       }
     },
-    onError: (e: unknown) =>
-      setRetour(texteDeLErreur(e, "routes/_authenticated/pme.reglages", t("common.error"))),
+    onError: (e: unknown) => setRetour(texteDeLErreur(e, OU, t("common.error"))),
   });
 
   return (
@@ -1845,7 +1871,7 @@ function Siege({
            * (recette du 21 octobre 2026). Avec un nom, l'adresse se lit
            * dessous.
            */}
-          <b>{siege.nom ?? siege.email ?? ABSENT}</b>
+          <b>{personne}</b>
           {siege.nom && siege.email ? <span className="ml">{siege.email}</span> : null}
           <span className={cn("ro", siege.role === "dirigeant" && "pr")}>
             <i />
@@ -1859,17 +1885,44 @@ function Siege({
         /*
          * `.acts` n'existe que sous `.org` dans la feuille : ici, c'est le
          * bouton secondaire commun qui sert, avec le survol vermillon des
-         * gestes qui retirent quelque chose.
+         * gestes qui retirent quelque chose. Deux touches : la première dit de
+         * qui et de quelle société il s'agit, la seconde agit.
          */
-        <button
-          type="button"
-          className="btn btn-sec btn-sup"
-          style={{ width: "auto" }}
-          disabled={liberer.isPending}
-          onClick={() => liberer.mutate()}
-        >
-          {t("pme.reglages.siege.reprendre")}
-        </button>
+        aConfirmer ? (
+          <>
+            <p className="t-body my-3">
+              {t("pme.reglages.siege.confirmation", {
+                nom: personne,
+                societe: siege.organisation,
+              })}
+            </p>
+            <button
+              type="button"
+              className="btn btn-sec btn-sup"
+              disabled={liberer.isPending}
+              onClick={() => liberer.mutate()}
+            >
+              {t("pme.reglages.siege.confirmer")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sec mt-2"
+              disabled={liberer.isPending}
+              onClick={() => setAConfirmer(false)}
+            >
+              {t("common.cancel")}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-sec btn-sup"
+            style={{ width: "auto" }}
+            onClick={() => (setRetour(null), setAConfirmer(true))}
+          >
+            {t("pme.reglages.siege.confirmer")}
+          </button>
+        )
       ) : null}
       {retour ? (
         <p className="t-body" aria-live="polite">
@@ -1962,7 +2015,7 @@ function Signalement() {
   const retour = envoi.isSuccess
     ? t("pme.reglages.signaler.merci")
     : envoi.isError
-      ? texteDeLErreur(envoi.error, "routes/_authenticated/pme.reglages", t("common.error"))
+      ? texteDeLErreur(envoi.error, OU, t("common.error"))
       : "";
 
   return (

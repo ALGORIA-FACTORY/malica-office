@@ -153,8 +153,10 @@ function CabinetStocks() {
   const [ecrituresOuvert, setEcrituresOuvert] = useState(false);
 
   // Le dossier est celui de l'en-tête des livres : le même d'un onglet à l'autre.
-  const { clients: rows, dossier } = useDossierDesLivres();
+  const { clients: rows, dossier, lecture: lectureDesClients } = useDossierDesLivres();
   const client = rows.find((c) => c.tenantId === dossier?.id) ?? null;
+  // Mandat terminé : l'archive se relit, rien ne s'y ajoute (la base refuse aussi).
+  const lectureSeule = client !== null && client.engagementStatus !== "actif";
   /** La feuille d'inventaire : les quantités théoriques, à compter et à imprimer. */
   const [feuille, setFeuille] = useState(false);
 
@@ -315,7 +317,7 @@ function CabinetStocks() {
     : null;
 
   const variation =
-    lecture && client && stockFinal !== null
+    lecture && client && stockFinal !== null && inventaires.data
       ? computeStockVariation({
           currency: item?.devise || client.currency,
           decimals: lecture.decimals,
@@ -327,6 +329,7 @@ function CabinetStocks() {
 
   const periodeDejaConstatee = inventaireRows.some((i) => i.period === period);
   const inventaireConstatable =
+    !lectureSeule &&
     inventaires.isSuccess &&
     !periodeDejaConstatee &&
     !periodeAnterieure &&
@@ -352,10 +355,13 @@ function CabinetStocks() {
   const [valeurNette, setValeurNette] = useState("");
   const [depNote, setDepNote] = useState("");
 
-  const cumulDepreciation = sommeDecimale(
-    depreciationRows.map((d) => d.mouvement),
-    params.data?.moneyDecimals,
-  );
+  // Pas lu, un cumul n'est pas nul : il ne se dit pas, et rien ne se calcule dessus.
+  const cumulDepreciation = depreciations.data
+    ? sommeDecimale(
+        depreciations.data.map((d) => d.mouvement),
+        params.data?.moneyDecimals,
+      )
+    : null;
 
   // Le coût du stock à la date de la dépréciation, pas à la fin de tous les mouvements.
   const coutAuJour = valo
@@ -375,7 +381,11 @@ function CabinetStocks() {
     ? phraseDuRefus(valeurNette, lecture.decimals, "cab.stocks.vnrNegative")
     : null;
   const depreciation =
-    lecture && client && coutAuJour !== null && valeurNetteSaisie !== null
+    lecture &&
+    client &&
+    coutAuJour !== null &&
+    valeurNetteSaisie !== null &&
+    cumulDepreciation !== null
       ? computeStockDepreciation({
           currency: item?.devise || client.currency,
           decimals: lecture.decimals,
@@ -386,6 +396,7 @@ function CabinetStocks() {
         })
       : null;
   const depreciationConstatable =
+    !lectureSeule &&
     depreciations.isSuccess &&
     refusDeLaValeurNette === null &&
     !!lecture &&
@@ -724,21 +735,28 @@ function CabinetStocks() {
               {t("cab.stocks.feuille")}
             </button>
             {/* La méthode proposée au nouvel article est celle du pack : sans pack lu, pas de proposition. */}
-            <button
-              type="button"
-              className="cb-bouton"
-              data-plein=""
-              disabled={!params.data}
-              onClick={() => params.data && setForm(emptyItemForm(params.data.stockMethode))}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {t("cab.stocks.new")}
-            </button>
+            {lectureSeule ? (
+              <span className="cb-surtitre">{t("cab.archive.badge")}</span>
+            ) : (
+              <button
+                type="button"
+                className="cb-bouton"
+                data-plein=""
+                disabled={!params.data}
+                onClick={() => params.data && setForm(emptyItemForm(params.data.stockMethode))}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                {t("cab.stocks.new")}
+              </button>
+            )}
           </>
         }
       />
 
-      <LectureEnEchec lectures={[pack, params, items, ...mouvementsDesArticles]} ou={OU} />
+      <LectureEnEchec
+        lectures={[lectureDesClients, pack, params, items, ...mouvementsDesArticles]}
+        ou={OU}
+      />
       {(item || form ? [] : [lecture?.erreur, error])
         .filter((m): m is string => !!m)
         .map((m) => (
@@ -747,7 +765,11 @@ function CabinetStocks() {
           </p>
         ))}
 
-      {rows.length === 0 ? (
+      {lectureDesClients.isPending ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : !lectureDesClients.data ? null : rows.length === 0 ? (
         <p className="cb-vide">{t("cab.clients.empty")}</p>
       ) : pack.data === null ? (
         // Sans pack en vigueur, ni décimales ni méthode : on le dit, on ne devine pas (R4).
@@ -756,7 +778,11 @@ function CabinetStocks() {
         <>
           <TuilesDuLivre
             tuiles={[
-              { cle: "articles", intitule: t("cab.stocks.kpi.articles"), valeur: itemRows.length },
+              {
+                cle: "articles",
+                intitule: t("cab.stocks.kpi.articles"),
+                valeur: items.data?.length ?? "—",
+              },
               {
                 cle: "initial",
                 intitule: t("cab.stocks.kpi.initial"),
@@ -784,7 +810,7 @@ function CabinetStocks() {
             <p role="status" className="text-[13px] text-muted-foreground">
               {t("common.loading")}
             </p>
-          ) : itemRows.length === 0 ? (
+          ) : !items.data ? null : itemRows.length === 0 ? (
             <p className="cb-vide">{t("cab.stocks.empty")}</p>
           ) : (
             <TableauDuLivre
@@ -886,24 +912,30 @@ function CabinetStocks() {
                 setItemId(null);
               }}
             >
-              <LectureEnEchec lectures={[inventaires, depreciations]} ou={OU} />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="cb-bouton"
-                  data-plein={mouvOuvert ? "" : undefined}
-                  onClick={() => setMouvOuvert((o) => !o)}
-                >
-                  {t("cab.stocks.mouvement.nouveau")}
-                </button>
-                <button type="button" className="cb-bouton" onClick={() => setForm(fromItem(item))}>
-                  {t("cab.stocks.edit")}
-                </button>
-              </div>
+              <LectureEnEchec lectures={[params, mouvements, inventaires, depreciations]} ou={OU} />
+              {lectureSeule ? null : (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    data-plein={mouvOuvert ? "" : undefined}
+                    onClick={() => setMouvOuvert((o) => !o)}
+                  >
+                    {t("cab.stocks.mouvement.nouveau")}
+                  </button>
+                  <button
+                    type="button"
+                    className="cb-bouton"
+                    onClick={() => setForm(fromItem(item))}
+                  >
+                    {t("cab.stocks.edit")}
+                  </button>
+                </div>
+              )}
               {form && form.id === item.id ? formulaire : null}
               <div className="flex flex-col gap-8">
                 {/* ---- le mouvement, derrière le bouton de l'en-tête */}
-                {mouvOuvert ? (
+                {mouvOuvert && !lectureSeule ? (
                   <form
                     className="grid gap-3 border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6"
                     onSubmit={(e) => {
@@ -1004,7 +1036,7 @@ function CabinetStocks() {
 
                     {mouvements.isPending || params.isPending ? (
                       <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-                    ) : !valo || valo.lignes.length === 0 ? (
+                    ) : !valo ? null : valo.lignes.length === 0 ? (
                       <EmptyState>{t("cab.stocks.nomouv")}</EmptyState>
                     ) : (
                       // Au téléphone, un mouvement par carte (`cab-table-empile`) : chaque
@@ -1281,16 +1313,18 @@ function CabinetStocks() {
                             >
                               {t("cab.stocks.open")}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setItemId(i.id);
-                                setForm(fromItem(i));
-                              }}
-                              className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
-                            >
-                              {t("cab.stocks.edit")}
-                            </button>
+                            {lectureSeule ? null : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setItemId(i.id);
+                                  setForm(fromItem(i));
+                                }}
+                                className="border border-border px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] hover:bg-foreground hover:text-background"
+                              >
+                                {t("cab.stocks.edit")}
+                              </button>
+                            )}
                           </span>
                         </InkCell>
                       </InkTableRow>
@@ -1305,7 +1339,8 @@ function CabinetStocks() {
                   onBascule={() => setDepOuvert((o) => !o)}
                   resume={
                     <span className="num">
-                      {t("cab.stocks.cumul")} : {montant(cumulDepreciation, locale)}
+                      {t("cab.stocks.cumul")} :{" "}
+                      {cumulDepreciation !== null ? montant(cumulDepreciation, locale) : "—"}
                     </span>
                   }
                 >
@@ -1349,7 +1384,9 @@ function CabinetStocks() {
                       </li>
                       <li className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-text-2">
                         <span>{t("cab.stocks.cumul")}</span>
-                        <span className="num">{montant(cumulDepreciation, locale)}</span>
+                        <span className="num">
+                          {cumulDepreciation !== null ? montant(cumulDepreciation, locale) : "—"}
+                        </span>
                       </li>
                       <li
                         className={cn(

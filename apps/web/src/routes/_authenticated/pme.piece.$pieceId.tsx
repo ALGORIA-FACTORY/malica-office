@@ -43,6 +43,7 @@ import { ChampDeDate } from "@/components/malica/champ-de-date";
 import { useRetourDuGeste } from "@/hooks/use-retour-du-geste";
 import { annoncerLaSuppression } from "@/lib/avis-de-suppression";
 import { ZoneDeLaPhoto } from "@/components/malica/zone-de-la-photo";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { QuestionDuType } from "@/components/malica/question-du-type";
 import { NomDeLEmetteur } from "@/components/malica/nom-de-l-emetteur";
 import {
@@ -73,9 +74,11 @@ import {
 import { useGestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import {
   decisionDuCircuit,
+  decisionSelonLeJugement,
   gestesSobres,
   retourDuCircuit,
   type DecisionDeLaPiece,
+  type JugementDeLaLecture,
 } from "@/lib/gestes-de-la-piece";
 import { RattacherUnDocument } from "@/components/malica/rattacher-un-document";
 import { EcranEnvoye } from "@/components/malica/envoye";
@@ -91,6 +94,7 @@ import {
 import {
   dateEnChiffres,
   jourEtMois,
+  jourLocal,
   momentDeLEnvoi,
   montant,
   montantEtDevise,
@@ -106,6 +110,7 @@ import { CHAMP_DE_L_IDENTIFIANT_ETRANGER } from "@malica/socle/identifiant-etran
 import { sensRetenuDeLaPiece } from "@malica/socle/sens-de-la-piece";
 import { STATUTS_PRECISABLES } from "@malica/socle/statut-de-la-piece";
 import { estIntrouvable, texteDeLErreur } from "@/lib/erreur-lisible";
+import { ErreurReseau } from "@/lib/transport/erreurs";
 import { codeDuVerdict } from "@malica/socle/verdicts";
 import { droitsDeLaPiece } from "@/lib/droits-de-la-piece";
 import { depuisUniteMineure, enUnitesExactes } from "@malica/socle/somme-decimale";
@@ -144,6 +149,8 @@ import {
   toucheDeNavigation,
 } from "@/lib/ordre-de-la-bibliotheque";
 import { estUnIdentifiant } from "@/lib/identifiant";
+
+const OU = "routes/_authenticated/pme.piece.$pieceId";
 
 export const Route = createFileRoute("/_authenticated/pme/piece/$pieceId")({
   staticData: { titre: "pme.piece.title" },
@@ -213,6 +220,24 @@ function PieceScreenDeLaPiece() {
 function PieceIntrouvable() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  return (
+    <SansLaPiece>
+      <div className="centr calme" role="status">
+        <i />
+        <div>
+          <p>{t("pme.piece.introuvable")}</p>
+          <button type="button" onClick={() => void navigate({ to: "/pme/list" })}>
+            {t("pme.regler.retour")}
+          </button>
+        </div>
+      </div>
+    </SansLaPiece>
+  );
+}
+
+/** La fiche quand la pièce n'est pas là, introuvable ou illisible : son en-tête, et le retour. */
+function SansLaPiece({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const revenir = useRevenir();
   return (
     <div data-ecran="dossier">
@@ -229,15 +254,7 @@ function PieceIntrouvable() {
         </button>
         <span className="ttl">{t("pme.piece.title")}</span>
       </div>
-      <div className="centr calme" role="status">
-        <i />
-        <div>
-          <p>{t("pme.piece.introuvable")}</p>
-          <button type="button" onClick={() => void navigate({ to: "/pme/list" })}>
-            {t("pme.regler.retour")}
-          </button>
-        </div>
-      </div>
+      {children}
     </div>
   );
 }
@@ -360,8 +377,11 @@ function PieceScreen() {
    * La requête de lecture est morte en route — téléphone verrouillé, page
    * rechargée, réseau coupé — mais la lecture continue côté serveur. On
    * attend son résultat au lieu d'annoncer une panne.
+   *
+   * L'instant de la coupure, et non un simple « oui » : ce que le serveur disait AVANT elle
+   * (« aucune lecture en cours ») ne met pas fin à l'attente. `null` : on n'attend rien.
    */
-  const [attente, setAttente] = useState(false);
+  const [attente, setAttente] = useState<number | null>(null);
   /**
    * « Envoyé » : la transmission vient d'aboutir (maquette du 27 octobre
    * 2026). Un état d'écran — rouvrir une pièce transmise ne
@@ -449,16 +469,16 @@ function PieceScreen() {
     queryKey: ["lecture-en-cours", pieceId],
     queryFn: () => office().malica.etatDeLecture(pieceId),
     enabled: !lue,
-    refetchInterval: (q) => (q.state.data?.enCours || attente ? 3_000 : false),
+    refetchInterval: (q) => (q.state.data?.enCours || attente !== null ? 3_000 : false),
   });
   useEffect(() => {
     if (!etat.data || etat.data.enCours) return;
-    if (attente) {
-      setAttente(false);
+    if (attente !== null && etat.dataUpdatedAt > attente) {
+      setAttente(null);
       void qc.invalidateQueries({ queryKey: ["piece", pieceId] });
       void qc.invalidateQueries({ queryKey: ["pieces", pme.tenantId] });
     }
-  }, [etat.data, attente, qc, pieceId, pme.tenantId]);
+  }, [etat.data, etat.dataUpdatedAt, attente, qc, pieceId, pme.tenantId]);
 
   /**
    * Une pièce qui en ACCOMPAGNE une autre — un reçu, un justificatif — ne se
@@ -729,6 +749,10 @@ function PieceScreen() {
   });
   /** La feuille « Qu'est-ce que c'est ? », rouverte pour corriger le type. */
   const [corrigerType, setCorrigerType] = useState(false);
+  const ouvrirLeType = () => {
+    setError(null);
+    setCorrigerType(true);
+  };
 
   /**
    * LE NOM DE L'ÉMETTEUR SE CORRIGE (3 novembre 2026).
@@ -843,9 +867,12 @@ function PieceScreen() {
        * phrase dans la langue du dirigeant.
        */
       // Une requête morte n'est pas une lecture morte : le serveur continue.
-      if (e instanceof TypeError) {
-        setAttente(true);
-        void etat.refetch();
+      if (e instanceof ErreurReseau) {
+        setAttente(Date.now());
+        // Une réponse demandée avant la coupure ne compte pas : on redemande.
+        void qc
+          .cancelQueries({ queryKey: ["lecture-en-cours", pieceId] })
+          .then(() => etat.refetch());
         return;
       }
       const code = e instanceof Error ? e.message : "";
@@ -892,7 +919,7 @@ function PieceScreen() {
    * Une facture de janvier scannée en mars et datée de mars part dans la
    * mauvaise déclaration de TVA.
    */
-  const jourDuScan = (dossier.data?.piece.createdAt ?? new Date().toISOString()).slice(0, 10);
+  const jourDuScan = jourLocal(new Date(dossier.data?.piece.createdAt ?? Date.now()));
   const [dateSaisie, setDateSaisie] = useState<string | null>(null);
   // La date déjà donnée par la personne (une précision) : c'est elle que le
   // champ rouvre, jamais le jour du scan.
@@ -956,6 +983,7 @@ function PieceScreen() {
   // Tant que le jugement n'est pas arrivé (chargement, échec), la confiance est
   // INCONNUE : ni coche « source », ni « à vérifier » — on ne dit rien de faux.
   const confianceConnue = propositionServeur.isSuccess;
+  const jugementIllisible = propositionServeur.isError && propositionServeur.data === undefined;
   /*
    * Pilote, « Facture achat 2026/142 » : le jugement ne nomme plus que les champs réellement
    * douteux, et dit pourquoi, en mots simples. Une confiance seulement GLOBALE (la désignation)
@@ -991,7 +1019,11 @@ function PieceScreen() {
      * « Une erreur est survenue », sans chemin de retour.
      */
     if (estIntrouvable(dossier.error)) return <PieceIntrouvable />;
-    return <p className="text-sm text-signal-warn">{t("common.error")}</p>;
+    return (
+      <SansLaPiece>
+        <LectureEnEchec lectures={[dossier]} ou={OU} surface="societe" />
+      </SansLaPiece>
+    );
   }
 
   const { piece, contenu, extraction, citations, lectureRefusee } = dossier.data;
@@ -1370,7 +1402,7 @@ function PieceScreen() {
    * d'avance. Un souffle dit la vérité : je travaille, et je ne sais pas
    * encore pour combien de temps.
    */
-  if (read.isPending || attente || etat.data?.enCours) {
+  if (read.isPending || attente !== null || etat.data?.enCours) {
     return (
       <div className="pt-safe rg-rise fixed inset-0 z-40 flex w-full flex-col items-center justify-center bg-background px-11 text-center">
         <MalicaAvatar size={66} alt="Malica" rond />
@@ -1988,7 +2020,12 @@ function PieceScreen() {
    * n'est jamais prise en charge (son écriture est contre-passée), et rien ne s'y confirme ; elle
    * est RENDUE au client, qui la supprime ou la garde sans rien demander (`gestesDuCircuit`).
    */
-  const { seLit: retourSeLit, enCours: retourEnCours } = retourDuCircuit(g);
+  const {
+    seLit: retourSeLit,
+    enCours: retourEnCours,
+    illisible: retourIllisible,
+    lectures: lecturesDuRetour,
+  } = retourDuCircuit(g);
   // Le siège envoie au propriétaire : le référentiel le dit, pas un nom de rôle.
   const siege = aLeDroit(acces.data, "envoi.proprietaire");
   /** Où elle en est chez le cabinet. Le siège suit SON passage, au propriétaire. */
@@ -2094,6 +2131,7 @@ function PieceScreen() {
               />
             )}
             {/* Retournée : le motif et ses sorties, comme sur une pièce lue. */}
+            <LectureEnEchec lectures={lecturesDuRetour} ou={OU} surface="societe" />
             {retourSeLit ? (
               <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
             ) : retourEnCours ? (
@@ -2197,7 +2235,7 @@ function PieceScreen() {
               </div>
             ) : null}
             {/* Après un échec, ses deux gestes sont dans la carte d'échec, au-dessus. */}
-            {echecDeLecture || deposee || sansFichier || retourSeLit ? null : (
+            {echecDeLecture || deposee || sansFichier || retourSeLit || retourIllisible ? null : (
               <div className="f-dec-sobre en-ligne">
                 <div className="f-dec-gestes pile">
                   <button
@@ -2486,18 +2524,34 @@ function PieceScreen() {
     else allerA("lecture");
   };
 
+  /** Où en est le contrôle : l'envoi l'attend, sur la décision comme sur la carte d'un retour. */
+  const jugement: JugementDeLaLecture = {
+    // Une pièce déjà engagée ne se vérifie plus : rien à redemander.
+    illisible: jugementIllisible && STATUTS_PRECISABLES.has(piece.status),
+    enCours: propositionServeur.isLoading,
+    titre: t("pme.verif.jugementEchec"),
+    reessayer: {
+      libelle: t("common.reessayer"),
+      action: () => void propositionServeur.refetch(),
+      eteint: propositionServeur.isFetching,
+    },
+  };
+
   /*
    * La carte du circuit (envoyer au propriétaire, la pièce reçue d'un siège, la transmettre). Des
    * cases à vérifier passent devant la TRANSMISSION, jamais devant l'envoi au propriétaire ni la
    * pièce reçue (même ordre qu'avant).
    */
-  const carteDuCircuit = decisionDuCircuit(
-    g,
-    t,
-    // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
-    montantsCorriges && !enDefaut.includes("coherence_arithmetique")
-      ? t("pme.decision.tombeJuste")
-      : undefined,
+  const carteDuCircuit = decisionSelonLeJugement(
+    decisionDuCircuit(
+      g,
+      t,
+      // Les montants corrigés tombent juste : le moteur l'a dit, la carte le redit.
+      montantsCorriges && !enDefaut.includes("coherence_arithmetique")
+        ? t("pme.decision.tombeJuste")
+        : undefined,
+    ),
+    jugement,
   );
   const transmissionSeule = !auProprietaire && !(g.recu && g.statut);
   const decision: DecisionDeLaPiece =
@@ -2672,6 +2726,9 @@ function PieceScreen() {
         </button>
       </div>
 
+      {/* La pièce déjà lue reste ; ce qui n'a pas pu se relire se dit au-dessus. */}
+      <LectureEnEchec lectures={[dossier]} ou={OU} surface="societe" />
+
       {/*
        * Au bureau (maquette « Pièce — lecture côte à côte ») : la pièce à
        * gauche, avec son zoom ; sa lecture à droite. Un champ cité éclaire sa
@@ -2757,7 +2814,7 @@ function PieceScreen() {
                   type="button"
                   className={vente ? "puce vent" : "puce"}
                   disabled={preciser.isPending}
-                  onClick={() => setCorrigerType(true)}
+                  onClick={ouvrirLeType}
                   aria-label={`${dossierEtType(piece.documentKind, vente) ?? t("pme.piece.sens.inconnu")} — ${t("pme.piece.type.modifier")}`}
                 >
                   {dossierEtType(piece.documentKind, vente) ?? t("pme.piece.sens.inconnu")}
@@ -2800,7 +2857,11 @@ function PieceScreen() {
                     ...(grille ? { grille } : {}),
                   })
             }
-            onAnnuler={() => setCorrigerType(false)}
+            erreur={error}
+            onAnnuler={() => {
+              setError(null);
+              setCorrigerType(false);
+            }}
           />
         ) : null}
 
@@ -2865,7 +2926,8 @@ function PieceScreen() {
         <DemandesDuCircuit g={g} />
         {/* La note de la personne, avant le geste ; après, elle se lit au-dessus du résultat. */}
         <NoteDeLaPiece g={g} />
-        {retourSeLit ? (
+        <LectureEnEchec lectures={lecturesDuRetour} ou={OU} surface="societe" />
+        {retourIllisible ? null : retourSeLit ? (
           <div className="f-dec az" role="status">
             <p className="f-dec-titre">{t("common.loading")}</p>
           </div>
@@ -2873,6 +2935,7 @@ function PieceScreen() {
           <CarteDuRetourDuCircuit
             g={g}
             retour={retourEnCours}
+            jugement={jugement}
             onGeste={() => faireLeGesteDuRetour(retourEnCours.geste)}
             onReprendreLaPhoto={reprendreLaPhoto}
             onVoirLeFait={() => allerA("suivi")}
@@ -2892,7 +2955,7 @@ function PieceScreen() {
           />
         )}
 
-        {error ? (
+        {error && !corrigerType ? (
           <div className="rev">
             <span className="q lock">
               <i />
@@ -3042,7 +3105,7 @@ function PieceScreen() {
                       </span>
                       <ChampDeDate
                         valeur={dateRetenue}
-                        max={new Date().toISOString().slice(0, 10)}
+                        max={jourLocal(new Date())}
                         etiquette={l.label}
                         enCours={dater.isPending}
                         onChange={(v) => {
@@ -3417,7 +3480,12 @@ function PieceScreen() {
                   </div>
                 ),
               )}
-              {nes.length === 0 && lesRattachees.length === 0 && !piece.remplace ? (
+              <LectureEnEchec lectures={[joints, rattachees]} ou={OU} surface="societe" />
+              {joints.data &&
+              rattachees.data &&
+              nes.length === 0 &&
+              lesRattachees.length === 0 &&
+              !piece.remplace ? (
                 <div className="f-ligne">
                   <span className="bd">
                     <span className="et">{t("pme.piece.chaine.vide")}</span>
@@ -3530,7 +3598,7 @@ function PieceScreen() {
                   type="button"
                   className="f-ligne"
                   disabled={preciser.isPending}
-                  onClick={() => setCorrigerType(true)}
+                  onClick={ouvrirLeType}
                 >
                   <span className="bd">
                     <span className="lb-a">{t("pme.piece.type.modifier")}</span>

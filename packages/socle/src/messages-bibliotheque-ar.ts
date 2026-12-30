@@ -200,6 +200,8 @@ export const arBibliotheque: MessagesArabesDeLaBibliotheque = {
   "cab.biblio.tout.periode": "الفترة",
   "cab.biblio.tout.compte": "{pieces} · {clients}",
   "cab.biblio.tout.vide": "لا توجد وثائق لهذه الفترة.",
+  "cab.biblio.tout.nonLus": "وثائق لم تُقرأ:",
+  "cab.biblio.tout.sansEux": "التصدير دون هؤلاء الحرفاء",
   "cab.biblio.tout.progression": "{n} / {total} حرفاء",
   "cab.biblio.tout.zip": "تنزيل ملف ZIP",
   "cab.biblio.tout.historique": "البرنامج › السجل ←",

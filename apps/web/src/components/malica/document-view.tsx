@@ -34,6 +34,7 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { ouvrirUnPdf } from "@/capabilities/ouvrir-un-pdf";
 import { useI18n } from "@/i18n";
 import { noterAuJournal } from "@/lib/journal-atelier";
 import { cn } from "@/lib/utils";
@@ -173,44 +174,12 @@ export function DocumentView({
           return;
         }
 
-        /*
-         * =========================================== LA CONSTRUCTION « LEGACY »
-         *
-         * 20 octobre 2026, recette : l'aperçu était VIDE sur des navigateurs à
-         * jour de quelques mois (Chromium 141). pdf.js 6 appelle
-         * `Map.prototype.getOrInsertComputed`, une méthode que ces moteurs
-         * n'ont pas encore. La construction `legacy` de pdf.js embarque ses
-         * compléments de compatibilité, pour la bibliothèque ET pour le worker :
-         * on prend les deux, sinon le worker plante seul et en silence.
-         */
-        const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-        /*
-         * ============================ « Cannot transfer object of unsupported type »
-         *
-         * Ce message, que l'utilisateur a vu tel quel sur son téléphone, ne
-         * vient pas du document : il vient du repli de pdf.js.
-         *
-         * On lui donnait l'ADRESSE du fichier du worker (`?url`). pdf.js
-         * ouvrait alors lui-même un worker, en devinant s'il fallait un worker
-         * classique ou un module — et il devinait mal : le fichier de pdf.js
-         * est un module ES. Le worker mourait à sa première ligne, pdf.js
-         * basculait sans rien dire sur son « faux worker », qui fait passer les
-         * images par un canal incapable de transférer un tampon. D'où ce
-         * message, en anglais, au milieu d'un écran français.
-         *
-         * On ne lui donne plus une adresse mais le worker LUI-MÊME, construit
-         * par Vite avec le bon type. Il n'y a plus rien à deviner, donc plus de
-         * repli possible — ni en développement, ni dans le paquet livré.
-         *
-         * `workerPort` prime sur `workerSrc` : il n'en reste qu'un chemin.
-         */
-        const { default: PdfWorker } =
-          await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker");
-        pdfjs.GlobalWorkerOptions.workerPort ??= new PdfWorker();
-
-        // La copie, et la raison d'être du commentaire d'en-tête : `contenu`
-        // appartient au cache, pdf.js détacherait l'original.
-        chargement = pdfjs.getDocument({ data: new Uint8Array(contenu.slice(0)) });
+        chargement = await ouvrirUnPdf(contenu);
+        // L'écran a changé de pièce pendant l'ouverture : le nettoyage est déjà passé.
+        if (annule) {
+          void chargement.destroy();
+          return;
+        }
         const doc = await chargement.promise;
         if (annule) return;
         docRef.current = doc;
@@ -348,6 +317,9 @@ export function DocumentView({
     return () => observateur.disconnect();
   }, [etat, ajustement, rendre]);
 
+  // Une citation n'entoure que sa page ; une image n'en a qu'une.
+  const cite = highlight && (etat === "image" || highlight.page === page) ? highlight : null;
+
   // ------------------------------------------- amener la zone citée à l'écran
   useEffect(() => {
     if (!highlight || !suivre) return;
@@ -363,8 +335,8 @@ export function DocumentView({
   useEffect(() => {
     const source = canvasRef.current;
     const cible = loupeRef.current;
-    if (!highlight || !cible || etat !== "pdf" || !source || !source.width) return;
-    const b = tourner(highlight.bbox, rotation);
+    if (!cite || !cible || etat !== "pdf" || !source || !source.width) return;
+    const b = tourner(cite.bbox, rotation);
     const x0 = Math.max(0, (b.x0 - PAD_X) * source.width);
     const x1 = Math.min(source.width, (b.x1 + PAD_X) * source.width);
     const y0 = Math.max(0, (b.y0 - PAD_Y) * source.height);
@@ -390,7 +362,7 @@ export function DocumentView({
       Math.max(6, (b.x1 - b.x0) * source.width * k),
       Math.max(6, (b.y1 - b.y0) * source.height * k),
     );
-  }, [highlight, etat, page, rotation, rendus]);
+  }, [cite, etat, page, rotation, rendus]);
 
   // ------------------------------------------------------------------ gestes
   const zoomer = useCallback((sens: 1 | -1) => {
@@ -411,6 +383,8 @@ export function DocumentView({
   // jour, et repasser par la souris fait perdre le fil du document.
   const auClavier = useCallback(
     (e: React.KeyboardEvent) => {
+      // Ctrl+R, Alt+← : les raccourcis du navigateur restent les siens.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const gestes: Record<string, () => void> = {
         ArrowLeft: () => allerA(page - 1),
         ArrowRight: () => allerA(page + 1),
@@ -432,7 +406,7 @@ export function DocumentView({
     [allerA, page, pages, zoomer],
   );
 
-  const bbox = highlight ? tourner(highlight.bbox, rotation) : null;
+  const bbox = cite ? tourner(cite.bbox, rotation) : null;
   const cadreCite = bbox
     ? {
         left: `${bbox.x0 * 100}%`,
@@ -443,9 +417,9 @@ export function DocumentView({
     : null;
 
   const loupeImage =
-    highlight && etat === "image"
+    cite && etat === "image"
       ? (() => {
-          const b = highlight.bbox;
+          const b = cite.bbox;
           const l = Math.max(b.x1 - b.x0 + PAD_X * 2, 0.08);
           const h = Math.max(b.y1 - b.y0 + PAD_Y * 2, 0.03);
           const cx = ((b.x0 + b.x1) / 2) * 100;
@@ -626,20 +600,20 @@ export function DocumentView({
         )}
       </div>
 
-      {highlight && etat !== "erreur" ? (
+      {cite && etat !== "erreur" ? (
         <div data-loupe className="border border-border bg-paper">
           {loupeImage ? (
             <div
               className="w-full bg-no-repeat"
               style={loupeImage}
               role="img"
-              aria-label={`${label} — ${highlight.field}`}
+              aria-label={`${label} — ${cite.field}`}
             />
           ) : (
             <canvas
               ref={loupeRef}
               className="block w-full"
-              aria-label={`${label} — ${highlight.field}`}
+              aria-label={`${label} — ${cite.field}`}
             />
           )}
         </div>

@@ -27,6 +27,7 @@ export async function correctionsDesPieces(
   db: Requete,
   pieceIds: readonly string[],
 ): Promise<Map<string, CorrectionDeChamp[]>> {
+  if (pieceIds.length === 0) return new Map();
   const { rows } = await db.query<{ piece_id: string; champ: string; valeur: string }>(
     `select distinct on (p.piece_id, p.champ) p.piece_id, p.champ, p.valeur
        from precisions_v p
@@ -119,23 +120,32 @@ export async function grilleDuTypeSansLecture(
 
 /**
  * Le type PRÉCIS que la personne a choisi au crayon (`capture.precisions`, champ `grille`,
- * 9 décembre 2026), ou `null`. Il ne vaut que s'il n'a pas été suivi d'un autre type : choisir
+ * 9 décembre 2026), par pièce. Il ne vaut que s'il n'a pas été suivi d'un autre type : choisir
  * ensuite « Relevé bancaire » défait « Chèque ». Le choix d'une grille inscrit son type dans la même
  * transaction, à la même heure : les deux tiennent ensemble.
  */
-export async function grilleChoisie(db: Requete, pieceId: string): Promise<string | null> {
-  const { rows } = await db.query<{ grille: string }>(
-    `select g.valeur as grille
+async function grillesChoisies(
+  db: Requete,
+  pieceIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (pieceIds.length === 0) return new Map();
+  const { rows } = await db.query<{ piece_id: string; grille: string }>(
+    `select distinct on (g.piece_id) g.piece_id, g.valeur as grille
        from precisions_v g
-      where g.piece_id = $1 and g.champ = 'grille'
+      where g.piece_id = any($1::uuid[]) and g.champ = 'grille'
         and g.decided_at >= coalesce((select max(t.decided_at) from precisions_v t
-                                       where t.piece_id = $1 and t.champ = 'document_kind'),
+                                       where t.piece_id = g.piece_id
+                                         and t.champ = 'document_kind'),
                                      g.decided_at)
-      order by g.decided_at desc, g.id
-      limit 1`,
-    [pieceId],
+      order by g.piece_id, g.decided_at desc, g.id`,
+    [pieceIds],
   );
-  return rows[0]?.grille ?? null;
+  return new Map(rows.map((r) => [r.piece_id, r.grille]));
+}
+
+/** Le type précis choisi au crayon sur une pièce, ou `null`. */
+export async function grilleChoisie(db: Requete, pieceId: string): Promise<string | null> {
+  return (await grillesChoisies(db, [pieceId])).get(pieceId.toLowerCase()) ?? null;
 }
 
 /** L'identifiant de cette grille, en vigueur, pour une pièce que le lecteur n'a pas lue. */
@@ -157,4 +167,110 @@ export async function grilleDeLaPieceSansLecture(
     [pieceId, code],
   );
   return rows[0]?.id ?? null;
+}
+
+/**
+ * Les types de document qui ont un en-tête à eux : seules leurs pièces, et celles lues hors facture,
+ * peuvent en porter un corrigé au crayon. Une liste de factures ne cherche donc aucune correction.
+ */
+export async function typesDeDocumentAEnTete(db: Requete): Promise<Set<string>> {
+  const { rows } = await db.query<{ type: string }>(
+    `select distinct g.document_type as type
+       from ref.grilles g
+       join ref.grille_en_tete e
+         on e.pack_version_id = g.pack_version_id and e.grille_code = g.code
+      where g.code <> 'facture' and g.document_type is not null`,
+  );
+  return new Set(rows.map((r) => r.type));
+}
+
+/** Un rôle de l'en-tête d'une pièce typée (`ref.grille_en_tete`), après le crayon. */
+interface RoleDEnTete {
+  readonly valeur: string | null;
+  /** La valeur, ou son absence, est la parole d'une personne : elle l'emporte sur toute lecture. */
+  readonly corrige: boolean;
+}
+
+/** L'en-tête que les listes montrent d'une pièce typée : son émetteur, sa date, son total. */
+export interface EnTeteDeLaPiece {
+  readonly grille: string;
+  readonly roles: ReadonlyMap<string, RoleDEnTete>;
+}
+
+/** Une pièce telle que la liste l'a lue : sa dernière grille, et les champs d'en-tête inscrits. */
+export interface PieceAEnTete {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly grilleLue: string | null;
+  readonly lus: ReadonlyArray<{ readonly champ: string; readonly valeur: string | null }>;
+}
+
+/**
+ * L'en-tête de chaque pièce d'un type hors facture, tel que la fiche le montre : ce que le lecteur a
+ * inscrit, puis les corrections de la personne. Une pièce que le lecteur n'a jamais lue et qu'une
+ * personne a remplie a le sien, par la grille de son type ; la grille choisie au crayon l'emporte sur
+ * la grille lue, dont les valeurs ne valent alors plus (`capture.vueDeLaLecture`).
+ */
+export async function enTetesDesPieces(
+  db: Requete,
+  pieces: readonly PieceAEnTete[],
+  corrections: ReadonlyMap<string, readonly CorrectionDeChamp[]>,
+): Promise<Map<string, EnTeteDeLaPiece>> {
+  const choisies = await grillesChoisies(
+    db,
+    pieces.filter((p) => corrections.has(p.id)).map((p) => p.id),
+  );
+  const retenues: Array<PieceAEnTete & { grille: string }> = [];
+  for (const p of pieces) {
+    const grille = corrections.has(p.id)
+      ? (choisies.get(p.id) ?? p.grilleLue ?? (await grilleDuTypeSansLecture(db, p.id)))
+      : p.grilleLue;
+    if (grille !== null && grille !== "facture") retenues.push({ ...p, grille });
+  }
+  const enTetes = new Map<string, EnTeteDeLaPiece>();
+  if (retenues.length === 0) return enTetes;
+
+  const { rows } = await db.query<{
+    tenant_id: string;
+    grille: string;
+    role: string;
+    champ: string;
+  }>(
+    `select o.id as tenant_id, e.grille_code as grille, e.role, e.champ_code as champ
+       from organizations_v o
+       join ref.jurisdiction_packs jp on jp.jurisdiction = o.jurisdiction
+       join ref.grille_en_tete e on e.pack_version_id = jp.id
+      where o.id = any($1::uuid[]) and e.grille_code = any($2::text[])
+        and e.valid_from <= current_date and (e.valid_to is null or e.valid_to >= current_date)
+      order by jp.effective_from desc, e.role, e.ordre`,
+    [[...new Set(retenues.map((p) => p.tenantId))], [...new Set(retenues.map((p) => p.grille))]],
+  );
+  const champsDe = new Map<string, Array<{ role: string; champ: string }>>();
+  for (const r of rows) {
+    const cle = `${r.tenant_id}/${r.grille}`;
+    champsDe.set(cle, [...(champsDe.get(cle) ?? []), r]);
+  }
+
+  for (const p of retenues) {
+    const poses = appliquerLesCorrections<ChampLuDuReleve>(
+      p.grille === p.grilleLue
+        ? p.lus.map((l) => ({ champ: l.champ, rang: null, valeur: l.valeur, statut: null }))
+        : [],
+      (corrections.get(p.id) ?? []).filter((c) => c.rang === null),
+      (c) => ({ champ: c.champ, rang: null, valeur: c.valeur, statut: "conforme" }),
+    );
+    const roles = new Map<string, RoleDEnTete>();
+    for (const { role, champ } of champsDe.get(`${p.tenantId}/${p.grille}`) ?? []) {
+      const dit = poses.find((x) => x.champ === champ && x.valeur !== null);
+      const deja = roles.get(role);
+      if (deja && deja.valeur !== null) continue;
+      const corrige = dit?.corrige ?? poses.some((x) => x.champ === champ && x.corrige);
+      roles.set(role, {
+        valeur: dit?.valeur ?? null,
+        corrige: corrige || (!dit && !!deja?.corrige),
+      });
+    }
+    enTetes.set(p.id, { grille: p.grille, roles });
+  }
+  return enTetes;
 }

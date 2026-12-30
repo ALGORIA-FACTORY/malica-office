@@ -65,6 +65,14 @@ describe("une pièce non contrôlée se confirme", { skip: !BASE_CONFIGUREE }, (
         alerte: AlerteDeLecture | null;
       }>
     ).find((r) => r.pieceId === piece)?.alerte?.code ?? null;
+  /** Ce que la liste de la société dit de la même pièce. */
+  const alerteDeLaSociete = async (piece: string) =>
+    (
+      (await s.fait("amel", "capture.listAvecLecture", s.pme)) as Array<{
+        id: string;
+        alerte: AlerteDeLecture | null;
+      }>
+    ).find((r) => r.id === piece)?.alerte?.code ?? null;
   const aControler = async (piece: string) =>
     (
       (await s.fait("expert", "office.propositionDePiece", piece)) as {
@@ -113,6 +121,13 @@ describe("une pièce non contrôlée se confirme", { skip: !BASE_CONFIGUREE }, (
     assert.equal(pannes[0]!.ou, "lecture/moteur");
     assert.equal(pannes[0]!.acteur, s.gens.amel.id);
     assert.doesNotMatch(pannes[0]!.message, /ATLAS|1190|1000/, "aucune valeur lue");
+  });
+
+  it("la société voit aussi que sa pièce est à contrôler, jusqu'au contrôle de sa comptabilité", async () => {
+    const piece = await lueEnPanne();
+    assert.equal(await alerteDeLaSociete(piece), "non_controlee");
+    await s.fait("expert", "office.confirmerLeControle", piece);
+    assert.equal(await alerteDeLaSociete(piece), null);
   });
 
   it("aucune porte n'inscrit son écriture avant le contrôle d'une personne, puis elle passe", async () => {

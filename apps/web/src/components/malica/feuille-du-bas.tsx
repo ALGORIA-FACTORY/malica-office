@@ -42,7 +42,7 @@ export function FeuilleDuBas({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex flex-col justify-end bg-foreground/40"
+      className="fixed inset-0 z-[60] flex flex-col justify-end bg-voile"
       onClick={(e) => {
         if (e.target === e.currentTarget) onFermer();
       }}

@@ -157,7 +157,7 @@ export type { PropositionDePiece };
  *
  * Recette du 20 octobre 2026 : honoraires, loyer, électricité partaient tous
  * au 601, parce que l'imputation venait du seul SENS de la pièce. La nature se
- * lit sur le libellé de chaque article, ou se choisit (`natures_de_l_achat`), et
+ * lit sur le libellé de chaque article, ou se choisit (`natures_des_achats`), et
  * `ref.charge_familles` porte son compte depuis le 7 octobre. Le 5 novembre
  * 2026, une facture mêlée (licence, paramétrage, formation, maintenance)
  * partait encore en entier au 601, en silence : la ventilation est désormais
@@ -170,7 +170,7 @@ export async function comptesDesArticlesDAchat(
   const parPiece = new Map<string, ArticleDAchat[]>(pieces.map((id) => [id, []]));
   if (pieces.length === 0) return parPiece;
   const { rows } = await db.query<ArticleDAchat & { piece_id: string }>(
-    `select p.id as piece_id, n.ordinal::int as ordinal, n.designation, n.total_ht::text as total_ht,
+    `select n.piece_id, n.ordinal::int as ordinal, n.designation, n.total_ht::text as total_ht,
             case
               when not coalesce(f.is_fallback, true) and f.main_account is not null
                and (f.bien is not null or left(f.main_account, 1) = left(m.main_account, 1))
@@ -179,18 +179,17 @@ export async function comptesDesArticlesDAchat(
             f.bien is not null as "aLActif",
             coalesce(actif.suit_la_reponse, false) as "vehicule",
             coalesce(actif.usage_a_dire, false) as "usageADire"
-       from unnest($1::uuid[]) as p (id)
-       cross join lateral public.natures_de_l_achat(p.id) n
+       from public.natures_des_achats($1::uuid[]) n
        left join ref_charge_familles_v f
               on f.pack_version_id = n.pack_version_id and f.code = n.famille_code
              and f.valid_to is null
-       left join lateral app.categorie_du_bien(p.id, n.pack_version_id, n.famille_code, n.bien)
+       left join lateral app.categorie_du_bien(n.piece_id, n.pack_version_id, n.famille_code, n.bien)
               actif on true
        left join lateral (
               select mm.main_account from ref_account_mappings_v mm
                where mm.pack_version_id = n.pack_version_id and mm.document_kind = 'facture_achat'
                order by mm.main_account limit 1) m on true
-      order by p.id, n.ordinal`,
+      order by n.piece_id, n.ordinal`,
     [pieces],
   );
   for (const { piece_id, ...article } of rows) parPiece.get(piece_id)!.push(article);
@@ -1137,7 +1136,7 @@ export function composerLaProposition(
    * (familles de charges). Ce qui ne se prouve pas laisse le compte à choisir, avec sa
    * réserve : il partait au 601, achats de matières premières, pour une domiciliation.
    */
-  // Les articles inscrits (`natures_de_l_achat`) portent leur nature ; le code de
+  // Les articles inscrits (`natures_des_achats`) portent leur nature ; le code de
   // taxe de chacun vient de la lecture, quand les deux listes se répondent.
   const articlesLus = (
     (j.payload as { articles?: Parameters<typeof ventilerLesVentes>[0]["articles"] }).articles ?? []

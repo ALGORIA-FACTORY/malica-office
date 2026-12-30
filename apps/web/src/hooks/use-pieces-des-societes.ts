@@ -52,6 +52,16 @@ export function usePiecesDesSocietes() {
     ...autres.flatMap((q, i) => deLaSociete(q.data, autresIds[i]!)),
   ];
 
+  /*
+   * Les lectures dont dépend ce que l'en-tête montre : une société, ou toutes. Celle d'une autre
+   * société, en échec, ne cache pas les pièces de celle qu'on regarde.
+   */
+  const lectures = [lues, ...autres].filter(
+    (_, i) =>
+      pme.societeAffichee === null ||
+      (i === 0 ? pme.tenantId : autresIds[i - 1]) === pme.societeAffichee,
+  );
+
   const nomDeSociete = (id: string) => pme.dossiers.find((d) => d.id === id)?.name ?? "";
 
   /** Les pièces d'un lot, par siège (l'auteur), le nom de la personne en clair. */
@@ -85,6 +95,7 @@ export function usePiecesDesSocietes() {
     parSociete,
     parSiege,
     chargement: lues.isPending || autres.some((q) => q.isPending),
+    lectures,
     nomDeSociete,
     parSieges,
     ouvrirSaSociete,

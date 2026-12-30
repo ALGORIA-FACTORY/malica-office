@@ -17,11 +17,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { ReponseDeMalica } from "@/components/malica/conversation-malica";
 import { useConversationMalica } from "@/hooks/use-conversation-malica";
 import { useI18n } from "@/i18n";
+import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+
+const OU = "components/malica/MalicaChat";
+
+/** Un geste du fil qui n'a pas abouti. */
+function EchecDuGeste({ erreur }: { erreur: unknown }) {
+  const { t } = useI18n();
+  if (!erreur) return null;
+  return (
+    <p role="alert" className="text-[11.5px] leading-snug text-signal-stop">
+      {texteDeLErreur(erreur, OU, t("common.error"))}
+    </p>
+  );
+}
 
 export function MalicaChat({
   tenantId,
@@ -106,10 +121,23 @@ export function MalicaChat({
     setVue("fil");
   }, [tenantId, nouveau]);
 
-  function marquer(messageId: string, verdict: "juste" | "faux") {
-    if (!tenantId) return;
-    setJuges((p) => ({ ...p, [messageId]: verdict }));
-    void office().conversations.juger({ tenantId, messageId, verdict, attendu: null });
+  // « Noté » ne se dit qu'une fois l'avis enregistré ; en échec, les deux pouces se redonnent.
+  const jugement = useMutation({
+    mutationFn: (v: { messageId: string; verdict: "juste" | "faux" }) =>
+      office().conversations.juger({ tenantId: tenantId!, ...v, attendu: null }),
+    onSuccess: (_r, { messageId, verdict }) => setJuges((p) => ({ ...p, [messageId]: verdict })),
+  });
+
+  /** Un seul échec à la fois sous la liste : celui du dernier geste. */
+  const oublierLesEchecs = () => {
+    reprise.reset();
+    renommage.reset();
+    effacement.reset();
+  };
+
+  function renommer(conversationId: string) {
+    oublierLesEchecs();
+    renommage.mutate({ conversationId, titre: nouveauTitre.trim() });
   }
 
   function submit() {
@@ -151,10 +179,12 @@ export function MalicaChat({
           </button>
         </div>
 
+        <LectureEnEchec lectures={[fils]} ou={OU} surface="comptabilite" />
+        <EchecDuGeste erreur={reprise.error ?? renommage.error ?? effacement.error} />
         <div className="max-h-[42vh] min-h-0 space-y-2 overflow-y-auto">
           {fils.isPending ? (
             <p className="text-[12px] text-muted-foreground">{t("common.loading")}</p>
-          ) : (fils.data ?? []).length === 0 ? (
+          ) : fils.isError && !fils.data ? null : (fils.data ?? []).length === 0 ? (
             <p className="text-[12px] leading-relaxed text-muted-foreground">
               {t("malica.fils.vide")}
             </p>
@@ -168,7 +198,7 @@ export function MalicaChat({
                       onChange={(e) => setNouveauTitre(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && nouveauTitre.trim()) {
-                          renommage.mutate({ conversationId: f.id, titre: nouveauTitre.trim() });
+                          renommer(f.id);
                         }
                         if (e.key === "Escape") setEnRenommage(null);
                       }}
@@ -179,9 +209,7 @@ export function MalicaChat({
                     <button
                       type="button"
                       disabled={!nouveauTitre.trim() || renommage.isPending}
-                      onClick={() =>
-                        renommage.mutate({ conversationId: f.id, titre: nouveauTitre.trim() })
-                      }
+                      onClick={() => renommer(f.id)}
                       className="flex-none border border-border px-2 py-1 text-[11px] disabled:opacity-40"
                     >
                       {t("malica.fils.valider")}
@@ -190,7 +218,10 @@ export function MalicaChat({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => reprise.mutate(f.id)}
+                    onClick={() => {
+                      oublierLesEchecs();
+                      reprise.mutate(f.id);
+                    }}
                     className="block w-full text-start"
                   >
                     <span className="block text-[13px] font-medium">
@@ -217,7 +248,10 @@ export function MalicaChat({
                     <button
                       type="button"
                       disabled={effacement.isPending}
-                      onClick={() => effacement.mutate(f.id)}
+                      onClick={() => {
+                        oublierLesEchecs();
+                        effacement.mutate(f.id);
+                      }}
                       className="flex-none border border-signal-stop px-2 py-1 text-[11px] text-signal-stop disabled:opacity-40"
                     >
                       {t("malica.fils.supprimer")}
@@ -320,7 +354,7 @@ export function MalicaChat({
              * qu'on pose — sans avoir écrit une question à froid.
              */}
             {technique && turn.role === "assistant" && turn.messageId && !turn.enCours ? (
-              <div className="mt-2.5 flex items-center gap-2 border-t border-border pt-2">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border pt-2">
                 {juges[turn.messageId] ? (
                   <span className="text-[11px] text-muted-foreground">
                     {juges[turn.messageId] === "juste"
@@ -334,18 +368,27 @@ export function MalicaChat({
                     </span>
                     <button
                       type="button"
-                      onClick={() => marquer(turn.messageId!, "juste")}
-                      className="border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+                      disabled={jugement.isPending}
+                      onClick={() =>
+                        jugement.mutate({ messageId: turn.messageId!, verdict: "juste" })
+                      }
+                      className="border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-40"
                     >
                       {t("malica.juge.juste")}
                     </button>
                     <button
                       type="button"
-                      onClick={() => marquer(turn.messageId!, "faux")}
-                      className="border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+                      disabled={jugement.isPending}
+                      onClick={() =>
+                        jugement.mutate({ messageId: turn.messageId!, verdict: "faux" })
+                      }
+                      className="border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-40"
                     >
                       {t("malica.juge.faux")}
                     </button>
+                    {jugement.variables?.messageId === turn.messageId ? (
+                      <EchecDuGeste erreur={jugement.error} />
+                    ) : null}
                   </>
                 )}
               </div>

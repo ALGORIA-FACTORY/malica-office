@@ -31,6 +31,7 @@ import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistreme
 import { FeuilleDuBas } from "@/components/malica/feuille-du-bas";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { useI18n } from "@/i18n";
+import { jourLocal } from "@/lib/lisible";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import type { ChoixDeRetenue, JugementDUneCorrection } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
@@ -279,7 +280,7 @@ export function FeuilleDeCorrection({
               id="valeur-corrigee"
               type={genre === "date" ? "date" : "text"}
               // La base refuse une date à venir : le sélecteur ne la propose pas.
-              max={genre === "date" ? new Date().toISOString().slice(0, 10) : undefined}
+              max={genre === "date" ? jourLocal(new Date()) : undefined}
               inputMode={decimal ? "decimal" : "text"}
               dir={decimal || genre === "date" ? "ltr" : "auto"}
               autoComplete="off"

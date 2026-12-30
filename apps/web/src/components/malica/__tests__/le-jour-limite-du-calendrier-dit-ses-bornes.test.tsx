@@ -96,6 +96,7 @@ it("une obligation dont la fiche ne dit pas la condition se lit « à préciser 
       code: "IRPP_COMM",
       libelle: "Déclaration des revenus, commerçants",
       periodicite: "annuelle",
+      regime: "reel",
       echeanceJour: 25,
       echeanceMois: [4],
       moisApresCloture: null,
@@ -118,4 +119,5 @@ it("une obligation dont la fiche ne dit pas la condition se lit « à préciser 
   const carte = ligne.closest("button, li, tr, [role=row]") ?? ligne.parentElement!;
   expect(carte.textContent).toContain(MESSAGES.fr["cab.settings.cal.aPreciser"]);
   expect(carte.textContent).not.toContain(MESSAGES.fr["cab.settings.cal.origine.pack"]);
+  expect(carte.textContent).toContain("Régime réel");
 });

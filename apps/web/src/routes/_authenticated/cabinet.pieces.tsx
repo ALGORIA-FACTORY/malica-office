@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 
 import { useCabinet } from "@/components/malica/cabinet-context";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n } from "@/i18n";
 import { idsDesMandatsActifs } from "@/lib/portefeuille-actif";
 import { office } from "@/verticals/malica-office/composition";
@@ -28,7 +29,16 @@ function Pieces() {
     queryKey: ["cab-queue", org.id],
     queryFn: () => office().supervision.queue(org.id),
   });
-  if (!clients.isSuccess || !queue.isSuccess) {
+  if ((clients.isError && !clients.data) || (queue.isError && !queue.data)) {
+    return (
+      <LectureEnEchec
+        lectures={[clients, queue]}
+        ou="routes/_authenticated/cabinet.pieces"
+        surface="comptabilite"
+      />
+    );
+  }
+  if (!clients.data || !queue.data) {
     return <p role="status">{t("common.loading")}</p>;
   }
   const actifs = idsDesMandatsActifs(clients.data);

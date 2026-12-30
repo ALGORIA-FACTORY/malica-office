@@ -25,7 +25,7 @@ import {
 } from "@/lib/bilan-du-lot";
 import { dossierDeLaPiece } from "@/lib/dossiers";
 import { ReglementDuLot, type ReglementInscrit } from "@/components/malica/reglement-du-lot";
-import { PourQuiSociete } from "@/components/malica/pour-qui";
+import { SocieteDesPhotos } from "@/components/malica/pour-qui";
 import { RayonsPrives } from "@/components/malica/rayons-prives";
 import { useRangementsPrives } from "@/hooks/use-rangements-prives";
 import { RAYON_PAR_DEFAUT, rayonsASoi } from "@/lib/rayons-prives";
@@ -1641,19 +1641,14 @@ function PmeCapturer() {
               <p className="c-sous">{t("pme.capture.lot.nonLues", { count: lot.length })}</p>
 
               {/*
-               * Planche 5 (7 novembre 2026) : avec plusieurs sociétés, la société
-               * ouverte est déjà choisie, les autres se cherchent (nom ou
-               * matricule) ou se reprennent dans les récentes ; puis « Où la
-               * ranger » et « Continuer ». Avec une seule société, rien ne
+               * Planche 5 (7 novembre 2026) : avec plusieurs sociétés, celle des
+               * photos se dit (elle s'est choisie avant de les ranger) ; puis « Où
+               * la ranger » et « Continuer ». Avec une seule société, rien ne
                * change : les deux grandes cartes, un toucher.
                */}
               {pme.dossiers.length > 1 ? (
                 <>
-                  <PourQuiSociete
-                    societes={pme.dossiers}
-                    ouverte={pme.tenantId}
-                    onChoisir={(id) => pme.choisirDossier(id)}
-                  />
+                  <SocieteDesPhotos societes={pme.dossiers} ouverte={pme.tenantId} />
                   <p className="pq-grp">{t("pme.capture.dest.ou")}</p>
                   <div className="pq-ou" role="radiogroup" aria-label={t("pme.capture.dest.ou")}>
                     <button

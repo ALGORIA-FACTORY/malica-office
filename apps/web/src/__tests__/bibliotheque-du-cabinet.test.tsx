@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** La bibliothèque du cabinet : client › mois › pièces par dossier du référentiel, papier compris. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentComptable } from "@malica/socle/ports/repositories";
 
 /** L'adresse du niveau ouvert : chaque épreuve la pose. */
@@ -88,6 +88,16 @@ let joints: DocumentComptable[] = [];
 /** La borne de l'API : au-delà, la bibliothèque ne charge que le mois ouvert. */
 let plafond = 2000;
 const appels: Array<string | null> = [];
+/** Le client dont le sommaire ne se lit pas ; `null` : tous se lisent. */
+let sommaireEnEchec: string | null = null;
+const lireLeSommaire = vi.fn();
+/** Les autres lectures du panneau d'un client ; celle que `enPanne` nomme échoue. */
+const lire = vi.fn();
+let enPanne: string | null = null;
+const lecture = (nom: string) => {
+  lire(nom);
+  if (nom === enPanne) throw new Error("panne");
+};
 
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
@@ -105,102 +115,120 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         // Mandat terminé sans rien pris en charge : rien à garder.
         { tenantId: "parti", name: "Parti", engagementStatus: "termine", legalId: null },
       ],
-      sorties: async () => [],
+      sorties: async () => {
+        lecture("sorties");
+        return [];
+      },
       documents: async (_c: string, _t: string, periode: string | null) => {
+        lecture("documents");
         appels.push(periode);
         return [...dossier, ...joints].filter(
           (d) => !periode || d.dateDeClassement.startsWith(periode),
         );
       },
-      moisDuDossier: async () => ({
-        plafond,
-        mois: dossier.map((d) => ({
-          mois: d.dateDeClassement.slice(0, 7),
-          type: d.type,
-          n: 1,
-          documents: 1,
-        })),
-      }),
+      moisDuDossier: async (_c: string, tenantId: string) => {
+        lireLeSommaire(tenantId);
+        if (tenantId === sommaireEnEchec) throw new Error("panne");
+        return {
+          plafond,
+          mois: dossier.map((d) => ({
+            mois: d.dateDeClassement.slice(0, 7),
+            type: d.type,
+            n: 1,
+            documents: 1,
+          })),
+        };
+      },
     },
+    identity: { etatDesClients: async () => [] },
+    facturation: { catalogueDesOffres: async () => [] },
     referential: {
-      dossiers: async () => [
-        {
-          code: "achats",
-          libelle: "Achats",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "facture_achat",
-        },
-        {
-          code: "ventes",
-          libelle: "Ventes",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "facture_vente",
-        },
-        {
-          code: "banque",
-          libelle: "Banque",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "releve",
-          gesteComptable: "rapprochement",
-        },
-        {
-          code: "gouvernance",
-          libelle: "Gouvernance",
-          teinte: "",
-          periode: "annee",
-          typeParDefaut: "extrait",
-          gesteComptable: "ecriture_libre",
-        },
-        {
-          code: "autres",
-          libelle: "Autres",
-          teinte: "",
-          periode: "mois",
-          typeParDefaut: "autre",
-          recoitLInconnu: true,
-        },
-      ],
-      typesDeDocument: async () => [
-        {
-          code: "facture_achat",
-          libelle: "Facture d'achat",
-          dossier: "achats",
-          dossierSiVente: null,
-        },
-        { code: "avoir", libelle: "Avoir", dossier: "achats", dossierSiVente: null },
-        {
-          code: "facture_vente",
-          libelle: "Facture de vente",
-          dossier: "ventes",
-          dossierSiVente: null,
-        },
-        { code: "releve", libelle: "Relevé bancaire", dossier: "banque", dossierSiVente: null },
-        {
-          code: "pv",
-          libelle: "PV d'assemblée",
-          dossier: "gouvernance",
-          dossierSiVente: null,
-          famille: "juridique",
-          issue: "libre",
-        },
-        {
-          code: "extrait",
-          libelle: "Extrait",
-          dossier: "gouvernance",
-          dossierSiVente: null,
-          famille: "juridique",
-          issue: "jamais",
-        },
-      ],
+      dossiers: async () => (
+        lecture("dossiers"),
+        [
+          {
+            code: "achats",
+            libelle: "Achats",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "facture_achat",
+          },
+          {
+            code: "ventes",
+            libelle: "Ventes",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "facture_vente",
+          },
+          {
+            code: "banque",
+            libelle: "Banque",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "releve",
+            gesteComptable: "rapprochement",
+          },
+          {
+            code: "gouvernance",
+            libelle: "Gouvernance",
+            teinte: "",
+            periode: "annee",
+            typeParDefaut: "extrait",
+            gesteComptable: "ecriture_libre",
+          },
+          {
+            code: "autres",
+            libelle: "Autres",
+            teinte: "",
+            periode: "mois",
+            typeParDefaut: "autre",
+            recoitLInconnu: true,
+          },
+        ]
+      ),
+      typesDeDocument: async () => (
+        lecture("types"),
+        [
+          {
+            code: "facture_achat",
+            libelle: "Facture d'achat",
+            dossier: "achats",
+            dossierSiVente: null,
+          },
+          { code: "avoir", libelle: "Avoir", dossier: "achats", dossierSiVente: null },
+          {
+            code: "facture_vente",
+            libelle: "Facture de vente",
+            dossier: "ventes",
+            dossierSiVente: null,
+          },
+          { code: "releve", libelle: "Relevé bancaire", dossier: "banque", dossierSiVente: null },
+          {
+            code: "pv",
+            libelle: "PV d'assemblée",
+            dossier: "gouvernance",
+            dossierSiVente: null,
+            famille: "juridique",
+            issue: "libre",
+          },
+          {
+            code: "extrait",
+            libelle: "Extrait",
+            dossier: "gouvernance",
+            dossierSiVente: null,
+            famille: "juridique",
+            issue: "jamais",
+          },
+        ]
+      ),
       grillesAuCrayon: async () => [],
     },
   }),
 }));
 
+import { douzeMois } from "@/components/malica/bibliotheque/chiffres-des-cartes";
 import { Route } from "../routes/_authenticated/cabinet.bibliotheque";
+import { boutonDeRelecture, relireApresLEchec } from "./lecture-en-echec-d-essai";
 
 const Ecran = (Route as unknown as { options: { component: ComponentType } }).options.component;
 
@@ -208,13 +236,68 @@ afterEach(cleanup);
 
 const ouvrir = () =>
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <Ecran />
     </QueryClientProvider>,
   );
 const mois = () => [...document.querySelectorAll(".cb-mois-carte-titre")].map((a) => a.textContent);
 const rubriques = () =>
   [...document.querySelectorAll(".cb-mois-rubrique > span:first-child")].map((e) => e.textContent);
+
+describe("le panneau d'un client quand une lecture échoue", () => {
+  afterEach(() => {
+    enPanne = null;
+    sommaireEnEchec = null;
+  });
+
+  it("tout se lit : aucune alerte", async () => {
+    niveau = { client: "client", mois: "2026-01" };
+    ouvrir();
+    await screen.findAllByText("F-1", { exact: false });
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+  });
+
+  it("son sommaire : la panne se dit dans le panneau, et se relit", async () => {
+    niveau = { client: "client" };
+    sommaireEnEchec = "client";
+    ouvrir();
+    await waitFor(() =>
+      expect(document.querySelector(".cb-panneau-corps [role=alert] button")?.textContent).toBe(
+        "common.reessayer",
+      ),
+    );
+    expect(mois()).toEqual([]);
+    sommaireEnEchec = null;
+    fireEvent.click(document.querySelector(".cb-panneau-corps [role=alert] button")!);
+    await screen.findByText("Janvier 2026");
+  });
+
+  it.each(["documents", "dossiers", "types"])(
+    "%s : un mois ne perd pas ses pièces en silence",
+    async (nom) => {
+      niveau = { client: "client", mois: "2026-01" };
+      enPanne = nom;
+      ouvrir();
+      await boutonDeRelecture();
+      expect(screen.queryByText("cab.biblio.mois.aucunePour")).toBeNull();
+      expect(document.querySelector(".cb-mois-liste")).toBeNull();
+      enPanne = null;
+      await relireApresLEchec(lire);
+      await screen.findAllByText("F-1", { exact: false });
+      expect(rubriques()).toEqual(["Achats", "Autres"]);
+    },
+  );
+
+  it("le journal des sorties : la panne se dit, les mois restent", async () => {
+    niveau = { client: "client" };
+    enPanne = "sorties";
+    ouvrir();
+    await screen.findByText("Janvier 2026");
+    await relireApresLEchec(lire);
+  });
+});
 
 describe("bibliothèque du cabinet", () => {
   it("range le dossier par mois, du plus récent, chaque mois vide dit le sien", async () => {
@@ -398,5 +481,67 @@ describe("bibliothèque du cabinet", () => {
     await screen.findAllByText("F-1", { exact: false });
     expect(appels).toEqual(["2026-01"]);
     plafond = 2000;
+  });
+});
+
+describe("un client dont le sommaire ne se lit pas", () => {
+  /** Une pièce dans le mois que « Tout exporter » propose d'abord. */
+  const duMoisCourant = unDocument(
+    "mc",
+    "facture_achat",
+    "MC-1",
+    `${douzeMois(new Date())[11]}-01`,
+  );
+  const ouvrirLExport = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "cab.biblio.toutExporter" }));
+    const fenetre = await screen.findByRole("dialog");
+    return { fenetre, zip: within(fenetre).getByRole("button", { name: "cab.biblio.tout.zip" }) };
+  };
+  beforeEach(() => {
+    niveau = {};
+    appels.length = 0;
+    dossier.push(duMoisCourant);
+    lireLeSommaire.mockClear();
+  });
+  afterEach(() => {
+    dossier.splice(dossier.indexOf(duMoisCourant), 1);
+    sommaireEnEchec = null;
+  });
+
+  it("tous lus : aucune alerte, et l'export part d'un geste", async () => {
+    ouvrir();
+    await screen.findByText("Ancien client");
+    await waitFor(() => expect(lireLeSommaire).toHaveBeenCalledTimes(2));
+    const { zip } = await ouvrirLExport();
+    await waitFor(() => expect((zip as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(zip);
+    await waitFor(() => expect(appels.length).toBeGreaterThan(0));
+  });
+
+  it("l'écran le nomme et le relit, au lieu de le compter pour zéro", async () => {
+    sommaireEnEchec = "ancien";
+    ouvrir();
+    await screen.findByText("Ancien client");
+    await boutonDeRelecture();
+    expect(screen.getByText(/cab\.biblio\.tout\.nonLus/).textContent).toContain("Ancien client");
+    lireLeSommaire.mockClear();
+    await relireApresLEchec(lireLeSommaire);
+    expect(lireLeSommaire).toHaveBeenCalledWith("ancien");
+  });
+
+  it("« Tout exporter » le nomme, et ne part pas sans lui d'un seul geste", async () => {
+    sommaireEnEchec = "ancien";
+    ouvrir();
+    await screen.findByText("Ancien client");
+    const { fenetre, zip } = await ouvrirLExport();
+    expect(fenetre.textContent).toContain("Ancien client");
+    fireEvent.click(zip);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(appels).toEqual([]);
+    // L'accord donné, il part.
+    fireEvent.click(await within(fenetre).findByRole("checkbox"));
+    fireEvent.click(zip);
+    await waitFor(() => expect(appels.length).toBeGreaterThan(0));
   });
 });

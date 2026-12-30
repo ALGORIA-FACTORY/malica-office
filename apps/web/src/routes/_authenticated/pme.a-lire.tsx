@@ -13,6 +13,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { ApercuDePiece } from "@/components/malica/apercu-de-piece";
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePme } from "@/components/malica/pme-context";
 import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
@@ -22,6 +23,8 @@ import { jourOuInstant } from "@/lib/lisible";
 import { PLAFOND_ELEMENTS } from "@/lib/hors-ligne/file";
 import { usePiecesLues } from "@/hooks/use-pieces-lues";
 import { useRevenir } from "@/hooks/use-revenir";
+
+const OU = "routes/_authenticated/pme.a-lire";
 
 export const Route = createFileRoute("/_authenticated/pme/a-lire")({
   staticData: { titre: "pme.aLire.titre" },
@@ -116,9 +119,10 @@ function ALire() {
       </div>
 
       <div className="pad">
+        <LectureEnEchec lectures={[lues]} ou={OU} surface="societe" />
         {lues.isPending ? (
           <p className="vide">{t("common.loading")}</p>
-        ) : aLire.length === 0 ? (
+        ) : lues.data === undefined ? null : aLire.length === 0 ? (
           <p className="vide">{t("pme.aLire.vide")}</p>
         ) : (
           <div className="liste">

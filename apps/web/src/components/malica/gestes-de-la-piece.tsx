@@ -40,9 +40,11 @@ import { RetournerAuClient } from "@/components/malica/retourner-au-client";
 import type { GestesDeLaPiece } from "@/hooks/use-gestes-de-la-piece";
 import { useI18n } from "@/i18n";
 import {
+  decisionSelonLeJugement,
   type DecisionDeLaPiece,
   type GesteDeLaDecision,
   type GesteQuiFinit,
+  type JugementDeLaLecture,
 } from "@/lib/gestes-de-la-piece";
 import { momentDeLEnvoi } from "@/lib/lisible";
 import type { RetourDuCabinet } from "@malica/socle/ports/repositories";
@@ -98,7 +100,7 @@ export function CarteDeDecision({
   sansSous?: boolean;
 }) {
   return (
-    <div className={`f-dec ${decision.ton}`}>
+    <div className={`f-dec ${decision.ton}`} role={decision.alerte ? "alert" : undefined}>
       <div className="f-dec-tete">
         <MalicaAvatar size={44} alt="Malica" rond />
         <div>
@@ -242,38 +244,55 @@ export function DemandesDuCircuit({ g }: { g: GestesDeLaPiece }) {
   );
 }
 
-/** La carte d'un retour du comptable, et ses sorties : renvoyer, garder, supprimer. */
+/**
+ * La carte d'un retour du comptable, et ses sorties : renvoyer, garder, supprimer. Avec un `jugement`,
+ * « Renvoyer » attend le contrôle de la lecture, comme l'envoi (`decisionSelonLeJugement`).
+ */
 export function CarteDuRetourDuCircuit({
   g,
   retour,
   onGeste,
   onReprendreLaPhoto,
   onVoirLeFait,
+  jugement,
 }: {
   g: GestesDeLaPiece;
   retour: RetourDuCabinet;
+  jugement?: JugementDeLaLecture;
   onGeste: (() => void) | null;
   onReprendreLaPhoto: () => void;
   onVoirLeFait: (() => void) | null;
 }) {
   const { renvoyer, garderLeRetour, supprimer } = g;
+  const nonControlee = jugement?.illisible ? decisionSelonLeJugement(null, jugement) : null;
   return (
-    <CarteDuRetour
-      pieceId={g.pieceId}
-      retour={retour}
-      onGeste={onGeste}
-      onReprendreLaPhoto={onReprendreLaPhoto}
-      onVoirLeFait={onVoirLeFait}
-      renvoyer={renvoyer ? { action: () => renvoyer.mutate(), enCours: renvoyer.isPending } : null}
-      garder={
-        garderLeRetour
-          ? { action: () => garderLeRetour.mutate(), enCours: garderLeRetour.isPending }
-          : null
-      }
-      supprimer={
-        supprimer ? { action: () => supprimer.mutate(), enCours: supprimer.isPending } : null
-      }
-    />
+    <>
+      {renvoyer && nonControlee ? <CarteDeDecision decision={nonControlee} /> : null}
+      <CarteDuRetour
+        pieceId={g.pieceId}
+        retour={retour}
+        onGeste={onGeste}
+        onReprendreLaPhoto={onReprendreLaPhoto}
+        onVoirLeFait={onVoirLeFait}
+        renvoyer={
+          renvoyer
+            ? {
+                action: () => renvoyer.mutate(),
+                enCours: renvoyer.isPending,
+                eteint: Boolean(jugement?.illisible || jugement?.enCours),
+              }
+            : null
+        }
+        garder={
+          garderLeRetour
+            ? { action: () => garderLeRetour.mutate(), enCours: garderLeRetour.isPending }
+            : null
+        }
+        supprimer={
+          supprimer ? { action: () => supprimer.mutate(), enCours: supprimer.isPending } : null
+        }
+      />
+    </>
   );
 }
 

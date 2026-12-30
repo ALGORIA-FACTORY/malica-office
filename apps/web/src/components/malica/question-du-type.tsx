@@ -33,12 +33,15 @@
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { usePiegeDeFocus } from "@/hooks/use-superposition";
 
 import { useDossiers } from "@/hooks/use-dossiers";
 import { useI18n } from "@/i18n";
 import { choixPrecisDuDossier, dossierDeLaPiece, typePourLeDossier } from "@/lib/dossiers";
 import { titreDeLaGrille } from "@/lib/ecran-de-la-famille";
+
+const OU = "components/malica/question-du-type";
 
 /**
  * Le côté d'un type précis choisi sous une porte : un type rangé des deux côtés
@@ -78,6 +81,7 @@ export function QuestionDuType({
   actuel = null,
   sensAuCabinet = false,
   avis = null,
+  erreur = null,
   ...sortie
 }: {
   documents: readonly string[];
@@ -113,6 +117,8 @@ export function QuestionDuType({
    * lit au-dessus des dossiers ; il n'empêche rien.
    */
   avis?: string | null;
+  /** Le refus de la réponse donnée : il se lit ici, la feuille cache la page. */
+  erreur?: string | null;
 } & Sortie) {
   const { t, locale } = useI18n();
   /*
@@ -122,7 +128,8 @@ export function QuestionDuType({
    * type, ce qui est une decision de produit. D'ou le focus seul.
    */
   const feuille = useRef<HTMLDivElement | null>(null);
-  usePiegeDeFocus(true, feuille);
+  // Aucune réponse n'est proposée d'avance : le focus entre sur la feuille, pas sur « Achats ».
+  usePiegeDeFocus(true, feuille, "panneau");
   /** Le dossier ouvert sur ses types précis (planche 3), à la capture comme en correction. */
   const [porte, setPorte] = useState<string | null>(null);
   const enCorrection = sortie.mode === "correction";
@@ -148,7 +155,7 @@ export function QuestionDuType({
    * son type par défaut ; la lecture précise ensuite. En correction, choisir
    * le dossier où la pièce est déjà garde son type précis.
    */
-  const { dossiers, types, grilles, inconnu } = useDossiers();
+  const { dossiers, types, grilles, inconnu, lectures } = useDossiers();
   const dossierActuel = actuel ? dossierDeLaPiece(actuel, types, inconnu?.code ?? null) : null;
   /*
    * LE SECOND NIVEAU vient du référentiel (9 décembre 2026) :
@@ -189,13 +196,13 @@ export function QuestionDuType({
     documents.length === 1 ? documents[0] : t("pme.type.lot", { count: documents.length });
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-foreground/40">
+    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-voile">
       <div
         ref={feuille}
         role="dialog"
         aria-modal="true"
         aria-label={t("pme.type.titre")}
-        className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] border-t border-border bg-background px-[18px] pb-safe pt-3"
+        className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] border-t border-border bg-background px-[18px] pb-safe pt-3 outline-none"
       >
         <span aria-hidden className="mx-auto mb-3 block h-1 w-10 rounded-full bg-border" />
         {aLaCapture ? (
@@ -232,6 +239,16 @@ export function QuestionDuType({
             {avis}
           </p>
         ) : null}
+
+        {erreur ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-[14px] border border-border bg-card p-3 text-[13.5px] leading-[1.5]"
+          >
+            {erreur}
+          </p>
+        ) : null}
+        <LectureEnEchec lectures={lectures} ou={OU} surface="societe" />
 
         {aLaCapture ? (
           <div className="mb-4 mt-5 flex flex-wrap gap-2.5">
