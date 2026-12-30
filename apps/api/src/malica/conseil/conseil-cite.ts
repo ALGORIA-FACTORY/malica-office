@@ -80,6 +80,8 @@ interface TexteRemis {
   numero: string | null;
   code: string | null;
   validFrom: string | null;
+  /** Le nom du recueil, tel qu'une personne le lit ; `titre` parle au modèle. */
+  nom: string;
   titre: string;
   texte: string;
 }
@@ -183,6 +185,7 @@ export function dansLOrdreDeLecture<P extends { ordreDeLecture?: number | null }
 const textesRemis = (
   blocs: readonly BlocDeRecherche[],
   index: readonly ResultatCitable[],
+  noms: Readonly<Record<string, string>>,
 ): TexteRemis[] =>
   blocs.map((b, i) => {
     const r = index[i]!;
@@ -191,6 +194,7 @@ const textesRemis = (
       numero: r.type === "article" ? r.numero : r.article,
       code: r.type === "parametre" ? r.code : null,
       validFrom: r.validFrom,
+      nom: noms[r.corpus] ?? r.corpus,
       titre: b.title,
       texte: b.content.map((c) => c.text).join("\n"),
     };
@@ -324,7 +328,7 @@ export async function conseilCite(
         : texte(input.locale, "pme.conseil.cite.horsCorpus"),
       refus: true,
       horsCorpus: true,
-      ...(lacuneEnTete && blocs.length > 0 ? { textesRemis: textesRemis(blocs, index) } : {}),
+      ...(lacuneEnTete && blocs.length > 0 ? { textesRemis: textesRemis(blocs, index, noms) } : {}),
     };
   }
 
@@ -373,7 +377,7 @@ export async function conseilCite(
     appel = await appeler(modele);
   } catch (e) {
     if (!deps.rendreLesPassages) throw e;
-    return { ...sansModele, textesRemis: textesRemis(blocs, index) };
+    return { ...sansModele, textesRemis: textesRemis(blocs, index, noms) };
   }
   /*
    * UNE RÉPONSE VIDE N'EST PAS UN REFUS. Le 8 novembre 2026, Haiku a épuisé
@@ -408,7 +412,7 @@ export async function conseilCite(
       // La relecture est tombée : le dossier part quand même, et le premier appel reste payé.
       return {
         ...sansModele,
-        textesRemis: textesRemis(blocs, index),
+        textesRemis: textesRemis(blocs, index, noms),
         usage,
         coutUsd: coutArrondi(coutTotal),
         latencyMs: latence,
@@ -433,7 +437,7 @@ export async function conseilCite(
     reponse: lu.texte,
     refus: lu.refus,
     horsCorpus: false,
-    ...(lu.refus && deps.rendreLesPassages ? { textesRemis: textesRemis(blocs, index) } : {}),
+    ...(lu.refus && deps.rendreLesPassages ? { textesRemis: textesRemis(blocs, index, noms) } : {}),
     sources,
     affirmations: lu.affirmations.map((a) => ({
       texte: a.texte,

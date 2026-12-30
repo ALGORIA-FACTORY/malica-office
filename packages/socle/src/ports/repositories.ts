@@ -720,6 +720,9 @@ export interface MessageDuFil {
   propositions?: PropositionDAction[] | null | undefined;
   /** Les blocs que la réponse montrait (chiffre clé, tableau) ; nul sinon. */
   blocs?: BlocDeReponse[] | null | undefined;
+  /** La réponse est déjà chez la comptabilité, et son domaine peut y aller (`FinDeLaReponse`). */
+  auCabinet?: boolean | undefined;
+  partageable?: boolean | undefined;
 }
 
 export interface JurisdictionPack {
@@ -5682,6 +5685,39 @@ export interface ContexteConseil {
   appelantMembre: boolean;
   /** Les domaines que la comptabilité peut recevoir ; tout autre reste à la personne. */
   domainesPartages: string[];
+}
+
+/** Ce qu'un texte postérieur a changé à un article. */
+export interface ChangementDUnTexte {
+  corpus: string;
+  numero: string;
+  effetLe: string | null;
+  /** L'effet est postérieur au jour demandé. */
+  aVenir: boolean;
+  phrase: string;
+}
+
+/** Un article du corpus ouvert dans la version qui vaut au jour dit, partie par partie. */
+export interface TexteDuCorpus {
+  passage: {
+    texte: string;
+    langue: string;
+    validFrom: string | null;
+    validTo: string | null;
+    lecture?: { changements: ChangementDUnTexte[] } | null | undefined;
+  };
+  partie: number;
+  parties: number;
+}
+
+export interface CorpusRepository {
+  ouvrirLeTexte(q: {
+    jurisdiction: string;
+    corpus: string;
+    numero: string;
+    jour: string;
+    partie?: number;
+  }): Promise<TexteDuCorpus | null>;
 }
 
 export interface ConseilRepository {

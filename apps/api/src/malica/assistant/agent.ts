@@ -478,10 +478,14 @@ function suggestionsDeSuite(
 }
 
 function versSourceAffichee(s: SourceConnue, reponse: string): SourceDeLAssistant {
-  const { texte, clients: _clients, ...reste } = s;
+  const { texte, clients: _clients, titreLu, ...reste } = s;
   // Ce que la source a remis au modèle, que l'écran déplie au clic — sans les
   // identifiants techniques ni les consignes, qui ne regardent que lui.
-  return { ...reste, extrait: extraitQuiProuve(s, lisibleParLaPersonne(texte), reponse) };
+  return {
+    ...reste,
+    titre: titreLu ?? s.titre,
+    extrait: extraitQuiProuve(s, lisibleParLaPersonne(texte), reponse),
+  };
 }
 
 /**

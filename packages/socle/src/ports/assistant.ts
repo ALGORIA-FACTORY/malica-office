@@ -68,6 +68,8 @@ export interface SourceDeLAssistant {
     validFrom: string | null;
     /** L'état du texte au jour de la réponse, déjà écrit (« En vigueur au 30 décembre 2026 »). */
     etat?: string;
+    /** De quoi ouvrir l'article entier (`corpus.ouvrirLeTexte`) : son pays, et le jour où il a été lu. */
+    lecture?: { jurisdiction: string; jour: string };
   } | null;
   /** Pour un article ou un paramètre : le passage remis au modèle, que l'écran déplie. */
   extrait?: string;

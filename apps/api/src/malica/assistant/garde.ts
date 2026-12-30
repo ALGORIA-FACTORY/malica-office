@@ -61,6 +61,8 @@ import { decimalesIso, lisibleParLaPersonne } from "./outils-commun.ts";
 export interface SourceConnue extends SourceDeLAssistant {
   /** Tout le texte remis au modèle sous cette source : c'est là qu'un chiffre se relit. */
   texte: string;
+  /** Le titre montré à la personne quand celui remis au modèle porte un code ou une version. */
+  titreLu?: string;
   /** Les clients d'une comptabilité dont elle tient quelque chose (`clients-du-fil.ts`). */
   clients?: readonly string[];
 }

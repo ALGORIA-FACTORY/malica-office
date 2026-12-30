@@ -1946,6 +1946,12 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
   return { ...rendu, sources: [...rendu.sources, ...duSujet] };
 }
 
+/** Un article nommé comme on le cite : « Code de la TVA, art. 7 », sans code interne ni version. */
+function nomDeLArticle(locale: string, nom: string, numero: string | null): string {
+  const seul = numero?.replace(/^\s*art(?:icle|\.)?\s+/iu, "").trim();
+  return seul ? message(locale, "pme.assistant.source.article", { texte: nom, numero: seul }) : nom;
+}
+
 /** Ce que le conseil cité rend, en sources citables. */
 function sourcesDuConseil(
   ctx: ContexteDesOutils,
@@ -1956,8 +1962,14 @@ function sourcesDuConseil(
     cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
     genre: t.code ? ("parametre" as const) : ("article" as const),
     titre: t.titre,
+    titreLu: nomDeLArticle(ctx.locale, t.nom, t.numero),
     objetId: null,
-    article: { corpus: t.corpus, numero: t.numero, validFrom: t.validFrom },
+    article: {
+      corpus: t.corpus,
+      numero: t.numero,
+      validFrom: t.validFrom,
+      lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
+    },
     texte: t.texte,
   }));
   // L'article qui répond le mieux n'a pas de version connue ce jour-là ; les autres textes, si.
@@ -2043,12 +2055,14 @@ function sourcesDuConseil(
         cle,
         genre: c.code ? "parametre" : "article",
         titre: `${nom}${c.numero ? `, article ${c.numero}` : ""}${c.code ? ` (paramètre ${c.code})` : ""}${c.validFrom ? ` — ${jourEnClair(c.validFrom, ctx.locale)}` : ""}`,
+        titreLu: nomDeLArticle(ctx.locale, nom, c.numero),
         objetId: null,
         article: {
           corpus: c.corpus,
           numero: c.numero,
           validFrom: c.validFrom,
           ...(etat ? { etat } : {}),
+          lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
         },
         texte: c.extrait,
       });
@@ -2220,8 +2234,14 @@ async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<Resul
         cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${rendue}`,
         genre: "article",
         titre: `${nom}, article ${p.numero}${p.validFrom ? ` — ${jourEnClair(p.validFrom, ctx.locale)}` : ""}`,
+        titreLu: nomDeLArticle(ctx.locale, nom, p.numero),
         objetId: null,
-        article: { corpus: p.corpus, numero: p.numero, validFrom: p.validFrom },
+        article: {
+          corpus: p.corpus,
+          numero: p.numero,
+          validFrom: p.validFrom,
+          lecture: { jurisdiction: ctx.organisation.jurisdiction, jour },
+        },
         // Une partie n'est pas « un extrait à ouvrir » : l'en-tête dit déjà combien il en reste.
         texte: [enTete, p.texte, ...reperesDe({ ...p, entier: undefined })].join("\n"),
       },
