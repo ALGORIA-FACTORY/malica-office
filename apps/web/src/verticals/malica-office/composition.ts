@@ -22,6 +22,7 @@ import type {
   FacturationRepository,
   ConseilRepository,
   ParametrageRepository,
+  RapprochementRepository,
   TiersRepository,
   HonorairesRepository,
   ExportsRepository,
@@ -82,6 +83,8 @@ export interface OfficeRuntime {
   conseil: ConseilRepository;
   parametrage: ParametrageRepository;
   tiers: TiersRepository;
+  /** L'état de rapprochement d'un compte bancaire. */
+  rapprochement: RapprochementRepository;
   honoraires: HonorairesRepository;
   integrations: IntegrationsRepository;
   exports: ExportsRepository;
@@ -129,6 +132,7 @@ export function office(): OfficeRuntime {
       conseil: creerDepotHttp<ConseilRepository>("conseil"),
       parametrage: creerDepotHttp<ParametrageRepository>("parametrage"),
       tiers: creerDepotHttp<TiersRepository>("tiers"),
+      rapprochement: creerDepotHttp<RapprochementRepository>("rapprochement"),
       journal: creerDepotHttp<JournalRepository>("journal"),
       honoraires: creerDepotHttp<HonorairesRepository>("honoraires"),
       integrations: creerDepotHttp<IntegrationsRepository>("integrations"),

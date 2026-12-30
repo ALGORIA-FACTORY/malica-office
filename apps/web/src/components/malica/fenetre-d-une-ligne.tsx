@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { CasesDeLaLigne, ChoixDeFamille } from "@/components/malica/choix-de-famille";
+import { ChoixDuMotif } from "@/components/malica/choix-du-motif";
 import { EcritureDUneLigne } from "@/components/malica/ecriture-d-une-ligne";
 import {
   EcrituresDuJournal,
@@ -23,6 +24,7 @@ import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { LignesDeLEcriture, ReglementsDeLaLigne } from "@/components/malica/reglements-de-la-ligne";
 import { EtatDuLivre } from "@/components/malica/page-de-livre";
 import { useI18n } from "@/i18n";
+import { motifComplet, type MotifChoisi } from "@/lib/motif-choisi";
 import { dateEnChiffres, montant, sansSigne } from "@/lib/lisible";
 import {
   facturesACocher,
@@ -80,66 +82,6 @@ export interface PasseDeLaLigne {
   /** Les écritures inscrites depuis la ligne, contre-passées comprises. */
   inscrites: readonly LigneInscrite[];
   journal: readonly LettrageRow[];
-}
-
-/** Un motif choisi, et ce que la personne y ajoute. */
-interface MotifChoisi {
-  motifId: string;
-  note: string;
-}
-
-const demandeUneNote = (motifs: readonly RejetMotif[], choix: MotifChoisi) =>
-  !!motifs.find((m) => m.id === choix.motifId)?.requiresNote;
-const motifComplet = (motifs: readonly RejetMotif[], choix: MotifChoisi) =>
-  choix.motifId !== "" && (!demandeUneNote(motifs, choix) || choix.note.trim() !== "");
-
-function ChoixDuMotif({
-  motifs,
-  choix,
-  noteRequise,
-  onChoix,
-}: {
-  motifs: readonly RejetMotif[];
-  choix: MotifChoisi;
-  /** Le bouton reste inactif sans note : ce qui le dit. */
-  noteRequise: string;
-  onChoix: (choix: MotifChoisi) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <>
-      <label className="cb-champ-bloc">
-        {t("cab.banque.motif")}
-        <select
-          value={choix.motifId}
-          onChange={(ev) => onChoix({ ...choix, motifId: ev.target.value })}
-        >
-          <option value="">—</option>
-          {motifs.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {demandeUneNote(motifs, choix) ? (
-        <label className="cb-champ-bloc">
-          {t("cab.banque.note")}
-          <input
-            aria-required="true"
-            aria-describedby="note-requise"
-            value={choix.note}
-            onChange={(ev) => onChoix({ ...choix, note: ev.target.value })}
-          />
-        </label>
-      ) : null}
-      {choix.motifId !== "" && !motifComplet(motifs, choix) ? (
-        <p id="note-requise" className="cb-fen-note">
-          {noteRequise}
-        </p>
-      ) : null}
-    </>
-  );
 }
 
 export function FenetreDUneLigne({

@@ -16,6 +16,7 @@ export const ONGLETS_DES_LIVRES: ReadonlyArray<{ to: string; label: MessageKey }
   { to: "/cabinet/immobilisations", label: "cab.nav.immo" },
   { to: "/cabinet/stocks", label: "cab.nav.stocks" },
   { to: "/cabinet/rapprochement", label: "cab.nav.banque" },
+  { to: "/cabinet/tiers", label: "cab.nav.tiers" },
   { to: "/cabinet/pv", label: "cab.nav.pv" },
   { to: "/cabinet/cours", label: "cab.nav.cours" },
 ];

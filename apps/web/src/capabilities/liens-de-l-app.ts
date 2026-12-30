@@ -51,6 +51,7 @@ export const CHEMINS_DES_LIENS_D_APP = {
     "/cabinet/dossier",
     "/cabinet/echeances",
     "/cabinet/equipe",
+    "/cabinet/etat-de-rapprochement",
     "/cabinet/export",
     "/cabinet/facture",
     "/cabinet/honoraires",
@@ -72,6 +73,7 @@ export const CHEMINS_DES_LIENS_D_APP = {
     "/cabinet/regles",
     "/cabinet/roles",
     "/cabinet/stocks",
+    "/cabinet/tiers",
   ],
 } as const;
 

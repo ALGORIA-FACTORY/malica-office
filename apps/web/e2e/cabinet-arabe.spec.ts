@@ -27,6 +27,8 @@ for (const [chemin, titre] of [
   ["equipe", "الفريق"],
   ["roles", "الأدوار"],
   ["abonnements", "الاشتراكات"],
+  ["etat-de-rapprochement", "الدفاتر"],
+  ["tiers", "الدفاتر"],
 ] as const) {
   test(`${chemin} : le titre en arabe, sans débordement ni chiffre arabe-indien`, async ({
     page,

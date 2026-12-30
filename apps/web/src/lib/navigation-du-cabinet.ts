@@ -81,6 +81,8 @@ const LIVRES_DU_DOSSIER = [
   "/cabinet/journal",
   "/cabinet/propositions",
   "/cabinet/rapprochement",
+  "/cabinet/etat-de-rapprochement",
+  "/cabinet/tiers",
   "/cabinet/immobilisations",
   "/cabinet/stocks",
   "/cabinet/pv",

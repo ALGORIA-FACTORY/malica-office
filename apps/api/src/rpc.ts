@@ -36,6 +36,7 @@ import { immo } from "./depots/immo.ts";
 import { integrations } from "./depots/integrations.ts";
 import { office } from "./depots/office.ts";
 import { parametrage } from "./depots/parametrage.ts";
+import { rapprochement } from "./depots/rapprochement.ts";
 import { referentiel } from "./depots/referentiel.ts";
 import { refusMetier } from "./depots/refus-metier.ts";
 import { signalements } from "./depots/signalements.ts";
@@ -73,6 +74,7 @@ const DEPOTS = {
   journalDuJour,
   office,
   parametrage,
+  rapprochement,
   referentiel,
   signalements,
   stocks,

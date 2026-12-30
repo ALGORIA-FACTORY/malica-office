@@ -1360,6 +1360,42 @@ export interface TiersRepository {
   categoriesDeBareme(locale?: string): Promise<CategorieDeBareme[]>;
   /** Classe l'émetteur au barème d'un droit ; nulle : non classé. */
   classer(id: string, categorie: string | null): Promise<void>;
+  /** Les lignes des comptes de tiers : toutes les ouvertes, et les `lettrages` derniers lettrages. */
+  lignesDuCompte(input: {
+    tenantId: string;
+    sens: "facture_achat" | "facture_vente";
+    lettrages: number;
+  }): Promise<LignesDeTiers>;
+  /** Lettre des lignes d'un même compte et d'un même tiers, dont la somme est nulle. */
+  lettrer(input: { tenantId: string; ligneIds: string[] }): Promise<string>;
+  delettrer(input: { lettrageId: string; motifId: string; note: string | null }): Promise<void>;
+}
+
+/** Une ligne du journal sur un compte de tiers, et le lettrage qu'elle porte. */
+export interface LigneDeTiers {
+  id: string;
+  ecritureId: string;
+  pieceId: string | null;
+  at: string;
+  journal: string;
+  compte: string;
+  libelle: string;
+  debit: string;
+  credit: string;
+  /** Le tiers de la pièce ; `null` : l'écriture n'en nomme aucun. */
+  tiersCle: string | null;
+  tiersNom: string | null;
+  /** Sa facture est réglée en partie : elle ne se lettre qu'une fois soldée. */
+  partielle: boolean;
+  lettrage: { id: string; code: string; le: string; origine: "automatique" | "manuel" } | null;
+}
+
+export interface LignesDeTiers {
+  /** Le compte de contrepartie de ce sens, tel que le référentiel du dossier le nomme. */
+  compte: string | null;
+  lignes: LigneDeTiers[];
+  /** Combien de lignes sont lettrées en tout : la liste n'en porte que les dernières. */
+  lettrees: number;
 }
 
 // ---------------------------------------------------------------- référentiel
@@ -9259,4 +9295,77 @@ export interface FabriqueRepository {
     tenantId: string,
     recetteVersionId: string,
   ): Promise<SurveillanceDUneVersion>;
+}
+
+// ---------------------------------------------------------------- état de rapprochement
+
+/** Une opération qui explique l'écart ; `effet` va du solde de la banque vers le solde comptable. */
+export interface OperationDeRapprochement {
+  /** Au journal et pas à la banque, à la banque et pas au journal, ou l'écart d'une paire. */
+  sorte: "journal" | "banque" | "ecart";
+  at: string;
+  libelle: string;
+  effet: string;
+  ecritureId: string | null;
+  ligneId: string | null;
+  pieceId: string | null;
+  ignoree: boolean;
+}
+
+export interface EtatDeRapprochement {
+  compte: string;
+  /** Le premier jour suivi à la banque, et son solde ; `null` : la banque ne l'a pas dit. */
+  depart: string;
+  soldeDepart: string | null;
+  departAuJournal: string;
+  soldeBanque: string;
+  soldeComptable: string;
+  ecartDepart: string;
+  /** Ce que rien n'explique : l'état ne s'arrête qu'à zéro. */
+  nonExplique: string;
+  operations: OperationDeRapprochement[];
+}
+
+export interface DateDeRapprochement {
+  au: string;
+  solde: string;
+  arrete: boolean;
+}
+
+export interface EtatArrete {
+  id: string;
+  arreteLe: string;
+  par: string | null;
+  justification: string | null;
+  /** Les livres ou le relevé ont changé depuis. */
+  change: boolean;
+}
+
+export interface RapprochementALire {
+  tenantId: string;
+  compteId: string;
+  /** `null` : la fin du dernier relevé lu, ou le dernier état arrêté. */
+  au: string | null;
+  /** Les soldes saisis, quand aucun relevé lu ne les donne. */
+  saisi: { depart: string; soldeDepart: string; soldeBanque: string } | null;
+}
+
+export interface RapprochementDuCompte {
+  dates: DateDeRapprochement[];
+  au: string | null;
+  source: "releve" | "arrete" | "saisi" | null;
+  pieceId: string | null;
+  /** `null` : aucun solde de banque connu à cette date, il se saisit. */
+  etat: EtatDeRapprochement | null;
+  arrete: EtatArrete | null;
+  /** Le plus ancien solde de départ connu de ce compte. */
+  depart: { le: string; solde: string } | null;
+}
+
+export interface RapprochementRepository {
+  lire(input: RapprochementALire): Promise<RapprochementDuCompte>;
+  arreter(input: RapprochementALire & { justification: string | null }): Promise<string>;
+  exporter(
+    input: RapprochementALire,
+  ): Promise<{ contenu: string; nomDeFichier: string; typeMime: string }>;
 }
