@@ -576,18 +576,35 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       const donnerPremium = () =>
         donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
 
+      const offrir = (jusqu_au: string) =>
+        donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au });
+      const lireLeDevis = () =>
+        porte<{ rien_a_regler: boolean; continue_le?: string }>(
+          db,
+          pme.titulaire,
+          "select public.montee_devis('premium', $1) as r",
+          [pme.tenant],
+        );
+      await offrir(await plus(db, fin, "-5 days"));
+      assert.equal(
+        (await lireLeDevis()).continue_le,
+        undefined,
+        "un don plus court que la période payée ne se garde pas",
+      );
       await donnerPremium();
       const le = await plus(db, au, "1 day");
-      const devis = await porte<{ rien_a_regler: boolean; continue_le: string }>(
-        db,
-        pme.titulaire,
-        "select public.montee_devis('premium', $1) as r",
-        [pme.tenant],
-      );
+      const devis = await lireLeDevis();
       assert.deepEqual([devis.rien_a_regler, devis.continue_le], [true, le]);
       const garde = await demander(db, pme, "premium");
       assert.equal(garde.paiement, null);
       assert.deepEqual(await programmee(), { offre: "premium", le });
+      const plusTard = await plus(db, le, "1 month");
+      await offrir(plusTard);
+      assert.deepEqual(
+        await programmee(),
+        { offre: "premium", le: await plus(db, plusTard, "1 day") },
+        "le don prolongé repousse le choix",
+      );
 
       await porte(db, s.operateur, "select plateforme.offert_arreter($1, 'm') as r", [pme.licence]);
       await db.query("reset role");

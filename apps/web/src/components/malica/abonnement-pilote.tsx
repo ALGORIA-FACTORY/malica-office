@@ -315,6 +315,13 @@ export function ChangerDOffre({
     enabled: principal && armee !== null,
     retry: false,
   });
+  // L'offre donnée se garde seulement si la base la reprend à la fin du cadeau, sans rien demander d'ici là.
+  const suite = useQuery({
+    queryKey: ["devis-de-montee", pme.tenantId, servie],
+    queryFn: () => office().facturation.monteeDevis(servie!, pme.tenantId),
+    enabled: principal && servie !== null && servie !== pme.forfait.ligne?.offre,
+    retry: false,
+  });
 
   const changer = useGesteUnique({
     mutationFn: (code: string) => office().facturation.changerForfait(code, pme.tenantId),
@@ -403,6 +410,7 @@ export function ChangerDOffre({
   // Donnée en entier, une offre plus haute se garde après le cadeau, tant que ce n'est pas déjà choisi.
   const aGarder =
     visibles.find((o) => o.code === servie && !o.courant && !o.empechement) &&
+    suite.data?.continue_le &&
     descente.data?.offre !== servie &&
     !descente.isPending
       ? servie

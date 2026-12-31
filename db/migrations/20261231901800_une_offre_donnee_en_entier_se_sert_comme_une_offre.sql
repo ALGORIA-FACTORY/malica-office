@@ -611,4 +611,24 @@ begin
 end
 $function$;
 
+-- Le don gardé se prolonge : le choix du client attend la nouvelle fin.
+create or replace function facturation.la_suite_attend_la_fin_du_don()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  update facturation.descentes_programmees d
+     set effet_le = new.au_exclu
+   where d.licence_id = new.licence_id and d.statut = 'programmee' and d.offre_code = new.offre_code
+     and new.du <= d.effet_le and new.au_exclu > d.effet_le;
+  return null;
+end
+$function$;
+revoke all on function facturation.la_suite_attend_la_fin_du_don() from public;
+drop trigger if exists la_suite_attend_la_fin_du_don on facturation.periodes_offertes;
+create trigger la_suite_attend_la_fin_du_don after insert on facturation.periodes_offertes
+  for each row when (new.nature <> 'duree') execute function facturation.la_suite_attend_la_fin_du_don();
+
 commit;
