@@ -48,6 +48,12 @@ describe("un nombre à décimales", () => {
     expect(champ().validationMessage).toBe("");
   });
 
+  it("se lit de gauche à droite, en arabe aussi", () => {
+    langue.locale = "ar";
+    render(<Champ signe />);
+    expect(champ().dir).toBe("ltr");
+  });
+
   it("la valeur de départ s'écrit dans la langue de l'écran", () => {
     render(<Champ depart="450.500" />);
     expect(champ().value).toBe("450,500");

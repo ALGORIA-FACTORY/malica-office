@@ -1218,7 +1218,7 @@ function FormulaireEncaissement({
             return saisie === "" ? autres : a;
           });
         }}
-        className={cn(CHAMP, "num mt-1.5 w-full text-end")}
+        className={cn(CHAMP, "num mt-1.5 w-full text-end rtl:text-left")}
       />
     </label>
   );
@@ -1269,7 +1269,7 @@ function FormulaireEncaissement({
             required
             valeur={montantSaisi}
             onChange={setMontantSaisi}
-            className={cn(CHAMP, "num mt-1.5 w-full text-end")}
+            className={cn(CHAMP, "num mt-1.5 w-full text-end rtl:text-left")}
           />
         </label>
         <label className="block">

@@ -4,6 +4,9 @@
  * Pas un `type="number"` : selon la langue du navigateur (Chrome en arabe ou en anglais), il efface
  * la virgule tapée — « 1250,500 » y devient 1 250 500 — et la molette en change la valeur.
  *
+ * Un nombre se lit de gauche à droite, en arabe aussi : sans quoi « -2,5 » s'y lirait « 2,5- » et
+ * « 1 250 », « 250 1 ». Le champ garde pourtant sa place du texte : le bord de début de l'écran.
+ *
  * L'écran reçoit le nombre relu (« 1250.500 »), vide tant qu'il ne se lit pas ; le champ garde ce
  * qui est tapé et, dans un formulaire, dit pourquoi il ne part pas.
  */
@@ -13,6 +16,7 @@ import { useLayoutEffect, useRef, useState, type InputHTMLAttributes } from "rea
 import { useI18n } from "@/i18n";
 import { montantASaisir } from "@/lib/lisible";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
+import { cn } from "@/lib/utils";
 
 type Attributs = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange" | "max">;
 
@@ -22,6 +26,7 @@ export function ChampDecimal({
   decimales = 3,
   signe = false,
   borne,
+  className,
   ...reste
 }: Attributs & {
   valeur: string;
@@ -45,6 +50,8 @@ export function ChampDecimal({
       {...reste}
       ref={champ}
       type="text"
+      dir="ltr"
+      className={cn("rtl:text-right", className)}
       inputMode={signe ? "text" : "decimal"}
       value={texte}
       onChange={(e) => {

@@ -15,7 +15,7 @@ import type { LigneHonorairesSaisie } from "@malica/socle/ports/repositories";
 
 export const CHAMP =
   "border border-border bg-card px-2.5 py-1.5 text-[12.5px] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring";
-export const CHAMP_NUM = cn(CHAMP, "num text-end");
+export const CHAMP_NUM = cn(CHAMP, "num text-end rtl:text-left");
 
 /** Les lignes d'un brouillon, telles que l'expert les saisit. Les totaux viennent de la base. */
 export function LignesEditables({
