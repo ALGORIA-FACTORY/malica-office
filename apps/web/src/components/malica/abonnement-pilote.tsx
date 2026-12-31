@@ -277,17 +277,6 @@ export function ChangerDOffre({
   // prend ; ensuite la personne arme ce qu'elle veut.
   const offreDuSiteArmee = useRef(false);
   const tuiles = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (offreDuSiteArmee.current || !offreDuSite || !offres.data) return;
-    offreDuSiteArmee.current = true;
-    if (offres.data.some((o) => o.code === offreDuSite && !o.courant && !o.empechement)) {
-      setArmee(offreDuSite);
-      // Le haut de la page dit l'offre en cours : on descend jusqu'au choix, devis compris.
-      requestAnimationFrame(() =>
-        tuiles.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
-      );
-    }
-  }, [offreDuSite, offres.data]);
   // Le retour se dit SOUS la carte du geste, pas au pied de la liste où personne ne le voit
   // (recette Flouci du 24 novembre 2026, point 2) ; un refus se dit comme un refus.
   const [retour, setRetour] = useState<{ offre: string; texte: string; refus: boolean } | null>(
@@ -322,6 +311,22 @@ export function ChangerDOffre({
     enabled: principal && servie !== null && servie !== pme.forfait.ligne?.offre,
     retry: false,
   });
+  useEffect(() => {
+    if (offreDuSiteArmee.current || !offreDuSite || !offres.data) return;
+    // Déjà donnée, elle ne s'arme que si elle se garde sans rien payer aujourd'hui.
+    if (offreDuSite === servie && suite.isLoading) return;
+    offreDuSiteArmee.current = true;
+    if (
+      offres.data.some((o) => o.code === offreDuSite && !o.courant && !o.empechement) &&
+      (offreDuSite !== servie || suite.data?.continue_le)
+    ) {
+      setArmee(offreDuSite);
+      // Le haut de la page dit l'offre en cours : on descend jusqu'au choix, devis compris.
+      requestAnimationFrame(() =>
+        tuiles.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
+      );
+    }
+  }, [offreDuSite, offres.data, servie, suite.isLoading, suite.data]);
 
   const changer = useGesteUnique({
     mutationFn: (code: string) => office().facturation.changerForfait(code, pme.tenantId),

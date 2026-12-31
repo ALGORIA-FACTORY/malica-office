@@ -42,10 +42,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const ouvrir = () =>
+const ouvrir = (offreDuSite: string | null = null) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ChangerDOffre />
+      <ChangerDOffre offreDuSite={offreDuSite} />
     </QueryClientProvider>,
   );
 const GARDER = "pme.reglages.offres.garder";
@@ -84,18 +84,22 @@ it("Premium donné à un Basic : « Votre offre », et « Continuer » qui ne fa
   expect(premium.getAttribute("aria-pressed")).toBe("false");
 });
 
-it("un cadeau plus court que la période payée : rien à garder, rien à payer", async () => {
-  api.mesOffres.mockResolvedValue([offre("basic", true), offre("premium")]);
-  api.maDescente.mockResolvedValue(null);
-  api.monteeDevis.mockResolvedValue({
-    offre: "premium",
-    a_regler_ttc: 60.5,
-    prix_plein_ttc: 71.21,
-  });
-  ouvrir();
-  const premium = await screen.findByRole("button", { name: /^premium/ });
-  await vi.waitFor(() => expect(api.monteeDevis).toHaveBeenCalled());
-  fireEvent.click(premium);
-  expect(premium.getAttribute("aria-pressed")).toBe("false");
-  expect(screen.queryByRole("button", { name: GARDER })).toBeNull();
-});
+it.each([null, "premium"])(
+  "un cadeau plus court que la période payée, offre du site %s : rien à payer",
+  async (site) => {
+    api.mesOffres.mockResolvedValue([offre("basic", true), offre("premium")]);
+    api.maDescente.mockResolvedValue(null);
+    api.monteeDevis.mockResolvedValue({
+      offre: "premium",
+      a_regler_ttc: 60.5,
+      prix_plein_ttc: 71.21,
+    });
+    ouvrir(site);
+    const premium = await screen.findByRole("button", { name: /^premium/ });
+    await vi.waitFor(() => expect(api.monteeDevis).toHaveBeenCalled());
+    expect(premium.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(premium);
+    expect(premium.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("button", { name: GARDER })).toBeNull();
+  },
+);
