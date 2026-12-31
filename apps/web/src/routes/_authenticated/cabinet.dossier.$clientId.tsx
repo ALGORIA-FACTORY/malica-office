@@ -631,7 +631,9 @@ function CabinetClient() {
                 .map((l) => (
                   <li key={l.code}>
                     <span>{l.label}</span>
-                    <span className="num">{montant(l.vat, locale)}</span>
+                    <span className="num" dir="ltr">
+                      {montant(l.vat, locale)}
+                    </span>
                   </li>
                 ))}
               {tva.tva_retenue ? (
@@ -658,7 +660,9 @@ function CabinetClient() {
                           <> · {t("tva.declaration.aCompleter", { count: l.a_completer })}</>
                         ) : null}
                       </span>
-                      <span className="num">{montant(l.base, locale)}</span>
+                      <span className="num" dir="ltr">
+                        {montant(l.base, locale)}
+                      </span>
                     </li>
                   ))}
               </ul>

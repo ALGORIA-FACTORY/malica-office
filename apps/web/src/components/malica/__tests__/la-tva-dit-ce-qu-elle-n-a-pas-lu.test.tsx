@@ -197,6 +197,16 @@ describe("la TVA dit ce qu'elle n'a pas lu", () => {
     expect(lignes().at(-1)!.slice(1)).toEqual(["1 900,000", "1 900,000"]);
   });
 
+  it("le montant repris d'un mois déjà déclaré se lit avec son signe devant, dans les deux colonnes", async () => {
+    mois({ collectee: "-133.000", tvaRetenue: null, tvaRetenueDeduite: null });
+    montrer(<Fenetre />);
+    const champ = await screen.findByRole("textbox", { name: "TVA collectée" });
+    expect(champ.getAttribute("dir")).toBe("ltr");
+    const calcul = champ.closest("tr")!.querySelector("td.num > bdi")!;
+    expect(calcul.getAttribute("dir")).toBe("ltr");
+    expect(calcul.textContent).toMatch(/^[-−]133,000$/u);
+  });
+
   it("sans taxe retenue, le dépôt n'en parle pas", async () => {
     api.tvaADeclarer.mockResolvedValue({ ...CALCUL, tvaRetenue: null });
     montrer(<Fenetre />);

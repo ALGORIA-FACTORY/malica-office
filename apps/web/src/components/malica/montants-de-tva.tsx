@@ -13,7 +13,7 @@ import { useId, type ReactNode } from "react";
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, jourLocal, montant } from "@/lib/lisible";
+import { dateEnChiffres, isoleEnLtr, jourLocal, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { LIGNES, type Champ, type useMontantsDeTva } from "@/hooks/use-montants-de-tva";
 
@@ -91,7 +91,7 @@ function EcrituresSansPiece({ ecritures }: { ecritures: NonNullable<TvaADeclarer
               <span className="num">
                 {e.horsDuCalcul
                   ? t("cab.tva.sansPiece.horsDuCalcul")
-                  : `${t(e.sens === "collectee" ? "pme.tva.collectee" : "pme.tva.deductible")} ${montant(e.montant, locale)}`}
+                  : `${t(e.sens === "collectee" ? "pme.tva.collectee" : "pme.tva.deductible")} ${isoleEnLtr(montant(e.montant, locale))}`}
               </span>
             </p>
           </li>
@@ -173,7 +173,9 @@ export function MontantsDeLaDeclaration({ tva }: { tva: ReturnType<typeof useMon
                   </span>
                 ) : null}
               </th>
-              <td className="num">{calcul[l] === null ? "—" : montant(calcul[l], locale)}</td>
+              <td className="num">
+                <bdi dir="ltr">{calcul[l] === null ? "—" : montant(calcul[l], locale)}</bdi>
+              </td>
               <td>{champ(l)}</td>
             </tr>
           ))}
