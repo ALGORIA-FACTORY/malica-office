@@ -226,7 +226,7 @@ describe("la passe de nuit", { skip: !BASE_CONFIGUREE }, () => {
     await readPieceFlow(
       creerAppelLocal((t) => sousIdentite(u.id, t)),
       piece,
-      lecteurs([() => partielle("qwen-vl-ocr")]),
+      lecteurs([() => partielle("google-ocr")]),
     );
     return piece;
   }
@@ -463,7 +463,7 @@ describe("la passe de nuit", { skip: !BASE_CONFIGUREE }, () => {
       await readPieceFlow(
         creerAppelLocal((t) => sousIdentite(u.id, t)),
         jumelle,
-        lecteurs([() => numerotee(complete("qwen-vl-ocr", TOKENS_DE_L_AUTRE))]),
+        lecteurs([() => numerotee(complete("google-ocr", TOKENS_DE_L_AUTRE))]),
       );
       const piece = await luePartielle(u, pme);
       const decomptees = await compter(
@@ -868,7 +868,7 @@ describe("la passe de nuit", { skip: !BASE_CONFIGUREE }, () => {
         await readPieceFlow(
           creerAppelLocal((t) => sousIdentite(s.gens.sonia.id, t)),
           privee,
-          lecteurs([() => numerotee(complete("qwen-vl-ocr", TOKENS_DE_L_AUTRE))]),
+          lecteurs([() => numerotee(complete("google-ocr", TOKENS_DE_L_AUTRE))]),
         );
         await s.fait("sonia", "collab.setPieceVis", privee, "personnel");
         // Et une copie de la société, que Sami (sans `societe.tout_voir`) ne voit
@@ -878,7 +878,7 @@ describe("la passe de nuit", { skip: !BASE_CONFIGUREE }, () => {
         await readPieceFlow(
           creerAppelLocal((t) => sousIdentite(s.gens.sonia.id, t)),
           deLaSociete,
-          lecteurs([() => numerotee(complete("qwen-vl-ocr", TOKENS_DE_L_AUTRE))]),
+          lecteurs([() => numerotee(complete("google-ocr", TOKENS_DE_L_AUTRE))]),
         );
         // Sami lit la même facture, imparfaitement : sa relecture est due.
         const piece = await s.deposer("sami", "entite");
@@ -886,7 +886,7 @@ describe("la passe de nuit", { skip: !BASE_CONFIGUREE }, () => {
         await readPieceFlow(
           creerAppelLocal((t) => sousIdentite(s.gens.sami.id, t)),
           piece,
-          lecteurs([() => partielle("qwen-vl-ocr")]),
+          lecteurs([() => partielle("google-ocr")]),
         );
 
         await tourDeNuit(passe(lecteurs([() => numerotee(complete("PP-OCR", TOKENS_DE_L_AUTRE))])));

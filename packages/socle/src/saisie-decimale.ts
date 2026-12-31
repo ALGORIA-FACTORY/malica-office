@@ -39,6 +39,13 @@ export function saisieDecimale(texte: string): string | null {
   return /^\d+(\.\d+)?$/.test(canonique) ? canonique : null;
 }
 
+/** Un montant qui peut être négatif : un compte à découvert, une taxe reprise d'un mois déclaré. */
+export function saisieSignee(texte: string): string | null {
+  const [, moins, reste] = /^\s*([-−]?)(.*)$/su.exec(texte)!;
+  const lu = saisieDecimale(reste!);
+  return lu === null ? null : `${moins ? "-" : ""}${lu}`;
+}
+
 /** Pourquoi une saisie de montant ne se lit pas : ce que l'écran doit dire, au lieu de griser. */
 export type RefusDeSaisie = "illisible" | "negatif" | "trop_precis";
 

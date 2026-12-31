@@ -6,6 +6,7 @@
  * (`prioriteDe`), le montant de l'API (`montantDeLaPiece`), la réponse à une demande de la
  * porte `repondreSurPiece`, qui juge seule.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ClientSummary, Echeance, QueueItem } from "@malica/socle/ports/repositories";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -44,7 +45,10 @@ function arrivee(
   const d = new Date(p.envoyeeLe);
   return duJour
     ? t("cab.jour.recue", {
-        heure: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(d),
+        heure: new Intl.DateTimeFormat(langueDesNombres(locale), {
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(d),
       })
     : t("cab.jour.recueLe", { date: jourDeLEcriture(p.envoyeeLe, locale) });
 }

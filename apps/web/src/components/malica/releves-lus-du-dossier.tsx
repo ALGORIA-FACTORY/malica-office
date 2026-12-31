@@ -18,6 +18,7 @@ import { deposerUnReleveLu, type CompteDuDepot } from "@/lib/deposer-un-releve-l
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourEtMois, montant, montantSigne } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { BankAccount, ReleveDuDossier } from "@malica/socle/ports/repositories";
 import { ribDuCompte, type MotifDeRefus } from "@malica/socle/engines/banque/releve-a-importer";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
@@ -205,7 +206,7 @@ function titreDuReleve(r: ReleveDuDossier, t: T, locale: string): string {
   const banque = r.entete.banque ?? t("cab.banque.lus.releve");
   const jour = r.entete.fin ?? r.entete.debut;
   if (!jour) return banque;
-  const mois = new Date(`${jour}T00:00:00Z`).toLocaleDateString(locale, {
+  const mois = new Date(`${jour}T00:00:00Z`).toLocaleDateString(langueDesNombres(locale), {
     month: "long",
     year: "numeric",
     timeZone: "UTC",

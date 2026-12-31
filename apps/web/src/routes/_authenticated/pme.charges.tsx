@@ -29,6 +29,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { nombre } from "@/lib/forfait";
 import { deMois, montant, quantite } from "@/lib/lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { avecLesNaturesLibres } from "@malica/socle/engines/charges/natures-libres";
 import { office } from "@/verticals/malica-office/composition";
 import { computeChargesByFamille } from "@malica/socle/engines/charges/familles";
@@ -294,14 +295,18 @@ function ChargesScreen() {
   }
 
   const monthLabel = (p: string) =>
-    new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit", timeZone: "UTC" }).format(
-      new Date(`${p}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "short",
+      year: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(`${p}-01T00:00:00Z`));
 
   const moisLong = (p: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${p}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${p}-01T00:00:00Z`));
 
   const pct = (v: string) => `${Number(v) >= 0 ? "+" : ""}${(Number(v) * 100).toFixed(0)} %`;
 
@@ -613,9 +618,10 @@ function ChargesScreen() {
                 count: lecturesRestantes,
                 droit: lecturesDroit,
                 mois: deMois(
-                  new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
-                    new Date(`${period}-01T00:00:00Z`),
-                  ),
+                  new Intl.DateTimeFormat(langueDesNombres(locale), {
+                    month: "long",
+                    timeZone: "UTC",
+                  }).format(new Date(`${period}-01T00:00:00Z`)),
                   locale,
                 ),
               })}

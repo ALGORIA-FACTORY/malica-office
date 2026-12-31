@@ -366,6 +366,18 @@ describe("déposer un document", () => {
         );
       });
 
+      it("une taxe reprise d'un mois déclaré se dépose avec son signe", () => {
+        const { dialogue } = fenetre({ echeances: DE_TVA, echeanceId: "tva" });
+        joindre(dialogue);
+        saisir(dialogue, "TVA collectée", "-190,000");
+        // -190 - 200 - 100
+        expect(dialogue.textContent).toContain("Crédit à reporter50,000490,000");
+        fireEvent.change(within(dialogue).getByLabelText("Motif"), {
+          target: { value: "Vente annulée" },
+        });
+        expect(bouton(dialogue).disabled).toBe(false);
+      });
+
       it("un autre mois repart de son calcul ; des montants corrigés ouvrent un autre dépôt", async () => {
         const autre = impot("tva-10", "TVA", { estTva: true, period: "2026-10" });
         const { dialogue, onDepose } = fenetre({ echeances: [...DE_TVA, autre] });

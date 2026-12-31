@@ -445,7 +445,6 @@ describe("le second lecteur", () => {
 
     it("une page remise droite garde ses quarts de tour, et sa relecture les refait", async () => {
       process.env["OCR_URL"] = "http://ocr:8000";
-      delete process.env["QWEN_API_KEY"];
       // une image reçue couchée : la page lue est droite, l'homographie la ramène dans l'image
       const versLaPhoto = [0, -1, 1, 1, 0, 0, 0, 0, 1];
       serviceQuiNote(

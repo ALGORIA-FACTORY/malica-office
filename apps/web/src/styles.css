@@ -11,6 +11,8 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+/* La réponse de Malica se lit dans les trois espaces : la société, la comptabilité, la Tour. */
+@import "./styles-reponse-malica.css";
 
 /*
  * Les polices, embarquées. Elles venaient d'un tiers à chaque page : rien ne

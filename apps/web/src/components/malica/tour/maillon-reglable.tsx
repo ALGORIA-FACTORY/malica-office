@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "@/i18n";
 
 import { ALERTE, BOUTON, CHAMP, TEXTE, useRetour, montantTape } from "./commun";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Ce que la tour voit d'un maillon d'une chaîne de modèles, quelle que soit la chaîne. */
 export interface MaillonVu {
@@ -88,7 +89,7 @@ export function MaillonReglable({
       </p>
       <p className={TEXTE}>
         {t("tour.designation.decide", {
-          date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
+          date: new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(
             new Date(maillon.decide_le),
           ),
           motif: maillon.motif,

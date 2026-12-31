@@ -12,21 +12,12 @@
 import { pathToFileURL } from "node:url";
 
 /** Les fournisseurs de la chaîne de lecture ; Claude a un repli, son absence avertit. */
-export function fournisseurs(env) {
-  const porteur = (cle) => ({ Authorization: `Bearer ${cle}` });
-  // Seule l'origine compte, comme dans l'API (`origineQwen`) : le réglage porte parfois un chemin.
-  const origine = URL.parse(env.QWEN_BASE_URL ?? "")?.origin;
+export function fournisseurs() {
   return [
-    {
-      nom: "QWEN_API_KEY",
-      url: origine && `${origine}/compatible-mode/v1/models`,
-      entetes: porteur,
-      requis: true,
-    },
     {
       nom: "DEEPSEEK_API_KEY",
       url: "https://api.deepseek.com/models",
-      entetes: porteur,
+      entetes: (cle) => ({ Authorization: `Bearer ${cle}` }),
       requis: true,
     },
     {
@@ -40,7 +31,7 @@ export function fournisseurs(env) {
 
 /** « acceptee », « absente », « refusee » ou « incertaine », avec le code reçu. */
 export async function eprouver(f, cle, appeler = fetch) {
-  if (!cle || !f.url) return { etat: "absente" };
+  if (!cle) return { etat: "absente" };
   try {
     const r = await appeler(f.url, {
       headers: f.entetes(cle),
@@ -62,7 +53,7 @@ const DIRE = {
 
 async function principal() {
   let bloquee = false;
-  for (const f of fournisseurs(process.env)) {
+  for (const f of fournisseurs()) {
     const { etat, code } = await eprouver(f, process.env[f.nom]);
     const phrase = `${f.nom} : ${DIRE[etat]}${code ? ` (${code})` : ""}`;
     if (etat === "absente" || etat === "refusee") {

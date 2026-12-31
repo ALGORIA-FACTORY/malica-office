@@ -148,7 +148,9 @@ describe("le contrat RPC de l'abonnement", { skip: !BASE_CONFIGUREE }, () => {
               -- Le verdict du reste bas, rendu par la base sous la part réglée par la tour.
               public.lectures_basses(lectures_restantes, lectures_droit) as lectures_basses,
               -- Rien ne lui est offert.
-              null::jsonb as offert
+              null::jsonb as offert,
+              -- L'offre servie est celle du contrat.
+              offre_code as offre_servie
          from facturation.consommation_v where licence_id = $1`,
       [a.licence],
     );

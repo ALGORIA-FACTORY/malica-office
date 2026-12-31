@@ -67,9 +67,9 @@ export interface DependancesDuConseilCite {
    */
   agent?: string;
   /**
-   * Claude ne répond pas, ou refuse : rendre le dossier de droit au lieu d'échouer ou de dire que
-   * le droit se tait. Le modèle qui conduit la conversation lit alors les mêmes textes, avec la
-   * question entière sous les yeux, et répond à sa place.
+   * Rendre le dossier de droit, sans le faire résumer. Le modèle qui conduit la conversation lit les
+   * textes lui-même, avec la question entière sous les yeux. Mesuré le 31 décembre 2026 : une lecture
+   * à part refusait de répondre trois fois sur quatre, et les mêmes textes se payaient deux fois.
    */
   rendreLesPassages?: boolean;
 }
@@ -80,6 +80,10 @@ interface TexteRemis {
   numero: string | null;
   code: string | null;
   validFrom: string | null;
+  /** Pour un article seulement : sa version est prouvée applicable. */
+  vigueurEtablie: boolean;
+  /** Le nom du recueil, tel qu'une personne le lit ; `titre` parle au modèle. */
+  nom: string;
   titre: string;
   texte: string;
 }
@@ -90,8 +94,7 @@ export interface SourceAffichee extends SourceCiteeVersionnee {
 
 export interface ResultatDuConseilCite {
   reponse: string;
-  /** La ligne « En vigueur au … » composée par le code, jamais par le modèle. */
-  mention: string | null;
+  /** Le jour où les textes ont été lus : l'état de chacun s'entend à cette date. */
   enVigueurAu: string;
   refus: boolean;
   /** Le corpus n'a rien rendu : Claude n'a pas été appelé. */
@@ -136,8 +139,8 @@ export interface ResultatDuConseilCite {
   versionsMelangees: boolean;
   tronquee: boolean;
   /**
-   * Les textes trouvés, à lire par le modèle qui conduit : Claude n'a pas répondu, ou l'article qui
-   * répond le mieux n'a pas de version connue au jour dit (`refus`).
+   * Les textes trouvés, à lire par le modèle qui conduit. Avec `refus`, l'article qui répond le
+   * mieux n'a pas de version connue au jour dit.
    */
   textesRemis?: TexteRemis[];
 }
@@ -151,27 +154,22 @@ function dateLisible(iso: string | null, locale: string): string {
   );
 }
 
-/** « En vigueur au 8 novembre 2026 : CIRPPIS art. 52 (version du 1 janvier 2026). » */
-export function mentionDeVigueur(
+/** L'état d'un article au jour de la réponse, tel que la personne le lit sous la source ; `null` pour un paramètre. */
+export function etatAuJour(
   jour: string,
-  sources: readonly SourceAffichee[],
+  s: Pick<SourceAffichee, "type" | "validFrom" | "vigueurEtablie">,
   locale: string,
 ): string | null {
-  // Un texte à venir éclaire la réponse ; il n'est pas « en vigueur au » jour dit.
-  const articles = sources.filter(
-    (s) => s.type === "article" && !(s.validFrom && s.validFrom > jour),
+  if (s.type !== "article") return null;
+  if (s.validFrom && s.validFrom > jour)
+    return texte(locale, "pme.conseil.cite.etat.aVenir", {
+      date: dateLisible(s.validFrom, locale),
+    });
+  return texte(
+    locale,
+    s.vigueurEtablie ? "pme.conseil.cite.etat.enVigueur" : "pme.conseil.cite.etat.nonEtabli",
+    { date: dateLisible(jour, locale) },
   );
-  if (articles.length === 0) return null;
-  const liste = articles
-    .map((s) =>
-      texte(locale, "pme.conseil.cite.version", {
-        texte: s.nom ?? s.corpus,
-        numero: s.numero ?? "",
-        date: dateLisible(s.validFrom, locale),
-      }),
-    )
-    .join(" ; ");
-  return texte(locale, "pme.conseil.cite.enVigueurAu", { date: dateLisible(jour, locale), liste });
 }
 
 /** Le message de l'erreur « le dossier n'a pas de juridiction » : la panne se reconnaît à lui. */
@@ -193,6 +191,7 @@ export function dansLOrdreDeLecture<P extends { ordreDeLecture?: number | null }
 const textesRemis = (
   blocs: readonly BlocDeRecherche[],
   index: readonly ResultatCitable[],
+  noms: Readonly<Record<string, string>>,
 ): TexteRemis[] =>
   blocs.map((b, i) => {
     const r = index[i]!;
@@ -201,6 +200,8 @@ const textesRemis = (
       numero: r.type === "article" ? r.numero : r.article,
       code: r.type === "parametre" ? r.code : null,
       validFrom: r.validFrom,
+      vigueurEtablie: r.type === "article" && r.vigueurEtablie,
+      nom: noms[r.corpus] ?? r.corpus,
       titre: b.title,
       texte: b.content.map((c) => c.text).join("\n"),
     };
@@ -301,7 +302,6 @@ export async function conseilCite(
   const sansModele = {
     ...base,
     reponse: "",
-    mention: null,
     refus: false,
     horsCorpus: false,
     sources: [],
@@ -335,9 +335,12 @@ export async function conseilCite(
         : texte(input.locale, "pme.conseil.cite.horsCorpus"),
       refus: true,
       horsCorpus: true,
-      ...(lacuneEnTete && blocs.length > 0 ? { textesRemis: textesRemis(blocs, index) } : {}),
+      ...(lacuneEnTete && blocs.length > 0 ? { textesRemis: textesRemis(blocs, index, noms) } : {}),
     };
   }
+
+  if (deps.rendreLesPassages)
+    return { ...sansModele, textesRemis: textesRemis(blocs, index, noms) };
 
   const choix = choisirLeModele(question, corpusVus.length, reglage);
   const appeler = async (modele: string) => {
@@ -379,13 +382,7 @@ export async function conseilCite(
   };
 
   let modele = choix.modele;
-  let appel: Awaited<ReturnType<typeof appeler>>;
-  try {
-    appel = await appeler(modele);
-  } catch (e) {
-    if (!deps.rendreLesPassages) throw e;
-    return { ...sansModele, textesRemis: textesRemis(blocs, index) };
-  }
+  let appel = await appeler(modele);
   /*
    * UNE RÉPONSE VIDE N'EST PAS UN REFUS. Le 8 novembre 2026, Haiku a épuisé
    * sa borne de sortie sans écrire un mot sur « combien d'acomptes
@@ -406,26 +403,11 @@ export async function conseilCite(
   let latence = appel.envoi.latencyMs;
   let usage = appel.usage;
   const vide = appel.lu.affirmations.length === 0;
-  // Qui conduit la conversation relit lui-même les textes : une relecture ici les paierait deux fois.
-  if ((vide || appel.lu.refus) && modele !== reglage.modele_difficile && !deps.rendreLesPassages) {
+  if ((vide || appel.lu.refus) && modele !== reglage.modele_difficile) {
     motifDEscalade = vide ? "reponse_vide" : "refus_relu";
     escalade = true;
     modele = reglage.modele_difficile;
-    let second: typeof appel;
-    try {
-      second = await appeler(modele);
-    } catch (e) {
-      if (!deps.rendreLesPassages) throw e;
-      // La relecture est tombée : le dossier part quand même, et le premier appel reste payé.
-      return {
-        ...sansModele,
-        textesRemis: textesRemis(blocs, index),
-        usage,
-        coutUsd: coutArrondi(coutTotal),
-        latencyMs: latence,
-        escalade,
-      };
-    }
+    const second = await appeler(modele);
     coutTotal = coutTotal === null || second.cout === null ? null : coutTotal + second.cout;
     latence += second.envoi.latencyMs;
     usage = {
@@ -442,10 +424,8 @@ export async function conseilCite(
   return {
     ...base,
     reponse: lu.texte,
-    mention: lu.refus ? null : mentionDeVigueur(jour, sources, input.locale),
     refus: lu.refus,
     horsCorpus: false,
-    ...(lu.refus && deps.rendreLesPassages ? { textesRemis: textesRemis(blocs, index) } : {}),
     sources,
     affirmations: lu.affirmations.map((a) => ({
       texte: a.texte,

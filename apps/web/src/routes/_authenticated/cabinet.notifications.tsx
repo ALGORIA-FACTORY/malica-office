@@ -34,6 +34,7 @@ import {
 } from "@/lib/notification-du-cabinet";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { Notification } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/notifications")({
@@ -117,7 +118,7 @@ function CabinetNotifications() {
   // en UTC, sans quoi un poste à l'ouest de Greenwich lirait la veille.
   const jourLisible = (iso: string) =>
     enDebutDePhrase(
-      new Intl.DateTimeFormat(locale, {
+      new Intl.DateTimeFormat(langueDesNombres(locale), {
         weekday: "long",
         day: "numeric",
         month: "long",

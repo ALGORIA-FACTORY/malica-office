@@ -74,6 +74,23 @@ export function blocImprimable(bloc: BlocDeReponse): BlocImprimable {
         totaux: [],
         numerique: [false, ...bloc.colonnes.map(() => true), true],
       };
+    case "simulation":
+      return {
+        ...commun,
+        entete: [],
+        lignes: [
+          ...bloc.variables.map((v) => [v.libelle, "", avecUnite(v.valeur, v.unite)]),
+          ...bloc.cas.flatMap((c) =>
+            [...c.parts, ...(c.total ? [c.total] : [])].map((x) => [
+              c.libelle,
+              x.libelle,
+              avecUnite(x.valeur, bloc.unite),
+            ]),
+          ),
+        ],
+        totaux: [],
+        numerique: [false, false, true],
+      };
     case "cascade":
       return {
         ...commun,

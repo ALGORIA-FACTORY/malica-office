@@ -9,15 +9,11 @@ import {
   separation,
   dateIso,
   enUnites,
-  gardeDuReleve,
   releveALaCote,
-  lecteurDuBanc,
   matriculePiege,
   mesurerLesChamps,
-  plafonnerLesAppels,
   promouvoirLOmbre,
   rapport,
-  releveAccepte,
   type MesureDeLaPiece,
   type PieceDuBanc,
 } from "./banc-sans-ia.ts";
@@ -176,56 +172,10 @@ describe("banc sans IA — le rapport", () => {
   });
 });
 
-describe("banc sans IA — le lecteur Qwen, choisi et jamais par repli", () => {
-  const cles = { QWEN_API_KEY: "k", QWEN_BASE_URL: "https://exemple.invalid" };
-
-  it("PaddleOCR par défaut ; Qwen seulement demandé, et avec ses deux clés", () => {
-    assert.equal(lecteurDuBanc(undefined, {}), "paddle");
-    assert.equal(lecteurDuBanc("paddle", cles), "paddle");
-    assert.equal(lecteurDuBanc("qwen", cles), "qwen");
-    assert.throws(() => lecteurDuBanc("qwen", {}), /QWEN_API_KEY, QWEN_BASE_URL/u);
-    assert.throws(() => lecteurDuBanc("qwen", { ...cles, QWEN_BASE_URL: " " }), /QWEN_BASE_URL/u);
-    assert.throws(() => lecteurDuBanc("mistral", cles), /lecteur inconnu/u);
-  });
-
-  it("un relevé d'un autre lecteur est refusé ; la couche de texte passe devant les deux", () => {
-    assert.equal(releveAccepte("vision", "qwen"), true);
-    assert.equal(releveAccepte("paddle", "qwen"), false, "Qwen demandé, PaddleOCR rendu : panne");
-    assert.equal(releveAccepte("vision", "paddle"), false);
-    assert.equal(releveAccepte("paddle", "paddle"), true);
-    assert.equal(releveAccepte("pdf-text", "qwen"), true);
-    assert.equal(releveAccepte("pdf-text", "paddle"), true);
-  });
-
-  it("les relevés de Qwen se gardent à part de ceux de PaddleOCR", () => {
-    assert.equal(gardeDuReleve("/c", "algoria-001", "paddle"), "/c/algoria-001.json");
-    assert.equal(gardeDuReleve("/c", "algoria-001", "qwen"), "/c/algoria-001.qwen.json");
-  });
-
+describe("banc sans IA — le relevé gardé", () => {
   it("la borne de lecture entre dans le nom du relevé gardé : 1600 px n'est pas 2339 px", () => {
     assert.equal(releveALaCote("/c/algoria-001.json", 1600), "/c/algoria-001.1600px.json");
-    assert.equal(
-      releveALaCote("/c/algoria-001.qwen.json", 2339),
-      "/c/algoria-001.qwen.2339px.json",
-    );
-    assert.notEqual(
-      releveALaCote(gardeDuReleve("/c", "reel-carte.jpg", "paddle"), 1600),
-      releveALaCote(gardeDuReleve("/c", "reel-carte.jpg", "paddle"), 2339),
-    );
-  });
-
-  it("au-delà du plafond, l'appel n'est pas émis", async () => {
-    let emis = 0;
-    const origine = (() => {
-      emis += 1;
-      return Promise.resolve(new Response("{}"));
-    }) as typeof fetch;
-    const p = plafonnerLesAppels(2, origine);
-    await p.fetch("https://exemple.invalid/1");
-    await p.fetch("https://exemple.invalid/2");
-    await assert.rejects(p.fetch("https://exemple.invalid/3"), /plafond d'appels atteint \(2\)/u);
-    assert.equal(emis, 2);
-    assert.equal(p.appels(), 2);
+    assert.equal(releveALaCote("/c/algoria-001.json", 2339), "/c/algoria-001.2339px.json");
   });
 });
 

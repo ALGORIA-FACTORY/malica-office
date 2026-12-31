@@ -118,6 +118,7 @@ import {
   type Onglet,
 } from "@/lib/tri-des-notifications";
 import {
+  attendLaComptabilite,
   chaine,
   cleDuGenre,
   variablesDuGenre,
@@ -248,7 +249,11 @@ function PmeNotifications() {
     const pieceId = pieceDe(kind, payload);
     if (pieceId) {
       return {
-        libelle: kind === "piece.demande" ? t("pme.notifs.repondre") : t("pme.notifs.open"),
+        // On ne répond pas à sa propre demande : la comptabilité la tranche.
+        libelle:
+          kind === "piece.demande" && !attendLaComptabilite(kind, payload)
+            ? t("pme.notifs.repondre")
+            : t("pme.notifs.open"),
         aller: () => {
           dabord();
           void navigate({ to: "/pme/piece/$pieceId", params: { pieceId } });
@@ -554,8 +559,6 @@ function PmeNotifications() {
             </section>
           ))
         )}
-
-        <p className="foot">{t("pme.regler.pied")}</p>
       </div>
     </div>
   );

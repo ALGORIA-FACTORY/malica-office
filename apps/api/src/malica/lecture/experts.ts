@@ -18,6 +18,7 @@
  *
  * Le moteur fait le reste : il ancre, départage, cite, et juge.
  */
+import { chiffreDouteuxColle } from "@malica/socle/caractere-douteux";
 import { enChiffresLatins } from "@malica/socle/chiffres";
 import {
   lireLaDateEnLettres,
@@ -111,8 +112,17 @@ export function datesDuPlan(
   // Sur une rangée de droite à gauche, l'OCR colle au jour le deux-points de l'étiquette
   // (« التاريخ : 27 جويلية 2026 » relevé « 27: | جويلية | 2026 ») : il se relit sans lui. Un
   // deux-points ne sépare aucune date (ni « / », ni « - », ni « . ») : il n'en fabrique pas.
+  // Un glyphe seul qui imite un chiffre ne se décolle pas : « 12/11/20Z6 » n'est pas « 12/11/20 ».
+  const douteux = (texte: string, i: number) =>
+    chiffreDouteuxColle(texte, i, i, regles.dates.glyphes);
   const decolle = (texte: string) =>
-    texte.replace(/(\p{L})(\d)/gu, "$1 $2").replace(/(\d)(\p{L})/gu, "$1 $2");
+    texte
+      .replace(/(\p{L})(\d)/gu, (tout, l: string, d: string, i: number, t: string) =>
+        douteux(t, i + l.length).avant ? tout : `${l} ${d}`,
+      )
+      .replace(/(\d)(\p{L})/gu, (tout, d: string, l: string, i: number, t: string) =>
+        douteux(t, i + d.length).apres ? tout : `${d} ${l}`,
+      );
   const lire = (texte: string) =>
     normalizeDate(texte, regles.dates) ??
     normalizeDate(decolle(texte), regles.dates) ??

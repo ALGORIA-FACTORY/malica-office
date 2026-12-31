@@ -1982,7 +1982,7 @@ export const capture = {
       formesJuridiques,
       // Ce que cette lecture peut envoyer à un fournisseur extérieur (`envoi-externe.ts`).
       envoi: await capture.envoiDeLaLecture(db, piece["tenant_id"] as string),
-      // Le lecteur Google, s'il est en marche : il tient la place de Qwen (`google-docai.ts`).
+      // Le lecteur Google, s'il est en marche (`google-docai.ts`).
       google: await capture.lecteurGoogle(db),
       piece: {
         id: piece["id"] as string,

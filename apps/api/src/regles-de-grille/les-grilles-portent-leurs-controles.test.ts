@@ -178,6 +178,7 @@ describe("les grilles portent leurs contrôles", { skip: !BASE_CONFIGUREE }, () 
       ]),
       formats: catalogue.formats,
       mois: catalogue.mois,
+      glyphes: catalogue.glyphes,
       toleranceMineure: 1,
     }).issue;
 

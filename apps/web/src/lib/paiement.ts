@@ -10,6 +10,7 @@
  * faits, le libellé de la base reste.
  */
 import type { MessageKey } from "@/i18n";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { EtatDeFacture, PaiementEnLigne } from "@malica/socle/ports/repositories";
 
 import { dateEnChiffres } from "./lisible";
@@ -46,7 +47,7 @@ export function libelleDuPaiement(
       );
     case "releve":
       return t("pme.paiement.detail.releve", {
-        mois: new Intl.DateTimeFormat(locale, {
+        mois: new Intl.DateTimeFormat(langueDesNombres(locale), {
           month: "long",
           year: "numeric",
           timeZone: "UTC",

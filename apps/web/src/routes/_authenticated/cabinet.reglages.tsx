@@ -19,6 +19,7 @@ import { cleDuLogo, useLogoDeLOrganisation } from "@/hooks/use-logo-de-l-organis
 import { useMatriculeExamine } from "@/hooks/use-matricule-examine";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useTelephoneDeLaSociete } from "@/hooks/use-telephone-de-la-societe";
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { VerificationsDuJour } from "@/components/malica/verifications-du-jour";
@@ -47,7 +48,7 @@ import type { MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { oterLeLogo, poserLeLogo } from "@/lib/logo-de-l-organisation";
 import { montant } from "@/lib/lisible";
-import { cn } from "@/lib/utils";
+import { cn, laMoletteDefile } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { ParametrageRepository, ReglagesCabinet } from "@malica/socle/ports/repositories";
 
@@ -699,12 +700,9 @@ function FenetreSecondRegard({ courant, titre, onFermer }: FenetreProps) {
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.settings.doubleValidation")}</span>
           <span className="flex items-center gap-2">
-            <input
-              type="number"
-              min={0}
-              step="0.001"
-              value={seuil}
-              onChange={(e) => setSeuil(e.target.value)}
+            <ChampDecimal
+              valeur={seuil}
+              onChange={setSeuil}
               aria-label={t("cab.settings.doubleValidation")}
               className={cn(CHAMP, "num")}
             />
@@ -788,6 +786,7 @@ function FenetreCapacite({ courant, titre, onFermer }: FenetreProps) {
         <span className={ETIQUETTE}>{titre}</span>
         <input
           type="number"
+          onWheel={laMoletteDefile}
           min={1}
           step={1}
           value={capacite}
@@ -814,6 +813,7 @@ function ChampPourcent({
       <span className="flex items-center gap-2">
         <input
           type="number"
+          onWheel={laMoletteDefile}
           min={0}
           max={100}
           step={1}

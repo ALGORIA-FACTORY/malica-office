@@ -11,6 +11,7 @@
  *
  * Pur, sans React : la traduction reçoit `t` en paramètre.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { REFERENCE_DE_L_IDENTIFIANT_ETRANGER } from "@malica/socle/identifiant-etranger";
 
 import type { MessageKey } from "@/i18n";
@@ -126,7 +127,7 @@ export function valeurLisible(chemin: string, valeur: string, locale: string): s
     return montant(valeur, locale);
   }
   if (feuille === "document_date" && /^\d{4}-\d{2}-\d{2}$/.test(valeur)) {
-    return new Intl.DateTimeFormat(locale, {
+    return new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

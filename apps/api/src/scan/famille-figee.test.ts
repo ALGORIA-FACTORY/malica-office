@@ -103,7 +103,7 @@ describe("la famille d'une pièce déjà lue", { skip: !BASE_CONFIGUREE }, () =>
       })),
       documentKind: "facture_achat",
       documentDate: "2026-10-06",
-      mode: "qwen-vl-ocr",
+      mode: "google-ocr",
       confianceParChamp: { "totals.ttc": 0.95 },
     });
     return p.id;

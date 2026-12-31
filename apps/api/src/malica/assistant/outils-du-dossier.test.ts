@@ -646,6 +646,48 @@ describe("balance_comptable", () => {
   });
 });
 
+describe("plan_comptable", () => {
+  const compte = (code: string, libelle: string, officiel = true, ferme = false) => ({
+    code,
+    libelle,
+    officiel,
+    ferme,
+  });
+  const PLAN = {
+    "parametrage.plan": [
+      compte("2282", "Équipement de bureau"),
+      compte("404", "Fournisseurs d'immobilisations"),
+      compte("4011", "Fournisseurs d'exploitation"),
+      compte("40119", "Fournisseurs - compte de la maison", false),
+      compte("4012", "Fournisseurs - ancien compte", true, true),
+      compte("43662", "TVA sur immobilisations"),
+    ],
+  };
+
+  it("une demande rend le compte de chaque ligne, le mot le plus rare d'abord", async () => {
+    const t = await lire(contexte(PLAN).ctx, "plan_comptable", {
+      recherches: ["equipement de bureau", "TVA sur immobilisation", "fournisseur immobilisation"],
+    });
+    assert.match(t, /« equipement de bureau » :\n- 2282 Équipement de bureau/);
+    assert.match(t, /« TVA sur immobilisation » :\n- 43662/);
+    assert.match(t, /« fournisseur immobilisation » :\n- 404 /);
+  });
+
+  it("un début de numéro ouvre la classe, sans les comptes fermés ; des mots inconnus le disent", async () => {
+    const t = await lire(contexte(PLAN).ctx, "plan_comptable", { recherches: ["401", "loyer"] });
+    assert.match(t, /- 4011 Fournisseurs d'exploitation\n- 40119 /);
+    assert.doesNotMatch(t, /ancien compte/);
+    assert.match(t, /« loyer » : aucun compte/);
+  });
+
+  it("un collaborateur n'a que le plan officiel", async () => {
+    const { ctx } = contexte(PLAN, { regard: "collaborateur" });
+    const t = await lire(ctx, "plan_comptable", { recherches: ["401"] });
+    assert.match(t, /4011/);
+    assert.doesNotMatch(t, /maison/);
+  });
+});
+
 describe("immobilisations et retenues", () => {
   it("un bien : dotation, cumul et valeur nette sortent du moteur", async () => {
     const { ctx } = contexte({

@@ -6,6 +6,7 @@ import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
 import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /**
  * L'abonnement, réglé par la tour (19 octobre 2026) : le report d'un mois, et
@@ -100,7 +101,7 @@ export function ReglerLAbonnement() {
               ? "tour.abonnement.report.oui"
               : "tour.abonnement.report.non",
             {
-              date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(
+              date: new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(
                 new Date(reglage.data.decide_le),
               ),
             },

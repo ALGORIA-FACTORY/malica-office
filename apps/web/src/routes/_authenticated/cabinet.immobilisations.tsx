@@ -41,6 +41,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourLocal, montant, montantSigne } from "@/lib/lisible";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
 import { useDossierDesLivres } from "@/hooks/use-dossier-des-livres";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import {
   exerciceDeLaDate,
   exerciceDuDossier,
@@ -607,11 +608,13 @@ function CabinetImmobilisations() {
   const sortiePrete = livresLus && !lectureSeule && cession !== null && tvaSaisie !== null;
   /** La mise en service, au mois : « 03/2024 ». */
   const moisLisible = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { month: "2-digit", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${iso.slice(0, 10)}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
   const dateLisible = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

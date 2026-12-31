@@ -56,10 +56,11 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
     millimes = 100_000,
     charge = "601",
     references?: Record<string, string>,
+    auteur: "amel" | "sami" = "amel",
   ) => {
-    const piece = await s.deposer("amel", "entite");
+    const piece = await s.deposer(auteur, "entite");
     if (references) await lireAvec(piece, "facture_achat", references);
-    else await s.lire("amel", piece);
+    else await s.lire(auteur, piece);
     // Ce que l'analyse a tranché : le total, sans TVA.
     await s.admin.query(
       `insert into capture.analyses
@@ -709,6 +710,44 @@ describe("une ligne de relevé règle sa facture", { skip: !BASE_CONFIGUREE }, (
       (await ouvertesDe([piece])).map((f) => [f.paiementId, Number(f.reste)]),
       [[null, 150]],
     );
+  });
+
+  it("la règle vaut pour qui ne lit pas la banque, avec ou sans comptabilité", async () => {
+    // Sami dépose et règle sa facture ; la banque et les livres ne lui sont pas ouverts.
+    const piece = await factureInscrite(155_000, "601", undefined, "sami");
+    const declare = (await s.fait("sami", "capture.enregistrerPaiement", {
+      pieceId: piece,
+      packId: s.pack,
+      moyenCode: "virement",
+      montantMineur: 155_000,
+      devise: "TND",
+      payeLe: "2026-10-10",
+    })) as string;
+    const id = await ligneDuReleve(compte.id, "VIR REGLE PAR SAMI", "-155.000");
+    await regler(id, repartirSurFactures("-155.000", await ouvertesDe([piece]), 3)!.reglements);
+    const { rows: motif } = await s.admin.query<{ id: string }>(
+      "select id from ref.paiement_motifs_annulation where code = 'inscrit_en_double'",
+    );
+    const annuler = (qui: "amel" | "sami") =>
+      s.fait(qui, "capture.annulerPaiement", declare, motif[0]!.id);
+    const mandat = (statut: string) =>
+      s.admin.query("update identity.engagements set status = $2 where pme_org_id = $1", [
+        s.pme,
+        statut,
+      ]);
+
+    await assert.rejects(annuler("sami"), /refus\.paiement\.passe_en_banque/u);
+    await mandat("termine");
+    try {
+      await assert.rejects(annuler("sami"), /refus\.paiement\.passe_en_banque/u);
+      assert.equal((await ecrituresDe(id)).length, 1);
+      // Qui tient la banque de la société défait les deux d'un geste.
+      await annuler("amel");
+      assert.deepEqual(await ecrituresDe(id), []);
+    } finally {
+      await mandat("actif");
+    }
+    assert.equal((await statutDe(id)).status, "ouverte");
   });
 
   it("une écriture contre-passée par la comptabilité rouvre sa ligne du relevé", async () => {

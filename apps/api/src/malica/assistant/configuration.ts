@@ -10,7 +10,7 @@
  * silencieux sur une consigne écrite en TypeScript.
  */
 
-import type { MotDeNombre } from "@malica/socle/montant-en-lettres";
+import type { LexiqueDesLettres } from "@malica/socle/montant-en-lettres";
 
 import type { TarifDeModele } from "../conseil/cite.ts";
 import type { RegleDeLaGarde } from "./garde.ts";
@@ -28,6 +28,8 @@ export interface ReglageDeLAssistant {
   reflexion_courant: Reflexion;
   reflexion_difficile: Reflexion;
   iterations_max: number;
+  /** Consultations du droit au plus dans une réponse. */
+  conseils_max: number;
   sortie_max_jetons: number;
   tours_transmis: number;
 }
@@ -77,12 +79,14 @@ export interface ConfigurationDeLAssistant {
    * ou incomplet — l'outil n'est alors pas offert au modèle.
    */
   web: { outil: string; recherchesMax: number } | null;
-  /** Les mots de nombre des packs (« sept », « سبعة ») : un nombre dit en lettres se calcule aussi. */
-  nombresEnLettres: MotDeNombre[];
+  /** Les mots des nombres et des devises des packs : un montant en lettres se juge et se calcule aussi. */
+  lettres: LexiqueDesLettres;
 }
 
 const EFFORTS: readonly Effort[] = ["low", "medium", "high"];
 const REFLEXIONS: readonly Reflexion[] = ["disabled", "between_tools", "adaptive"];
+
+const liste = <T>(brut: unknown): T[] => (Array.isArray(brut) ? (brut as T[]) : []);
 
 export function lireConfigurationAssistant(brut: unknown): ConfigurationDeLAssistant {
   const c = brut as Partial<ConfigurationDeLAssistant> | null;
@@ -109,6 +113,7 @@ export function lireConfigurationAssistant(brut: unknown): ConfigurationDeLAssis
       reflexion_courant: reflexion(r.reflexion_courant),
       reflexion_difficile: reflexion(r.reflexion_difficile),
       iterations_max: Number(r.iterations_max),
+      conseils_max: Number(r.conseils_max),
       sortie_max_jetons: Number(r.sortie_max_jetons),
       tours_transmis: Number(r.tours_transmis),
     },
@@ -123,9 +128,10 @@ export function lireConfigurationAssistant(brut: unknown): ConfigurationDeLAssis
       : []
     ).filter((u): u is string => typeof u === "string" && u.trim() !== ""),
     web: lireLeWeb((c as { web?: unknown }).web),
-    nombresEnLettres: Array.isArray((c as { nombres_en_lettres?: unknown }).nombres_en_lettres)
-      ? (c as { nombres_en_lettres: MotDeNombre[] }).nombres_en_lettres
-      : [],
+    lettres: {
+      mots: liste((c as { nombres_en_lettres?: unknown }).nombres_en_lettres),
+      unites: liste((c as { devises_en_lettres?: unknown }).devises_en_lettres),
+    },
   };
 }
 

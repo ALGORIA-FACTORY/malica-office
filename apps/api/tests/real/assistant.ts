@@ -144,6 +144,16 @@ async function auJournal(depuis: Date): Promise<{ modele: string | null; coutUsd
       where agent like 'malica.assistant%' and created_at >= $1`,
     [depuis],
   );
+  // Où part la dépense : la lecture du droit ou la conduite de la réponse.
+  const { rows: parts } = await journal.query<{ part: string }>(
+    `select format('%s × %s %s : %s entrés, %s sortis, %s $', count(*), agent, model,
+                   sum(tokens_in), sum(tokens_out), round(sum(cost), 4)) as part
+       from agents.agent_runs
+      where agent like 'malica.assistant%' and created_at >= $1
+      group by agent, model order by sum(cost) desc nulls last`,
+    [depuis],
+  );
+  for (const { part } of parts) console.log(`    ${part}`);
   const cout = rows[0]?.cout;
   return { modele: rows[0]?.modele ?? null, coutUsd: cout == null ? null : Number(cout) };
 }

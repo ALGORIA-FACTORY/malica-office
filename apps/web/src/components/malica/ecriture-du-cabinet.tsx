@@ -16,6 +16,7 @@
  * i, jamais dans l'écran.
  */
 import { PrendreLaTva } from "@/components/malica/prendre-la-tva";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import {
   COMPTE_A_CHOISIR,
   controlerLaSaisie,
@@ -502,9 +503,13 @@ export function EcritureDuCabinet({
   const { retour: motifsDuRetour, complement: motifsDuComplement } = motifsParGeste(motifs);
   const enDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`);
   const jourMois = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(enDate(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { day: "2-digit", month: "2-digit" }).format(
+      enDate(iso),
+    );
   const moisLong = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(enDate(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { month: "long", year: "numeric" }).format(
+      enDate(iso),
+    );
   /** Les lignes venues de la proposition portent leur taux ; une ligne ajoutée le choisit. */
   const lignesDeDepart = depart.depart === "rien" ? 0 : depart.lignes.length;
   /*
@@ -526,7 +531,7 @@ export function EcritureDuCabinet({
     ...(deja.isSuccess && !doublon ? [t("cab.ecriture.preuve.sans_doublon")] : []),
   ];
   const heure = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       hour: "2-digit",

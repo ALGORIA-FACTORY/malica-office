@@ -185,9 +185,11 @@ export default function GardeDAbonnement({ children }: { children: ReactNode }) 
   if (!e && !d) return <>{children}</>;
 
   const titulaire = (e ?? d)!.titulaire;
-  const nonTitulaire = <p className="mt-2 text-sm text-text-2">{t("pme.abonnement.principal")}</p>;
+  const nonTitulaire = (
+    <p className="mb-4 mt-2 text-sm text-text-2">{t("pme.abonnement.principal")}</p>
+  );
   const erreur = passer.isError ? (
-    <p role="alert" className="mt-2 text-sm text-[var(--etat-stop)]">
+    <p role="alert" className="mb-4 mt-2 text-sm text-[var(--etat-stop)]">
       {texteDeLErreur(passer.error, OU, t("common.error"))}
     </p>
   ) : null;

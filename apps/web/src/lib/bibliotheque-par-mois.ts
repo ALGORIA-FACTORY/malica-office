@@ -9,6 +9,7 @@
  * règle comptable ni fiscale n'y vit — l'état vient du statut que le Socle a
  * dérivé (`statut-d-envoi.ts`), le total est une addition exacte.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { sommeDecimale } from "@malica/socle/somme-decimale";
 import { A_TRAITER, TON_CABINET } from "@malica/socle/statut-d-envoi";
 import type { DocumentComptable } from "@malica/socle/ports/repositories";
@@ -195,7 +196,7 @@ export function compter<T extends Pick<DocumentComptable, "dateDeClassement" | "
 /** « 2026-06 » → « Juin 2026 », dans la langue de la personne. */
 export function nomDuMois(mois: string, locale: string): string {
   const [a, m] = mois.split("-").map(Number) as [number, number];
-  const nom = new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString(locale, {
+  const nom = new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString(langueDesNombres(locale), {
     month: "long",
     year: "numeric",
     timeZone: "UTC",

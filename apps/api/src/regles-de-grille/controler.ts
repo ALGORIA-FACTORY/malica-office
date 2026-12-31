@@ -221,6 +221,7 @@ async function controlerUne(
       faits: dossier.faits,
       formats: catalogue.formats,
       mois: catalogue.mois,
+      glyphes: catalogue.glyphes,
       toleranceMineure: catalogue.toleranceMineure,
     },
     catalogue,

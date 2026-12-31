@@ -213,7 +213,6 @@ describe("les IA de secours suivent leur ordre", { skip: !(BASE && moteurDisponi
     };
     const lecteurs: Lecteurs = {
       secondLecteurDisponible: () => false,
-      visionDisponible: () => false,
       lire: async (p) => {
         if (!p.sansPaddle) {
           appels.push("notre lecteur");

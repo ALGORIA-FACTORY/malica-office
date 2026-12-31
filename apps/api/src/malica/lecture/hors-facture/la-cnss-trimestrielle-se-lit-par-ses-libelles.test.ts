@@ -42,7 +42,7 @@ describe("la CNSS trimestrielle (cas 144)", { skip: !(BASE && moteurDisponible()
     const { rows } = await pool.query<{ id: string }>(
       `select id from ref_packs_v where jurisdiction = 'TN' order by effective_from desc limit 1`,
     );
-    const piece = chargerLeCorpus(`algoria:${JEU}`, cache, DEVISE_D_ESSAI, "paddle").find(
+    const piece = chargerLeCorpus(`algoria:${JEU}`, cache, DEVISE_D_ESSAI).find(
       (p) => p.id === "144",
     );
     assert.ok(piece, "le cas 144 est au jeu");

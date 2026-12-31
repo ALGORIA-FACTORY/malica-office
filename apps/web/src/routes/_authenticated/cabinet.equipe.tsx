@@ -13,6 +13,7 @@
  * se règlent par `acces.droitsDuCabinet` / `acces.reglerUnDroit` — la base refait le contrôle.
  * Le rôle d'un membre se lit ; aucun geste ne le change ici (une invitation porte le rôle).
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { CabinetMember, Droit, DroitsDuCabinet } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -98,7 +99,9 @@ function CabinetEquipe() {
         ? t("cab.equipe.moinsUneHeure")
         : t("cab.pil.stats.heures", { h: Math.round(h) });
   const jour = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(new Date(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { day: "2-digit", month: "2-digit" }).format(
+      new Date(iso),
+    );
   const nomDe = (m: CabinetMember) => m.nom ?? m.email;
 
   if (charge.panne) {

@@ -27,7 +27,9 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { jourLocal, jourOuInstant, montant, montantEtDevise } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { phraseDuRefus } from "@/lib/refus-de-saisie";
+import { laMoletteDefile } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type {
   EnteteDeFacture,
   FactureDeLaTour,
@@ -172,9 +174,10 @@ export function ReglerLesFactures() {
     }));
   const { chiffres } = saisie;
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      dateStyle: "long",
+      timeZone: "UTC",
+    }).format(new Date(`${iso}T00:00:00Z`));
   const v = reglage.data?.en_vigueur ?? null;
   const exemple =
     chiffres === null
@@ -218,6 +221,7 @@ export function ReglerLesFactures() {
           <span className="w-full sm:w-[220px]">{t("tour.factures.chiffres")}</span>
           <input
             type="number"
+            onWheel={laMoletteDefile}
             min={4}
             max={9}
             value={chiffres ?? ""}

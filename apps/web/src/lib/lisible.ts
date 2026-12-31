@@ -11,6 +11,7 @@
  * pour formater perdrait de la précision au-delà de quinze chiffres, et un
  * grand livre en centimes y arrive.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { montantLisible as montant } from "@malica/socle/montant-lisible";
 import { noterAuJournal } from "./journal-atelier";
 
@@ -27,6 +28,24 @@ export { montant };
  */
 export function montantASaisir(valeur: string, locale: string): string {
   return valeur.replace(".", montant("0.0", locale).replaceAll("0", ""));
+}
+
+/**
+ * La place d'un curseur posé dans un montant affiché (« 1 234,5 »), rapportée au même montant tel
+ * qu'il est saisi (« 1234.5 ») : après le même chiffre, les séparateurs de milliers ne comptent pas.
+ */
+export function placeDansLaSaisie(
+  affiche: string,
+  saisie: string,
+  place: number,
+  locale: string,
+): number {
+  const virgule = montant("0.0", locale).replaceAll("0", "");
+  const avant = [...affiche.slice(0, place)].filter((c) => /\d/.test(c) || c === virgule).length;
+  let vus = 0;
+  let i = 0;
+  while (vus < avant && i < saisie.length) if (/\S/.test(saisie[i++]!)) vus++;
+  return i;
 }
 
 /**
@@ -120,7 +139,9 @@ function jourDuSocle(
     noterAuJournal("lib/lisible : date", new RangeError(`date illisible : ${iso}`));
     return DATE_ILLISIBLE;
   }
-  return new Intl.DateTimeFormat(locale, { ...forme, timeZone: "UTC" }).format(jour);
+  return new Intl.DateTimeFormat(langueDesNombres(locale), { ...forme, timeZone: "UTC" }).format(
+    jour,
+  );
 }
 
 /** Une date du Socle (« 2026-11-30 »), en chiffres, dans la langue du lecteur. */
@@ -169,7 +190,7 @@ export function nomDeLaPeriode(
   const [annee = periode, reste] = periode.split("-");
   if (!reste) return periode;
   if (reste.startsWith("T")) return trimestre(reste.slice(1), annee);
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(langueDesNombres(locale), {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
@@ -191,10 +212,10 @@ export function jourOuInstant(
   forme: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit" },
 ): string {
   return iso.length === 10
-    ? new Intl.DateTimeFormat(locale, { ...forme, timeZone: "UTC" }).format(
+    ? new Intl.DateTimeFormat(langueDesNombres(locale), { ...forme, timeZone: "UTC" }).format(
         new Date(`${iso}T00:00:00Z`),
       )
-    : new Intl.DateTimeFormat(locale, forme).format(new Date(iso));
+    : new Intl.DateTimeFormat(langueDesNombres(locale), forme).format(new Date(iso));
 }
 
 /**
@@ -247,7 +268,7 @@ export function momentDeLEnvoi(
     d.getMonth() === maintenant.getMonth() &&
     d.getDate() === maintenant.getDate();
   const quand = new Intl.DateTimeFormat(
-    locale,
+    langueDesNombres(locale),
     aujourdhui ? { hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "2-digit" },
   ).format(d);
   return { quand, aujourdhui };

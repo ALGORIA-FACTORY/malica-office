@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { useMoisDeLExercice } from "@/hooks/use-mois-de-l-exercice";
 import { useI18n } from "@/i18n";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { moisDecale } from "@malica/socle/exercice";
 
 export function ChoixDuMois({
@@ -59,13 +60,13 @@ export function ChoixDuMois({
   }, [ouvert]);
 
   const annee = (p: string) =>
-    new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: "UTC" }).format(
+    new Intl.DateTimeFormat(langueDesNombres(locale), { year: "numeric", timeZone: "UTC" }).format(
       new Date(`${p}-01T00:00:00Z`),
     );
   const titre =
     annee(premier) === annee(dernier) ? annee(premier) : `${annee(premier)} – ${annee(dernier)}`;
   const court = (p: string) =>
-    new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(
+    new Intl.DateTimeFormat(langueDesNombres(locale), { month: "short", timeZone: "UTC" }).format(
       new Date(`${p}-01T00:00:00Z`),
     );
 

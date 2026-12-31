@@ -5,6 +5,7 @@
  * écrit dans des fichiers. Ce que l'épreuve tient :
  *   - un flux tombé sur une ASSERTION n'est jamais rejoué, relève ou non ;
  *   - un émulateur mort arrête la boucle et nomme les flux sans verdict ;
+ *   - un flux figé est arrêté à sa limite, rejoué une fois, jamais davantage ;
  *   - après la relève, seuls ces flux-là sont joués.
  * (qemu en SIGSEGV, exécution 42821890932, 10 novembre 2026.)
  */
@@ -36,6 +37,8 @@ case "$pas" in
   assertion) echo "Assertion is false: \\"Accueil\\" is visible"; exit 1 ;;
   deconnexion) echo "device 'emulator-5554' not found"; exit 1 ;;
   chute) echo "device 'emulator-5554' not found"; touch "$BANC/mort"; exit 1 ;;
+  fige) exec sleep 60 ;;
+  assertion-puis-fige) echo "Assertion is false: \\"Accueil\\" is visible"; exec sleep 60 ;;
   *) exit 0 ;;
 esac
 `;
@@ -70,6 +73,7 @@ function banc(scenario) {
           ...process.env,
           PATH: `${join(dossier, "bin")}:${process.env.PATH}`,
           BANC: dossier,
+          LIMITE_D_UN_FLUX_S: "1",
           MALICA_EMAIL: "x",
           MALICA_MOT_DE_PASSE: "x",
         },
@@ -97,6 +101,30 @@ describe("la boucle des flux Maestro", () => {
     assert.equal(r.code, 0);
     assert.deepEqual(r.appels, ["a", "b", "b", "c"]);
     assert.equal(b.perdu(), null);
+  });
+
+  it("un flux figé est arrêté à sa limite et rejoué une fois ; les suivants sont joués", () => {
+    const b = banc({ b: ["fige"] });
+    const r = b.lancer();
+    assert.equal(r.code, 0);
+    assert.deepEqual(r.appels, ["a", "b", "b", "c"]);
+    assert.deepEqual(b.reussis(), ["a", "b", "c"]);
+  });
+
+  it("un flux figé deux fois demande la relève, sans être dit réussi", () => {
+    const b = banc({ b: ["fige", "fige"] });
+    const r = b.lancer();
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.appels, ["a", "b", "b"]);
+    assert.deepEqual(b.perdu(), ["b", "c"]);
+  });
+
+  it("une assertion fausse suivie d'un blocage reste un échec, sans rejeu", () => {
+    const b = banc({ b: ["assertion-puis-fige"] });
+    const r = b.lancer();
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.appels, ["a", "b", "c"]);
+    assert.deepEqual(b.echecs(), ["b"]);
   });
 
   it("une assertion fausse échoue sans rejeu ni relève", () => {

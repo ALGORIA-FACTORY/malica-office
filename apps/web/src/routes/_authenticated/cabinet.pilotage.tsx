@@ -14,6 +14,7 @@
  * `collab.stats`, `conseil.statistiques`). « Prouvées » est le jugement du moteur déterministe
  * (montants établis), jamais celui d'une IA.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type {
   ClientSummary,
   FenetreDesIndicateurs,
@@ -192,11 +193,13 @@ function Activite({
   const longue = t(FENETRES.find(([f]) => f === fenetre)![2]);
   const serie = (k: "lues" | "proposees" | "comptabilisees") => ind.serie.map((p) => p[k]);
   const nomDuJour = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(`${iso}T00:00:00Z`));
   const nomDuMois = (m: string, format: "narrow" | "short") =>
-    new Intl.DateTimeFormat(locale, { month: format, timeZone: "UTC" }).format(
+    new Intl.DateTimeFormat(langueDesNombres(locale), { month: format, timeZone: "UTC" }).format(
       new Date(`${m}-01T00:00:00Z`),
     );
 

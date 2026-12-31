@@ -24,6 +24,18 @@ const JOUR_EN_TEMPS_UNIVERSEL = {
     "Ce jour est celui du temps universel : prenez jourLocal(new Date()) dans le site, jourDeLaPlateforme() dans l'API.",
 };
 
+/*
+ * `Intl` choisit les chiffres selon le navigateur : pour l'arabe, Safari rend « ٢١ » là où Chrome
+ * rend « 21 ». La langue d'une date ou d'un nombre passe donc par `langueDesNombres`.
+ */
+const CHIFFRES_DU_NAVIGATEUR = [
+  "NewExpression[callee.object.name='Intl'][callee.property.name=/^(DateTimeFormat|NumberFormat|RelativeTimeFormat)$/] > Identifier.arguments:first-child",
+  "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/] > Identifier.arguments:first-child",
+].map((selector) => ({
+  selector,
+  message: "Écrivez langueDesNombres(locale) : Safari rendrait des chiffres arabes.",
+}));
+
 export default tseslint.config(
   // Les dossiers que git ignore deja : du brouillon, des sondes, des sauvegardes.
   // Les linter faisait crier 165 fautes de forme sur du code hors production, et un
@@ -112,11 +124,19 @@ export default tseslint.config(
     rules: { "no-restricted-syntax": ["error", JOUR_EN_TEMPS_UNIVERSEL] },
   },
   {
+    files: ["apps/web/**/*.ts", "packages/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", JOUR_EN_TEMPS_UNIVERSEL, ...CHIFFRES_DU_NAVIGATEUR],
+    },
+  },
+  {
     files: ["apps/web/**/*.tsx"],
     rules: {
       "no-restricted-syntax": [
         "error",
         JOUR_EN_TEMPS_UNIVERSEL,
+        ...CHIFFRES_DU_NAVIGATEUR,
         {
           /*
            * Les ENFANTS affichés, pas les attributs : `value={form.status}`

@@ -14,6 +14,7 @@
  * temps l'accès est suspendu : le délai que le serveur a donné (`Retry-After`), arrondi à la
  * minute au-dessus, dans la langue de l'écran.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { EchecAuth, LONGUEUR_MIN_DU_MOT_DE_PASSE } from "@malica/socle/ports/auth";
 
 import type { useI18n } from "@/i18n";
@@ -23,7 +24,7 @@ type Traduire = ReturnType<typeof useI18n>["t"];
 /** Une attente lisible : « 45 secondes », « 15 minutes », jamais « 0 minute ». */
 export function attenteLisible(secondes: number, locale: string): string {
   const enSecondes = secondes < 60;
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(langueDesNombres(locale), {
     style: "unit",
     unit: enSecondes ? "second" : "minute",
     unitDisplay: "long",

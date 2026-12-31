@@ -74,11 +74,18 @@ import {
   moisEnClair,
   montant,
 } from "./blocs.ts";
+import { simuler } from "./simulation.ts";
 import { nommerLaCause } from "./cause-de-la-panne.ts";
-import type { TexteOuvert } from "../../depots/corpus.ts";
-import type { ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
+import type { Sommaire, TexteDuSujet, TexteOuvert } from "../../depots/corpus.ts";
+import { etatAuJour, type ResultatDuConseilCite } from "../conseil/conseil-cite.ts";
+import { motsDeRecherche } from "../conseil/cite.ts";
 import { reperesDe } from "../conseil/reperes.ts";
-import { PORTEES, type ReponseDeConseil } from "../conseil/conseil.ts";
+import {
+  CHOISIR_LE_DOMAINE,
+  DOMAINES,
+  PORTEES,
+  type ReponseDeConseil,
+} from "../conseil/conseil.ts";
 import { loadMalicaContext } from "../conseil/context.ts";
 import type { SourceConnue } from "./garde.ts";
 import { cleDuClient } from "./clients-du-fil.ts";
@@ -122,6 +129,20 @@ export interface DefinitionDOutil {
 
 const MOIS = { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "Le mois, AAAA-MM." };
 const UUID = { type: "string", description: "L'identifiant rendu par un autre outil." };
+
+/** Une somme d'une simulation : ce qu'elle est, et sa formule. */
+const SOMME_A_SIMULER = {
+  type: "object",
+  properties: {
+    libelle: { type: "string", description: "« Au consultant », « Impôt retenu »." },
+    formule: {
+      type: "string",
+      description: "Les noms des variables, des nombres et + - * / ( ) %.",
+    },
+  },
+  required: ["libelle", "formule"],
+  additionalProperties: false,
+};
 
 /**
  * Les définitions remises à Claude. Longues à dessein : la documentation de
@@ -248,11 +269,16 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
   {
     name: "conseil_fiscal",
     description:
-      "Répond à une question de DROIT FISCAL TUNISIEN (taux, seuils, délais, régimes, obligations, " +
-      "pénalités, retenues à la source, droits de timbre et d'enregistrement…) à partir du corpus officiel " +
-      "daté (codes, lois de finances, notes communes), avec citations vérifiées. " +
+      "Répond à une question de DROIT TUNISIEN à partir du corpus officiel daté, avec citations vérifiées : fiscal " +
+      "(taux, seuils, délais, régimes, obligations, pénalités, retenues à la source, droits de timbre et " +
+      "d'enregistrement…), travail et sécurité sociale (contrat, essai, préavis, congés, primes), conventions collectives " +
+      "de chaque secteur, lois, décrets et cahiers des charges des métiers (ouvrir, exercer, être agréé), sociétés, " +
+      "commerce, douane. Il lit les codes, lois, lois de finances, décrets, conventions et notes communes. " +
       "À utiliser pour TOUTE question de droit : tu ne réponds jamais de mémoire. " +
-      "Formule la question en une phrase autonome, sans données personnelles. " +
+      "UNE règle par question : « le taux de TVA d'un hôtel » et « la période d'essai dans l'hôtellerie » sont deux appels, " +
+      "à faire dans le même tour. Une question qui réunit plusieurs règles ne trouve bien aucune d'elles. " +
+      "Formule chaque question en une phrase autonome, avec le métier s'il compte, sans données personnelles. " +
+      "Il rend aussi la liste des textes entiers qui portent sur le sujet : ils s'ouvrent avec texte_ouvrir. " +
       "Si les textes ne répondent pas, l'outil le dit, avec ce qu'il faut répondre alors : suis-le.",
     input_schema: {
       type: "object",
@@ -271,12 +297,15 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
   {
     name: "texte_ouvrir",
     description:
-      "Ouvre EN ENTIER un texte précis du corpus fiscal tunisien : un article de code (corpus « CTVA », « CIRPPIS », " +
-      "« CDPF », « CDET »…), de loi de finances (« LF-2027 »), de convention, ou une note commune (« NC-2023 »). " +
+      "Ouvre EN ENTIER un texte précis du corpus tunisien : un article de code (corpus « CTVA », « CIRPPIS », " +
+      "« CDPF », « CDET »…), de loi de finances (« LF-2027 »), de loi ou de décret d'un métier, de convention collective " +
+      "(« CCS-BANQUES »), ou une note commune (« NC-2023 »). Sans `numero`, rend le SOMMAIRE du texte : ses articles et " +
+      "leurs premiers mots, pour trouver celui qui porte la règle. " +
       "Rend le texte officiel, son état (en vigueur, abrogé, remplacé, suspendu) avec sa preuve, ce que les lois " +
       "postérieures y ont changé, y compris ce qui n'est pas encore applicable, et les notes communes qui le commentent. " +
       "À utiliser après conseil_fiscal quand un extrait est partiel, quand un texte en désigne un autre, ou quand la " +
-      "personne cite un article. Un texte long s'ouvre par parties : demande les suivantes avec `partie`.",
+      "personne cite un article. Dans un texte long (une note commune, une annexe), dis ce que tu y cherches avec " +
+      "`cherche` : tu lis le bon passage du premier coup. Sans lui, il s'ouvre par parties : demande les suivantes avec `partie`.",
     input_schema: {
       type: "object",
       properties: {
@@ -284,15 +313,25 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
           type: "string",
           description: "Le code du corpus, tel qu'un autre outil le donne : « CTVA », « LF-2027 ».",
         },
-        numero: { type: "string", description: "Le numéro de l'article : « 52 », « 13 bis »." },
+        numero: {
+          type: "string",
+          description:
+            "Le numéro de l'article : « 52 », « 13 bis ». Absent : le sommaire du texte.",
+        },
         date_effet: {
           type: "string",
           pattern: "^\\d{4}-\\d{2}-\\d{2}$",
           description: "La date à laquelle lire le texte, AAAA-MM-JJ. Aujourd'hui par défaut.",
         },
+        cherche: {
+          type: "string",
+          description:
+            "Ce que tu cherches dans ce texte, en quelques mots : « assiette de la retenue, TVA comprise, exemple ». " +
+            "Un texte long rend alors les passages qui en parlent.",
+        },
         partie: { type: "integer", minimum: 1, description: "1 par défaut." },
       },
-      required: ["corpus", "numero"],
+      required: ["corpus"],
       additionalProperties: false,
     },
   },
@@ -305,7 +344,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "Tu ne calcules jamais de tête. Écris l'opération avec des nombres et les signes + - * / ( ) % : " +
       "« 2450 * 17 / 100 », « 1200 * (1 + 19 %) ». Un plancher s'écrit max(a ; b), un plafond min(a ; b), " +
       "un seuil si(a >= b ; alors ; sinon), avec >, >=, < ou <= selon ce que dit le texte : « max(1000 ; 2 % * 30000) ». " +
-      "Le seuil d'une règle se vérifie ainsi, jamais de tête. Chaque nombre doit venir de la personne (sa question) " +
+      "Le seuil d'une règle se vérifie ainsi, jamais de tête. Une date n'est pas un nombre : elle n'entre pas ici. Chaque nombre doit venir de la personne (sa question) " +
       "ou d'un résultat d'outil de ce tour : un nombre que tu apportes toi-même est refusé.",
     input_schema: {
       type: "object",
@@ -316,6 +355,72 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
         },
       },
       required: ["expression"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "simuler",
+    description:
+      "Montre à la personne un calcul dont elle change elle-même les valeurs : une barre par situation, avec ce " +
+      "qui la compose et son total. À prendre quand la réponse est un partage d'argent (ce qui va au fournisseur, " +
+      "à l'État, à la société ; net et cotisations ; prix, charges et marge) et qu'elle change avec un montant ou " +
+      "avec une situation que la personne peut choisir. Jamais pour un résultat unique : calculer suffit. " +
+      "Tu écris les formules, le serveur calcule : « honoraires * (1 + tva %) ». Chaque nombre et chaque valeur " +
+      "de départ vient de la personne ou d'un résultat d'outil de ce tour. Un libellé ne porte aucun chiffre.",
+    input_schema: {
+      type: "object",
+      properties: {
+        titre: { type: "string", description: "Ce que l'on simule, en quelques mots." },
+        variables: {
+          type: "array",
+          minItems: 1,
+          maxItems: 3,
+          description: "Les valeurs que la personne pourra changer.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Le nom dans les formules : « honoraires »." },
+              libelle: {
+                type: "string",
+                description: "Le nom pour la personne : « Honoraires hors TVA ».",
+              },
+              valeur: { type: "string", description: "La valeur de départ : « 10000 », « 7.5 »." },
+              taux: {
+                type: "boolean",
+                description: "true pour un pourcentage, false pour un montant.",
+              },
+            },
+            required: ["id", "libelle", "valeur"],
+            additionalProperties: false,
+          },
+        },
+        cas: {
+          type: "array",
+          minItems: 1,
+          maxItems: 4,
+          description: "Les situations possibles, la plus probable d'abord.",
+          items: {
+            type: "object",
+            properties: {
+              libelle: { type: "string", description: "La situation : « Avec retenue »." },
+              parts: {
+                type: "array",
+                minItems: 1,
+                maxItems: 4,
+                description: "Ce qui compose la barre.",
+                items: SOMME_A_SIMULER,
+              },
+              total: {
+                ...SOMME_A_SIMULER,
+                description: "Ce que la personne retient : « Coût réel ».",
+              },
+            },
+            required: ["libelle", "parts"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["titre", "variables", "cas"],
       additionalProperties: false,
     },
   },
@@ -416,6 +521,7 @@ const SANS_DOSSIER: ReadonlySet<string> = new Set([
   "conseil_fiscal",
   "texte_ouvrir",
   "calculer",
+  "simuler",
   "cours_de_change",
 ]);
 
@@ -468,11 +574,13 @@ const ETAPES: Readonly<Record<string, MessageKey>> = {
   conseil_fiscal: "pme.assistant.outil.conseil_fiscal",
   texte_ouvrir: "pme.assistant.outil.texte_ouvrir",
   calculer: "pme.assistant.outil.calculer",
+  simuler: "pme.assistant.outil.calculer",
   action_proposer: "pme.assistant.outil.action_proposer",
   reglements_et_impayes: "pme.assistant.outil.reglements_et_impayes",
   releves_bancaires: "pme.assistant.outil.releves_bancaires",
   etat_du_stock: "pme.assistant.outil.etat_du_stock",
   balance_comptable: "pme.assistant.outil.balance_comptable",
+  plan_comptable: "pme.assistant.outil.plan_comptable",
   immobilisations: "pme.assistant.outil.immobilisations",
   retenues_du_mois: "pme.assistant.outil.retenues_du_mois",
   fiche_du_dossier: "pme.assistant.outil.fiche_du_dossier",
@@ -512,6 +620,9 @@ export function etapeDeLOutil(nom: string, locale: string): string | null {
  * conversation DeepSeek). Ce qu'il faut y mettre est dit dans la consigne
  * versionnée en base, pas ici.
  */
+/** Les demandes de suite qu'une réponse propose au plus : la consigne en demande deux. */
+const SUITES_MAX = 2;
+
 export const CONCLURE_REPONSE: DefinitionDOutil = {
   name: "conclure_reponse",
   description:
@@ -522,11 +633,13 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
     properties: {
       conseil: { type: "boolean" },
       portee: { type: "string", enum: [...PORTEES] },
+      domaine: { type: "string", enum: [...DOMAINES], description: CHOISIR_LE_DOMAINE },
       certitude: { type: "number", minimum: 0, maximum: 1 },
       doute: { type: ["string", "null"] },
       theme: { type: ["string", "null"] },
+      suites: { type: "array", items: { type: "string" }, maxItems: SUITES_MAX },
     },
-    required: ["conseil", "portee", "certitude", "doute", "theme"],
+    required: ["conseil", "portee", "domaine", "certitude", "doute", "theme", "suites"],
     additionalProperties: false,
   },
 };
@@ -534,8 +647,11 @@ export const CONCLURE_REPONSE: DefinitionDOutil = {
 /** Ce que la conclusion dit de la réponse — les champs que `askMalica` lit dans son objet. */
 export type ConclusionDeLaReponse = Pick<
   ReponseDeConseil,
-  "conseil" | "portee" | "certitude" | "doute" | "theme"
->;
+  "conseil" | "portee" | "domaine" | "certitude" | "doute" | "theme"
+> & {
+  /** Ce que la personne pourrait demander ensuite, dans sa langue. */
+  suites: string[];
+};
 
 // Stricte : un champ manquant, mal typé ou en trop, et la conclusion ne vaut
 // rien — la réponse est alors traitée comme si le modèle n'avait pas conclu.
@@ -544,9 +660,16 @@ const ConclusionSchema = z
   .object({
     conseil: z.boolean(),
     portee: z.enum(PORTEES),
+    // Un domaine absent ou inconnu ne fait pas tomber la conclusion : la réponse reste privée.
+    domaine: z.enum(DOMAINES).nullable().catch(null),
     certitude: z.number().min(0).max(1),
     doute: z.string().trim().min(1).max(1000).nullable(),
     theme: z.string().trim().min(1).max(120).nullable(),
+    // Des suites mal formées ne font pas tomber la conclusion : l'écran en propose d'autres.
+    suites: z
+      .array(z.string().trim().min(3).max(90))
+      .transform((s) => s.slice(0, SUITES_MAX))
+      .catch([]),
   })
   .strict();
 
@@ -579,6 +702,8 @@ export const LECTURES_DES_OUTILS: ReadonlySet<string> = new Set([
   "collab.echeances",
   "tiers.lister",
   "corpus.ouvrirLeTexte",
+  "corpus.sommaireDuTexte",
+  "corpus.textesDuSujet",
   "conseil.nomsDesCorpus",
   "conseil.exigerEnvoiDeTexte",
   "acces.monAcces",
@@ -655,9 +780,8 @@ export type ResultatDOutil =
       ok: true;
       sources: SourceConnue[];
       propositions?: PropositionDAction[];
-      /** Le conseil cité : ce qu'il a coûté, et la mention « En vigueur au » composée par le code. */
+      /** Le conseil cité : ce qu'il a coûté. */
       coutUsd?: number | null;
-      mention?: string | null;
       /** Les visuels que le serveur a composés pour ces sources, par clé de source. */
       visuels?: Array<{ cle: string; bloc: BlocDeReponse }>;
       /** La classe retenue pour une société, et les mots d'où elle vient (`activites.relever`). */
@@ -1857,6 +1981,43 @@ async function tiersChercher(ctx: ContexteDesOutils, brut: unknown): Promise<Res
   };
 }
 
+/**
+ * UN EXTRAIT ABSENT N'EST PAS UN TEXTE ABSENT. La recherche rend quelques articles ; le modèle en
+ * concluait que la loi ou la convention « ne lui était pas remise », alors qu'elle est au corpus. La
+ * liste des textes entiers sur le sujet part donc avec chaque réponse : ils existent, ils s'ouvrent.
+ */
+async function textesDuSujet(ctx: ContexteDesOutils, question: string): Promise<SourceConnue[]> {
+  let textes: TexteDuSujet[];
+  try {
+    textes = await ctx.api.rpc<TexteDuSujet[]>("corpus", "textesDuSujet", [
+      { jurisdiction: ctx.organisation.jurisdiction, question, mots: motsDeRecherche(question) },
+    ]);
+  } catch {
+    // La réponse vaut sans cette liste ; jamais la question dans le journal.
+    console.error("[assistant] la liste des textes du sujet n'a pas pu être lue");
+    return [];
+  }
+  if (textes.length === 0) return [];
+  return [
+    {
+      cle: `malica:corpus:textes:${plat(question).slice(0, 60)}`,
+      genre: "article",
+      titre: message(ctx.locale, "pme.assistant.source.textesDuSujet"),
+      objetId: null,
+      article: null,
+      texte:
+        textes.map((t) => `- ${t.code} : ${t.nom} (${t.articles} articles)`).join("\n") +
+        "\n" +
+        consigne(
+          "ces textes sont au corpus en entier, même si aucun de leurs articles n'est remis ici. N'écris jamais de l'un " +
+            "d'eux qu'il manque, qu'il est silencieux ou qu'il ne t'est pas remis sans avoir lu son sommaire. Si les " +
+            "passages remis laissent un point de la question sans règle, ouvre le sommaire du texte qui peut la porter " +
+            "(texte_ouvrir avec son code, sans numero), puis l'article, avant de répondre.",
+        ),
+    },
+  ];
+}
+
 async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const e = z
     .object({
@@ -1868,15 +2029,45 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
     })
     .safeParse(brut);
   if (!e.success) return erreur("question est obligatoire ; date_effet au format AAAA-MM-JJ.");
-  const r = await ctx.conseil(e.data.question, e.data.date_effet ?? null);
-  const textes = (r.textesRemis ?? []).map((t) => ({
-    cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
-    genre: t.code ? ("parametre" as const) : ("article" as const),
-    titre: t.titre,
-    objetId: null,
-    article: { corpus: t.corpus, numero: t.numero, validFrom: t.validFrom },
-    texte: t.texte,
-  }));
+  const [conseil, duSujet] = await Promise.all([
+    ctx.conseil(e.data.question, e.data.date_effet ?? null),
+    textesDuSujet(ctx, e.data.question),
+  ]);
+  const rendu = sourcesDuConseil(ctx, e.data.question, conseil);
+  return { ...rendu, sources: [...rendu.sources, ...duSujet] };
+}
+
+/** Un article nommé comme on le cite : « Code de la TVA, art. 7 », sans code interne ni version. */
+function nomDeLArticle(locale: string, nom: string, numero: string | null): string {
+  const seul = numero?.replace(/^\s*art(?:icle|\.)?\s+/iu, "").trim();
+  return seul ? message(locale, "pme.assistant.source.article", { texte: nom, numero: seul }) : nom;
+}
+
+/** Ce que le conseil cité rend, en sources citables. */
+function sourcesDuConseil(
+  ctx: ContexteDesOutils,
+  question: string,
+  r: ResultatDuConseilCite,
+): Extract<ResultatDOutil, { ok: true }> {
+  const textes = (r.textesRemis ?? []).map((t) => {
+    const genre = t.code ? ("parametre" as const) : ("article" as const);
+    const etat = etatAuJour(r.enVigueurAu, { ...t, type: genre }, ctx.locale);
+    return {
+      cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
+      genre,
+      titre: t.titre,
+      titreLu: nomDeLArticle(ctx.locale, t.nom, t.numero),
+      objetId: null,
+      article: {
+        corpus: t.corpus,
+        numero: t.numero,
+        validFrom: t.validFrom,
+        ...(etat ? { etat } : {}),
+        lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
+      },
+      texte: t.texte,
+    };
+  });
   // L'article qui répond le mieux n'a pas de version connue ce jour-là ; les autres textes, si.
   if (r.refus && r.horsCorpus && textes.length > 0) {
     return {
@@ -1884,7 +2075,7 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
       coutUsd: r.coutUsd,
       sources: [
         {
-          cle: `malica:conseil:lacune:${plat(e.data.question).slice(0, 60)}`,
+          cle: `malica:conseil:lacune:${plat(question).slice(0, 60)}`,
           genre: "article",
           titre: message(ctx.locale, "pme.assistant.source.conseil", {
             date: jourEnClair(r.enVigueurAu, ctx.locale),
@@ -1904,84 +2095,38 @@ async function conseilFiscal(ctx: ContexteDesOutils, brut: unknown): Promise<Res
       ],
     };
   }
-  if (r.refus) {
-    return {
-      ok: true,
-      coutUsd: r.coutUsd,
-      sources: [
-        {
-          cle: `malica:conseil:refus:${plat(e.data.question).slice(0, 60)}`,
-          genre: "article",
-          titre: message(ctx.locale, "pme.assistant.source.conseilSansTexte"),
-          objetId: null,
-          article: null,
-          texte:
-            // La personne qui déplie cette source y lit ce que le corpus dit, pas comment en parler.
-            (textes.length > 0
-              ? ""
-              : `Les textes du corpus fiscal tunisien ne répondent pas à cette question (à la date du ${r.enVigueurAu}).\n` +
-                `Réponse du conseil cité : ${r.reponse}\n`) +
-            consigne(
-              (textes.length > 0
-                ? // Une première lecture n'a pas suffi : les textes trouvés suivent, à lire avant de conclure au silence.
-                  `Une première lecture n'a pas trouvé la réponse à la date du ${r.enVigueurAu}. Les textes trouvés suivent : lis-les. ` +
-                  "Si l'un d'eux porte la règle, réponds avec lui, en le citant, et n'écris pas que tu ne l'as pas trouvée. " +
-                  "Si la question vise une autre date ou un autre sujet que ces textes, consulte de nouveau avec la bonne date ou d'autres mots. " +
-                  "Si aucun ne répond : "
-                : "") +
-                (ctx.repondreSansTexte
-                  ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
-                    "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
-                    "Si tu donnes un taux, un délai ou un montant de mémoire, il s'affichera avec la marque « non vérifié » : " +
-                    "n'en donne que si tu en es raisonnablement sûre, et n'en fais aucun calcul. " +
-                    "N'écris pas toi-même la marque ni l'annonce de l'envoi au comptable : elles sont ajoutées pour toi."
-                  : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
-            ),
-        },
-        ...textes,
-      ],
-    };
-  }
-  // Claude n'a pas répondu : le modèle qui conduit reçoit le dossier lui-même, texte par texte.
-  if (r.textesRemis) return { ok: true, coutUsd: r.coutUsd, sources: textes };
-  // Chaque texte cité devient une source citable, avec les extraits que le
-  // conseil cité a relus : l'article ET sa version (la règle du temps).
-  const parTexte = new Map<string, SourceConnue>();
-  for (const a of r.affirmations) {
-    for (const c of a.citations) {
-      const cle = `malica:article:${c.corpus}:${c.code ?? c.numero ?? "?"}@${c.validFrom ?? "?"}`;
-      const nom = r.sources.find((s) => s.corpus === c.corpus)?.nom ?? c.corpus;
-      const existante = parTexte.get(cle);
-      if (existante) {
-        if (!existante.texte.includes(c.extrait)) existante.texte += `\n${c.extrait}`;
-        continue;
-      }
-      parTexte.set(cle, {
-        cle,
-        genre: c.code ? "parametre" : "article",
-        titre: `${nom}${c.numero ? `, article ${c.numero}` : ""}${c.code ? ` (paramètre ${c.code})` : ""}${c.validFrom ? ` — ${jourEnClair(c.validFrom, ctx.locale)}` : ""}`,
-        objetId: null,
-        article: { corpus: c.corpus, numero: c.numero, validFrom: c.validFrom },
-        texte: c.extrait,
-      });
-    }
-  }
-  const synthese: SourceConnue = {
-    cle: `malica:conseil:${plat(e.data.question).slice(0, 60)}@${r.enVigueurAu}`,
-    genre: "article",
-    titre: message(ctx.locale, "pme.assistant.source.conseil", {
-      date: jourEnClair(r.enVigueurAu, ctx.locale),
-    }),
-    objetId: null,
-    article: null,
-    texte: r.affirmations.map((a) => a.texte.trim()).join("\n\n"),
-  };
   return {
     ok: true,
     coutUsd: r.coutUsd,
-    mention: r.mention,
-    // Les textes d'abord : le chiffre d'une réponse s'attache à l'article, pas à sa synthèse.
-    sources: [...parTexte.values(), synthese],
+    sources: [
+      {
+        cle: `malica:conseil:refus:${plat(question).slice(0, 60)}`,
+        genre: "article",
+        titre: message(ctx.locale, "pme.assistant.source.conseilSansTexte"),
+        objetId: null,
+        article: null,
+        texte:
+          // La personne qui déplie cette source y lit ce que le corpus dit, pas comment en parler.
+          (textes.length > 0
+            ? ""
+            : `La recherche n'a rendu aucun texte qui réponde à cette question (à la date du ${r.enVigueurAu}).\n` +
+              `Réponse du conseil cité : ${r.reponse}\n`) +
+          consigne(
+            (textes.length > 0
+              ? `Les textes trouvés à la date du ${r.enVigueurAu} suivent : lis-les. ` +
+                "Si l'un d'eux porte la règle, réponds avec lui, en le citant, et n'écris pas que tu ne l'as pas trouvée. " +
+                "Si la question vise une autre date ou un autre sujet que ces textes, consulte de nouveau avec la bonne date ou d'autres mots. " +
+                "Si aucun ne répond : "
+              : "") +
+              (ctx.repondreSansTexte
+                ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
+                  "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
+                  "Un taux ou un délai de mémoire ne se donne que si tu en es raisonnablement sûre, et n'entre dans aucun calcul."
+                : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
+          ),
+      },
+      ...textes,
+    ],
   };
 }
 
@@ -2039,50 +2184,117 @@ async function actionProposer(ctx: ContexteDesOutils, brut: unknown): Promise<Re
   };
 }
 
+const lireLeSommaire = (ctx: ContexteDesOutils, corpus: string, jour: string, partie: number) =>
+  ctx.api.rpc<Sommaire>("corpus", "sommaireDuTexte", [
+    { jurisdiction: ctx.organisation.jurisdiction, corpus, jour, partie },
+  ]);
+
+/** Le nom d'un texte tel qu'on le lit ; son code quand la base n'en a pas. */
+const nomDuCorpus = async (ctx: ContexteDesOutils, corpus: string): Promise<string> =>
+  (
+    await ctx.api
+      .rpc<Record<string, string>>("conseil", "nomsDesCorpus", [[corpus]])
+      .catch(() => ({}) as Record<string, string>)
+  )[corpus] ?? corpus;
+
+async function sommaireOuvert(
+  ctx: ContexteDesOutils,
+  corpus: string,
+  jour: string,
+  partie: number,
+): Promise<ResultatDOutil> {
+  const s = await lireLeSommaire(ctx, corpus, jour, partie);
+  const premier = s.articles[0];
+  if (!premier)
+    return erreur(
+      `Le corpus n'a aucun texte sous le code ${corpus}. ` +
+        "Vérifie le code, ou pose la question à conseil_fiscal : il rend les codes des textes du sujet.",
+    );
+  const nom = await nomDuCorpus(ctx, premier.corpus);
+  return {
+    ok: true,
+    sources: [
+      {
+        cle: `malica:sommaire:${premier.corpus}#${s.partie}`,
+        genre: "article",
+        titre: nom,
+        objetId: null,
+        article: null,
+        texte: [
+          `${premier.corpus}, ${nom} : sommaire, ${s.total} articles${s.parties > 1 ? `, partie ${s.partie} sur ${s.parties}` : ""}`,
+          ...s.articles.map((a) => `- ${a.numero} : ${a.debut}`),
+          consigne(
+            "ces lignes sont les premiers mots de chaque article, pas la règle. Ouvre avec texte_ouvrir celui qui porte la " +
+              "réponse avant de t'appuyer dessus. Une « modification par l'avenant » remplace l'article de même numéro.",
+          ),
+        ].join("\n"),
+      },
+    ],
+  };
+}
+
 async function texteOuvrir(ctx: ContexteDesOutils, brut: unknown): Promise<ResultatDOutil> {
   const e = z
     .object({
       corpus: z.string().trim().min(2).max(80),
-      numero: z.string().trim().min(1).max(40),
+      numero: z.string().trim().min(1).max(40).optional(),
       date_effet: z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/)
         .optional(),
       partie: z.number().int().min(1).optional(),
+      cherche: z.string().trim().min(1).max(300).optional(),
     })
     .safeParse(brut);
-  if (!e.success)
-    return erreur("corpus et numero sont obligatoires ; date_effet au format AAAA-MM-JJ.");
-  const { corpus, numero, date_effet, partie } = e.data;
+  if (!e.success) return erreur("corpus est obligatoire ; date_effet au format AAAA-MM-JJ.");
+  const { corpus, numero, date_effet, partie, cherche } = e.data;
   const jour = date_effet ?? ctx.aujourdhui;
+  if (numero === undefined) return sommaireOuvert(ctx, corpus, jour, partie ?? 1);
   const ouvert = await ctx.api.rpc<TexteOuvert | null>("corpus", "ouvrirLeTexte", [
-    { jurisdiction: ctx.organisation.jurisdiction, corpus, numero, jour, partie: partie ?? 1 },
+    {
+      jurisdiction: ctx.organisation.jurisdiction,
+      corpus,
+      numero,
+      jour,
+      partie: partie ?? 1,
+      // Une partie demandée se rend telle quelle.
+      ...(cherche && partie === undefined ? { cherche } : {}),
+    },
   ]);
-  if (!ouvert)
+  if (!ouvert) {
+    const existe = (await lireLeSommaire(ctx, corpus, jour, 1)).total;
     return erreur(
-      `Le corpus n'a pas de texte ${corpus} art. ${numero} à la date du ${jour}. ` +
-        "Vérifie le code du corpus et le numéro, ou pose la question à conseil_fiscal.",
+      existe > 0
+        ? `${corpus} est au corpus (${existe} articles), mais pas d'article ${numero} à la date du ${jour}. ` +
+            "Ouvre son sommaire (texte_ouvrir avec ce corpus, sans numero) pour trouver le bon numéro."
+        : `Le corpus n'a aucun texte sous le code ${corpus}. ` +
+            "Vérifie le code, ou pose la question à conseil_fiscal : il rend les codes des textes du sujet.",
     );
-  const { passage: p, partie: rendue, parties } = ouvert;
-  const noms = await ctx.api
-    .rpc<Record<string, string>>("conseil", "nomsDesCorpus", [[p.corpus]])
-    .catch(() => ({}) as Record<string, string>);
+  }
+  const { passage: p, partie: rendue, parties, choisis } = ouvert;
+  const nom = await nomDuCorpus(ctx, p.corpus);
   // Une date postérieure au jour demandé : le texte existe, il ne s'applique pas encore.
   const aVenir = p.validFrom !== null && p.validFrom > jour;
   const enTete =
     `${p.corpus} art. ${p.numero}, version du ${p.validFrom ? `${jourEnClair(p.validFrom, ctx.locale)} (${p.validFrom})` : "?"}` +
     `${p.validTo ? ` au ${p.validTo}` : ""}, texte en ${p.langue}, lecture ${p.provenance}` +
     `${aVenir ? " — À VENIR : pas encore applicable au jour demandé" : ""}` +
-    `${parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
+    `${choisis ? ` — les passages qui parlent de « ${cherche} », sur ${parties} parties` : parties > 1 ? ` — partie ${rendue} sur ${parties}` : ""}`;
   return {
     ok: true,
     sources: [
       {
-        cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${rendue}`,
+        cle: `malica:article:${p.corpus}:${p.numero}@${p.validFrom ?? "?"}#${choisis ? plat(cherche) : rendue}`,
         genre: "article",
-        titre: `${noms[p.corpus] ?? p.corpus}, article ${p.numero}${p.validFrom ? ` — ${jourEnClair(p.validFrom, ctx.locale)}` : ""}`,
+        titre: `${nom}, article ${p.numero}${p.validFrom ? ` — ${jourEnClair(p.validFrom, ctx.locale)}` : ""}`,
+        titreLu: nomDeLArticle(ctx.locale, nom, p.numero),
         objetId: null,
-        article: { corpus: p.corpus, numero: p.numero, validFrom: p.validFrom },
+        article: {
+          corpus: p.corpus,
+          numero: p.numero,
+          validFrom: p.validFrom,
+          lecture: { jurisdiction: ctx.organisation.jurisdiction, jour },
+        },
         // Une partie n'est pas « un extrait à ouvrir » : l'en-tête dit déjà combien il en reste.
         texte: [enTete, p.texte, ...reperesDe({ ...p, entier: undefined })].join("\n"),
       },
@@ -2107,6 +2319,7 @@ const EXECUTANTS: Record<
   conseil_fiscal: conseilFiscal,
   texte_ouvrir: texteOuvrir,
   calculer,
+  simuler,
   action_proposer: actionProposer,
   ...EXECUTANTS_DU_DOSSIER,
   ...EXECUTANTS_CHARGES_ET_VENTES,
@@ -2117,6 +2330,25 @@ const EXECUTANTS: Record<
 
 /** Les constantes d'une opération qui n'affirment rien : zéro, l'unité et le « pour cent ». */
 const NEUTRES: ReadonlySet<string> = new Set(["0", "1", "100"]);
+
+/** Le refus d'un calcul qui emploie un nombre venu du modèle ; `null` quand chacun a son origine. */
+export function nombresEtrangers(
+  ctx: ContexteDesOutils,
+  operandes: readonly string[],
+): ResultatDOutil | null {
+  const admis = ctx.nombresAdmis?.() ?? new Set<string>();
+  const etrangers = [...new Set(operandes)].filter((n) => !NEUTRES.has(n) && !admis.has(n));
+  if (etrangers.length === 0) return null;
+  return erreur(
+    `Ce calcul emploie ${etrangers.join(", ")}, que ni la personne ni un outil de ce tour n'a donné. ` +
+      "Demande ce nombre à la personne, ou consulte l'outil qui le porte (le dossier, ou conseil_fiscal " +
+      "pour un taux), puis recalcule. Ne parle à la personne ni de ce refus, ni d'un outil.",
+  );
+}
+
+/** « 1200000,5 » se lit « 1 200 000,5 » ; les décimales restent serrées. */
+const parMilliers = (texte: string) =>
+  texte.replace(/(?<![\d,])\d{4,}/g, (n) => n.replace(/\B(?=(\d{3})+$)/g, "\u202f"));
 
 /**
  * Le calcul (R3) : le moteur du Socle évalue l'opération, le modèle n'en écrit
@@ -2136,15 +2368,8 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         : "Opération illisible. Écris seulement des nombres, les signes + - * / ( ) %, et min(a ; b), max(a ; b) ou si(a >= b ; alors ; sinon), par exemple « 2450 * 17 / 100 ».",
     );
   }
-  const admis = ctx.nombresAdmis?.() ?? new Set<string>();
-  const etrangers = rendu.operandes.filter((n) => !NEUTRES.has(n) && !admis.has(n));
-  if (etrangers.length > 0) {
-    return erreur(
-      `Ce calcul emploie ${etrangers.join(", ")}, que ni la personne ni un outil de ce tour n'a donné. ` +
-        "Demande ce nombre à la personne, ou consulte l'outil qui le porte (le dossier, ou conseil_fiscal " +
-        "pour un taux), puis recalcule. Ne parle à la personne ni de ce refus, ni d'un outil.",
-    );
-  }
+  const refus = nombresEtrangers(ctx, rendu.operandes);
+  if (refus) return refus;
   const enClair = (n: string) => n.replace(".", ",");
   // Une opération sur des pourcentages rend un taux : il se dit « 6,75 % », jamais « 0,0675 ».
   const dit = (n: string) => {
@@ -2153,6 +2378,9 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
     return `${enClair(evaluerLeCalcul(`${n} * 100`).valeur)} % (${enClair(n)})`;
   };
   const etapes = rendu.etapes.filter((n) => n !== rendu.valeur);
+  // La personne lit l'opération comme elle l'écrirait, jamais les fonctions du calculateur.
+  const resultat = dit(rendu.valeur);
+  const lu = rendu.lecture === resultat ? resultat : `${rendu.lecture} = ${resultat}`;
   return {
     ok: true,
     sources: [
@@ -2161,10 +2389,16 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         genre: "calcul",
         titre: message(ctx.locale, "pme.assistant.source.calcul"),
         objetId: null,
-        texte:
-          `Opération : ${expression}\nRésultat exact : ${dit(rendu.valeur)}` +
-          (etapes.length > 0 ? `\nRésultats intermédiaires : ${etapes.map(dit).join(" ; ")}` : ""),
-        extrait: `${expression} = ${dit(rendu.valeur)}`,
+        // Le modèle recopie ce qu'il lit : lui non plus ne reçoit pas les fonctions du calculateur.
+        texte: [
+          rendu.conditions.length > 0 && `Comparaison : ${rendu.conditions.join(" ; ")}`,
+          rendu.lecture !== resultat && `Opération : ${rendu.lecture}`,
+          `Résultat exact : ${resultat}`,
+          etapes.length > 0 && `Résultats intermédiaires : ${etapes.map(dit).join(" ; ")}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        extrait: parMilliers([rendu.conditions.join(" ; "), lu].filter(Boolean).join(" : ")),
       },
     ],
   };

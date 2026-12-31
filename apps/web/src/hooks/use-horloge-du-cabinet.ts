@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import { useI18n } from "@/i18n";
 import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Le fuseau du cabinet, lu une fois pour tous les écrans qui datent. */
 export function useFuseauDuCabinet(cabinetId: string) {
@@ -32,7 +33,7 @@ export function useHorlogeDuCabinet(cabinetId: string) {
           timeZone: fuseau,
         })
       : null;
-    const heures = new Intl.DateTimeFormat(locale, {
+    const heures = new Intl.DateTimeFormat(langueDesNombres(locale), {
       hour: "2-digit",
       minute: "2-digit",
       timeZone: fuseau,

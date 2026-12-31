@@ -39,8 +39,11 @@ chemins, un seul contrat de sortie :
 | Pièce      | Relevé par                             | Coût                        |
 | ---------- | -------------------------------------- | --------------------------- |
 | PDF natif  | sa propre couche de texte (pdf.js)     | aucun — ni modèle ni réseau |
-| PDF scanné | image extraite sans canvas, puis l'œil | un appel                    |
-| Image      | l'œil (Qwen-VL-OCR)                    | un appel                    |
+| PDF scanné | image extraite sans canvas, puis l'OCR | aucun appel de modèle       |
+| Image      | l'OCR du serveur (`infra/ocr`)         | aucun appel de modèle       |
+
+Une page que cet OCR n'a pas prouvée peut être relue par Google Document AI, si la tour l'a allumé,
+dans la limite de pages par mois qu'elle lui donne.
 
 **Passe 2 — la désignation.** Le raisonneur reçoit le plan de tokens, jamais
 l'image. Il ne renvoie que des couples `page`/`ordinal`. Aucun montant ne

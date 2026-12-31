@@ -17,325 +17,132 @@
  * le chemin ordinaire de l'application — la même porte, les mêmes droits que
  * si la personne l'avait fait depuis la fiche de la pièce.
  *
- * Le markdown est rendu par `TexteMarkdown`, en éléments React : aucun HTML
- * venu du modèle n'atteint le DOM.
+ * Le texte est rendu par `texte-de-malica.tsx`, les sources et leur panneau par
+ * `sources-de-malica.tsx`, les gestes sur la réponse par `gestes-de-la-reponse.tsx`.
  */
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { PropositionDAction } from "@malica/socle/ports/assistant";
 
 import { useEnvoyer } from "@/hooks/use-gestes-du-circuit";
 import { BlocsDeReponse } from "@/components/malica/blocs-de-reponse";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
+import { PanneauDeLaSource, SourcesDeMalica } from "@/components/malica/sources-de-malica";
+import { TexteDeMalica } from "@/components/malica/texte-de-malica";
+import { useEcritureProgressive } from "@/hooks/use-ecriture-progressive";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { useI18n, type MessageKey } from "@/i18n";
+import { numeroterLesSources, poserLesAppels } from "@/lib/citations-de-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { tranchesDeReponse } from "@/lib/tranches-de-reponse";
 import { office } from "@/verticals/malica-office/composition";
 
-import type { TourDeMalica } from "@/hooks/use-conversation-malica";
+import type { PanneauDesSources, TourDeMalica } from "@/hooks/use-conversation-malica";
 
 const ACTIONS: Record<PropositionDAction["action"], MessageKey> = {
   envoyer_au_cabinet: "pme.assistant.proposition.envoyer_au_cabinet",
   valider_ecriture: "pme.assistant.proposition.valider_ecriture",
 };
 
-/* ------------------------------------------------------------ le markdown -- */
-
 /**
- * Ce qui se met en forme dans une ligne, et ce qui se recopie tel quel.
- *
- * Un tiret bas ou un astérisque PRIS DANS UN MOT n'est pas de la mise en forme : « FAC_2026_001 » et
- * « 3*4*5 » perdaient leurs signes. Le tiret bas exige un bord de mot de chaque côté. L'astérisque
- * n'en exige qu'un : l'arabe colle sa particule au mot mis en gras (« و**الضريبة** »). Un courriel et
- * une adresse sont recopiés entiers. Les bords se lisent en Unicode : `\b` ignore « É » et l'arabe.
- */
-const MOTIFS_EN_LIGNE = new RegExp(
-  [
-    "(?<code>`[^`]+`)",
-    String.raw`(?<gras>\*\*(?!\s)[^*]+(?<!\s)\*\*)`,
-    String.raw`(?<italique>(?<![\p{L}\p{N}_])_(?![\s_])(?:[^_]|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+(?<!\s)_(?![\p{L}\p{N}_@])|\*(?![\s*])[^*]+(?<!\s)\*(?!\*))`,
-    String.raw`(?<adresse>https?:\/\/[^\s*]+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+)`,
-  ].join("|"),
-  "gu",
-);
-const DANS_UN_MOT = /[\p{L}\p{N}]/u;
-
-/** Le gras, l'italique et le code d'une ligne, en éléments React. */
-function enLigne(texte: string): ReactNode[] {
-  const morceaux: ReactNode[] = [];
-  let fin = 0;
-  let k = 0;
-  for (const m of texte.matchAll(MOTIFS_EN_LIGNE)) {
-    const brut = m[0];
-    const { adresse, gras, code } = m.groups ?? {};
-    const prisDansUnMot =
-      brut.startsWith("*") &&
-      DANS_UN_MOT.test(texte.charAt(m.index - 1)) &&
-      DANS_UN_MOT.test(texte.charAt(m.index + brut.length));
-    // Recopié : il reste dans le texte courant, jusqu'au prochain morceau mis en forme.
-    if (adresse || prisDansUnMot) continue;
-    if (m.index > fin) morceaux.push(texte.slice(fin, m.index));
-    if (gras) morceaux.push(<strong key={k++}>{brut.slice(2, -2)}</strong>);
-    else if (code) morceaux.push(<code key={k++}>{brut.slice(1, -1)}</code>);
-    else morceaux.push(<em key={k++}>{brut.slice(1, -1)}</em>);
-    fin = m.index + brut.length;
-  }
-  if (fin < texte.length) morceaux.push(texte.slice(fin));
-  return morceaux;
-}
-
-/**
- * Un markdown léger — paragraphes, listes à puces et numérotées, tableaux, gras,
- * italique, code — rendu en éléments React. Ce que la consigne demande au
- * modèle, et rien de plus : ni titre, ni lien, ni HTML.
- */
-const LIGNE_DE_TABLEAU = /^\s*\|.*\|\s*$/;
-const SEPARATEUR_DE_TABLEAU = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
-
-/** Les cellules d'une ligne de tableau, sans les barres de bord. */
-function cellulesDe(ligne: string): string[] {
-  return ligne
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((c) => c.trim());
-}
-
-type BlocMarkdown = { tableau: string[] } | { texte: string };
-
-/**
- * Découpe une réponse en tableaux (une ligne d'en-tête, son séparateur, puis
- * les lignes à barres) et en texte. Un tableau n'a pas besoin de ligne vide
- * avant lui : le modèle le colle souvent à la phrase qui le présente.
- */
-function decoupeMarkdown(texte: string): BlocMarkdown[] {
-  const lignes = texte.split("\n");
-  const blocs: BlocMarkdown[] = [];
-  let tampon: string[] = [];
-  const vider = () => {
-    if (tampon.join("\n").trim()) blocs.push({ texte: tampon.join("\n") });
-    tampon = [];
-  };
-  for (let i = 0; i < lignes.length; i++) {
-    const ligne = lignes[i] ?? "";
-    if (LIGNE_DE_TABLEAU.test(ligne) && SEPARATEUR_DE_TABLEAU.test(lignes[i + 1] ?? "")) {
-      vider();
-      const tableau = [ligne];
-      let j = i + 2;
-      while (j < lignes.length && LIGNE_DE_TABLEAU.test(lignes[j] ?? "")) {
-        tableau.push(lignes[j] ?? "");
-        j++;
-      }
-      blocs.push({ tableau });
-      i = j - 1;
-      continue;
-    }
-    tampon.push(ligne);
-  }
-  vider();
-  return blocs;
-}
-
-function TableauMarkdown({ lignes }: { lignes: string[] }) {
-  const [entete = [], ...corps] = lignes.map(cellulesDe);
-  return (
-    <div className="my-1 overflow-x-auto" tabIndex={0}>
-      <table className="w-full border-collapse text-start text-[13px]">
-        <thead>
-          <tr>
-            {entete.map((c, j) => (
-              <th key={j} className="border-b border-border py-1 pe-3 text-start font-semibold">
-                {enLigne(c)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {corps.map((cellules, i) => (
-            <tr key={i}>
-              {cellules.map((c, j) => (
-                <td key={j} className="border-b border-border/60 py-1 pe-3 align-top text-start">
-                  {enLigne(c)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function paragraphesMarkdown(texte: string) {
-  const blocs = texte
-    .split(/\n{2,}/)
-    .map((b) => b.trim())
-    .filter(Boolean);
-  return blocs.map((bloc, i) => {
-    const lignes = bloc.split("\n");
-    if (lignes.every((l) => /^\s*[-*•]\s+/.test(l))) {
-      return (
-        <ul key={i} className="list-disc ps-5">
-          {lignes.map((l, j) => (
-            <li key={j}>{enLigne(l.replace(/^\s*[-*•]\s+/, ""))}</li>
-          ))}
-        </ul>
-      );
-    }
-    if (lignes.every((l) => /^\s*\d{1,2}[.)]\s+/.test(l))) {
-      return (
-        <ol key={i} className="list-decimal ps-5">
-          {lignes.map((l, j) => (
-            <li key={j}>{enLigne(l.replace(/^\s*\d{1,2}[.)]\s+/, ""))}</li>
-          ))}
-        </ol>
-      );
-    }
-    return (
-      <p key={i}>
-        {lignes.map((l, j) => (
-          <Fragment key={j}>
-            {j > 0 ? <br /> : null}
-            {enLigne(l.replace(/^#{1,6}\s+/, ""))}
-          </Fragment>
-        ))}
-      </p>
-    );
-  });
-}
-
-function TexteMarkdown({ texte }: { texte: string }) {
-  return (
-    <>
-      {decoupeMarkdown(texte).map((bloc, i) =>
-        "tableau" in bloc ? (
-          <TableauMarkdown key={i} lignes={bloc.tableau} />
-        ) : (
-          <Fragment key={i}>{paragraphesMarkdown(bloc.texte)}</Fragment>
-        ),
-      )}
-    </>
-  );
-}
-
-/* ------------------------------------------------------------ une réponse -- */
-
-/**
- * Une réponse de Malica : le texte, ce qu'elle consulte, ses sources
- * cliquables (une pièce s'ouvre ; un article ou un chiffre du dossier déplie
- * ce qui a été remis au modèle), ses propositions à confirmer, ses suggestions.
+ * Une réponse de Malica : le texte et ses appels de source, ce qu'elle consulte, ses sources en bas,
+ * ses propositions à confirmer, ce qu'on fait de la réponse (`gestes`), ses suggestions.
  */
 export function ReponseDeMalica({
   tour,
   tenantId,
   espace,
+  panneau,
   surSuggestion,
+  gestes,
 }: {
   tour: TourDeMalica;
   tenantId: string;
   /** Où s'ouvre une pièce : l'espace de la PME ou celui du cabinet. */
   espace: "pme" | "cabinet";
+  /** Un seul panneau de source à la fois pour toute la conversation. */
+  panneau: PanneauDesSources;
   surSuggestion: (texte: string) => void;
+  gestes?: ReactNode;
 }) {
   const { t } = useI18n();
-  const [ouverte, setOuverte] = useState<string | null>(null);
-  const sourceOuverte = tour.sources?.find((s) => s.cle === ouverte) ?? null;
+  const { visible, enEcriture } = useEcritureProgressive(tour.contenu, tour.enCours === true);
+  const sources = numeroterLesSources(tour.sources ?? []);
+  const ouverte = panneau.ouverte?.tour === tour ? panneau.ouverte.numero : null;
+  const ouvrir = (numero: number) =>
+    ouverte === numero ? panneau.fermer() : panneau.ouvrir(tour, numero);
+  const sourceOuverte = sources.find((s) => s.numero === ouverte);
+  const pose = poserLesAppels(
+    visible,
+    sources,
+    // Un bloc attend que le texte qui le présente soit écrit.
+    (tour.blocs ?? []).filter((b) => !enEcriture || (b.apres ?? 0) <= visible.length),
+  );
+  const appels = {
+    ouverte,
+    ouvrir,
+    titreDe: (numero: number) => sources[numero - 1]?.source.titre ?? "",
+  };
 
   return (
-    <>
+    <div className="reponse-malica">
       {/* Le texte et les blocs, dans l'ordre où Malica les a donnés : un bloc se
           pose là où elle l'a montré, entre deux paragraphes. */}
-      {tranchesDeReponse(tour.contenu, tour.blocs ?? []).map((tranche, i) =>
+      {tranchesDeReponse(pose.texte, pose.blocs).map((tranche, i) =>
         tranche.genre === "texte" ? (
-          <TexteMarkdown key={i} texte={tranche.texte} />
+          <TexteDeMalica key={i} texte={tranche.texte} appels={appels} />
         ) : (
           <BlocsDeReponse key={i} blocs={tranche.blocs} espace={espace} />
         ),
       )}
-      {tour.enCours && tour.outil ? (
-        <p className="et1" role="status">
-          <i />
-          {tour.outil}
-        </p>
-      ) : tour.enCours && !tour.contenu ? (
-        <p className="et1" role="status">
-          <i />
-          {t("malica.chat.thinking")}
+      {tour.enCours && (tour.outil || !tour.contenu) ? (
+        <p className="lit" role="status">
+          {tour.outil ?? t("malica.chat.thinking")}
         </p>
       ) : null}
       {tour.erreur ? (
-        <p className="et1" role="alert">
-          <i />
+        <p role="alert">
           {texteDeLErreur(tour.erreur, "malica : assistant", t("pme.assistant.indisponible"))}
         </p>
       ) : null}
-
-      {tour.sources && tour.sources.length > 0 ? (
-        <div className="srcs" role="group" aria-label={t("pme.assistant.sources")}>
-          {tour.sources.map((s) =>
-            s.genre === "piece" && s.objetId ? (
-              <Link
-                key={s.cle}
-                to={espace === "pme" ? "/pme/piece/$pieceId" : "/cabinet/piece/$pieceId"}
-                params={{ pieceId: s.objetId }}
-              >
-                <IconeSource />
-                {s.titre}
-              </Link>
-            ) : s.genre === "web" && s.url ? (
-              // Une page trouvée sur internet : elle s'ouvre ailleurs, sans rien dire d'où l'on vient.
-              <a key={s.cle} href={s.url} target="_blank" rel="noopener noreferrer nofollow">
-                <IconeSource />
-                {s.titre}
-              </a>
-            ) : (
-              <button
-                key={s.cle}
-                type="button"
-                aria-expanded={ouverte === s.cle}
-                onClick={() => setOuverte(ouverte === s.cle ? null : s.cle)}
-              >
-                <IconeSource />
-                {s.titre}
-              </button>
-            ),
-          )}
-        </div>
-      ) : null}
-      {sourceOuverte?.extrait ? (
-        <blockquote className="whitespace-pre-wrap border-s-2 border-border ps-3 text-[12px] text-muted-foreground">
-          {sourceOuverte.extrait}
-        </blockquote>
-      ) : null}
-
-      {(tour.propositions ?? []).map((p) => (
-        <PropositionAConfirmer key={p.id} proposition={p} tenantId={tenantId} espace={espace} />
-      ))}
-
-      {tour.retirees ? (
-        <p className="text-[11px] text-muted-foreground">{t("pme.assistant.retire")}</p>
-      ) : null}
-      {tour.repli ? (
-        <p className="text-[11px] text-muted-foreground">{t("pme.assistant.repli")}</p>
-      ) : null}
-
-      {!tour.enCours && tour.suggestions && tour.suggestions.length > 0 ? (
-        <div className="tabs">
-          {tour.suggestions.map((s) => (
-            <button key={s.texte} type="button" onClick={() => surSuggestion(s.texte)}>
-              {s.texte}
-            </button>
+      {enEcriture ? null : (
+        <>
+          {sources.length > 0 ? (
+            <SourcesDeMalica
+              sources={sources}
+              espace={espace}
+              ouverte={ouverte}
+              surOuvrir={ouvrir}
+            />
+          ) : null}
+          {(tour.propositions ?? []).map((p) => (
+            <PropositionAConfirmer key={p.id} proposition={p} tenantId={tenantId} espace={espace} />
           ))}
-        </div>
+          {tour.contenu ? gestes : null}
+          {tour.suggestions && tour.suggestions.length > 0 ? (
+            <div className="suggestions">
+              {tour.suggestions.map((s) => (
+                <button key={s.texte} type="button" onClick={() => surSuggestion(s.texte)}>
+                  {s.texte}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
+      {sourceOuverte ? (
+        <PanneauDeLaSource
+          key={sourceOuverte.source.cle}
+          source={sourceOuverte.source}
+          espace={espace}
+          fermer={panneau.fermer}
+        />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -375,7 +182,7 @@ function PropositionAConfirmer({
   const erreur = geste?.error;
 
   return (
-    <div className="esc" role="group" aria-label={t("pme.assistant.proposition.titre")}>
+    <div className="proposition" role="group" aria-label={t("pme.assistant.proposition.titre")}>
       <span className="bd">
         <b>{t(ACTIONS[p.action])}</b>
         <span>
@@ -388,7 +195,7 @@ function PropositionAConfirmer({
       ) : decision === "ignoree" ? (
         <span>{t("pme.assistant.proposition.ignoree")}</span>
       ) : (
-        <span className="flex gap-2">
+        <span className="choix">
           {geste ? (
             <button
               type="button"
@@ -417,14 +224,5 @@ function PropositionAConfirmer({
         </span>
       ) : null}
     </div>
-  );
-}
-
-function IconeSource() {
-  return (
-    <svg viewBox="0 0 24 24" className="g" aria-hidden>
-      <path d="M6 3h8l4 4v14H6z" />
-      <path d="M14 3v4h4" />
-    </svg>
   );
 }

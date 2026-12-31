@@ -382,7 +382,7 @@ describe("la garde ne retient que ce qui engage, quand la base dit ce qui engage
 const UNITES = ["%", "pour cent", "jour", "jours", "mois", "يوم"];
 
 describe("le chiffre sans source part marqué quand le corpus s'est tu (M-9)", () => {
-  it("sans la marque, la phrase est retirée", () => {
+  it("sans cette règle, la phrase est retirée", () => {
     const g = new GardeDesChiffres("Quel est le taux ?");
     const j = g.jugerTout("Le taux est de 7 %. Il se déclare chaque mois.");
     assert.equal(j.aEmettre, "Il se déclare chaque mois.");
@@ -390,25 +390,22 @@ describe("le chiffre sans source part marqué quand le corpus s'est tu (M-9)", (
     assert.equal(g.retirees().length, 1);
   });
 
-  it("avec la marque, la phrase reste et porte la marque avant l'espace qui la suit", () => {
+  it("admise de mémoire, la phrase reste telle quelle et sa source dit d'où elle vient", () => {
     const g = new GardeDesChiffres("Quel est le taux ?");
-    g.marquerSansSource("_(non vérifié)_", UNITES);
-    const j = g.jugerTout("Le taux est de 7 %. Il se déclare chaque mois.");
-    assert.equal(j.aEmettre, "Le taux est de 7 %. _(non vérifié)_ Il se déclare chaque mois.");
+    g.admettreDeMemoire("Connaissances générales", UNITES);
+    const dite = "Le taux est de 7 %. Il se déclare chaque mois.";
+    assert.equal(g.jugerTout(dite).aEmettre, dite);
     assert.deepEqual(g.marquees(), ["Le taux est de 7 %."]);
     assert.deepEqual(g.retirees(), []);
+    const [source, ...autres] = g.sourcesCitees();
+    assert.deepEqual(autres, []);
+    assert.equal(source!.genre, "connaissances");
+    assert.equal(source!.titre, "Connaissances générales");
+    // L'appel se pose avant le point final de la phrase qu'il appuie.
+    assert.deepEqual(source!.appels, [dite.indexOf(". Il")]);
   });
 
-  it("la marque que le modèle a écrite lui-même ne se dit pas deux fois", () => {
-    const g = new GardeDesChiffres("Quel est le taux ?");
-    g.marquerSansSource("_(non vérifié)_", UNITES);
-    const j = g.jugerTout("Le taux y est de **18 %** (non vérifié). Il se déclare chaque mois.");
-    assert.equal(j.aEmettre, "Le taux y est de **18 %** (non vérifié). Il se déclare chaque mois.");
-    // Elle compte quand même : c'est elle qui envoie la réponse à la comptabilité.
-    assert.equal(g.marquees().length, 1);
-  });
-
-  it("un chiffre porté par une source ne reçoit pas la marque", () => {
+  it("un chiffre porté par une source ne se dit pas de mémoire", () => {
     const g = new GardeDesChiffres("Quel est le taux ?");
     g.ajouterSource({
       cle: "malica:article:ESSAI:7",
@@ -417,7 +414,7 @@ describe("le chiffre sans source part marqué quand le corpus s'est tu (M-9)", (
       objetId: null,
       texte: "Le taux est fixé à 19 %.",
     });
-    g.marquerSansSource("_(non vérifié)_", UNITES);
+    g.admettreDeMemoire("Connaissances générales", UNITES);
     const j = g.jugerTout("Le taux est de 19 %.");
     assert.equal(j.aEmettre, "Le taux est de 19 %.");
     assert.deepEqual(g.marquees(), []);
@@ -624,7 +621,7 @@ describe("une phrase qui nomme un outil ne part pas à l'écran", () => {
   });
 });
 
-describe("la marque ne couvre qu'un taux ou une durée (revue de la PR #352)", () => {
+describe("la mémoire ne couvre qu'un taux ou une durée (revue de la PR #352)", () => {
   const marquee = () => {
     const g = new GardeDesChiffres("Quelle TVA dois-je ?");
     g.ajouterSource({
@@ -634,7 +631,7 @@ describe("la marque ne couvre qu'un taux ou une durée (revue de la PR #352)", (
       objetId: null,
       texte: "Total TTC : 1 190,000 TND",
     });
-    g.marquerSansSource("_(non vérifié)_", UNITES);
+    g.admettreDeMemoire("Connaissances générales", UNITES);
     return g;
   };
 
@@ -643,7 +640,7 @@ describe("la marque ne couvre qu'un taux ou une durée (revue de la PR #352)", (
     const j = g.jugerTout(
       "Le taux est de 19 %. Votre facture F-12 s'élève à 4 870,500 TND. Soit une TVA de 925,395 TND à payer.",
     );
-    assert.equal(j.aEmettre, "Le taux est de 19 %. _(non vérifié)_ ");
+    assert.equal(j.aEmettre, "Le taux est de 19 %. ");
     assert.equal(g.retirees().length, 2);
     assert.deepEqual(g.marquees(), ["Le taux est de 19 %."]);
   });
@@ -654,22 +651,22 @@ describe("la marque ne couvre qu'un taux ou une durée (revue de la PR #352)", (
     assert.deepEqual(g.marquees(), []);
   });
 
-  it("un taux à côté d'un montant du dossier, lui sourcé, part marqué", () => {
+  it("un taux à côté d'un montant du dossier, lui sourcé, se dit", () => {
     const g = marquee();
     const j = g.jugerTout("Sur vos 1 190,000 TND, le taux serait de 19 %.");
-    assert.equal(j.aEmettre, "Sur vos 1 190,000 TND, le taux serait de 19 %. _(non vérifié)_");
+    assert.equal(j.aEmettre, "Sur vos 1 190,000 TND, le taux serait de 19 %.");
   });
 
-  it("une durée se marque, en français comme en arabe ; un mot voisin n'est pas une unité", () => {
+  it("une durée se dit de mémoire, en français comme en arabe ; un mot voisin n'est pas une unité", () => {
     const g = marquee();
-    assert.match(g.jugerTout("Le délai est de 28 jours.").aEmettre, /non vérifié/);
-    assert.match(g.jugerTout("الأجل 28 يوم.").aEmettre, /non vérifié/);
+    for (const phrase of ["Le délai est de 28 jours.", "الأجل 28 يوم."])
+      assert.equal(g.jugerTout(phrase).aEmettre, phrase);
     assert.equal(g.jugerTout("La taxe vaut 28 jourdains par facture.").aEmettre, "");
   });
 
-  it("sans liste d'unités, rien ne se marque", () => {
+  it("sans liste d'unités, rien ne se dit de mémoire", () => {
     const g = new GardeDesChiffres("Quel taux ?");
-    g.marquerSansSource("_(non vérifié)_", []);
+    g.admettreDeMemoire("Connaissances générales", []);
     assert.equal(g.jugerTout("Le taux est de 19 %.").aEmettre, "");
   });
 

@@ -191,7 +191,7 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
         await capture.journaliserAgent(db, {
           tenantId: t,
           agent: "malica.lecture.releve",
-          model: "qwen-vl-ocr-2025-11-20",
+          model: "gemini-3.5-flash-lite",
           role: "vision",
           status: "ok",
           latencyMs: 1,
@@ -214,7 +214,7 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       };
 
       await payerDesPhotos(m.dirigeant, m.a, 2180, 473);
-      assert.equal(await depense(), 0.00022828, "une photo au tarif livré");
+      assert.equal(await depense(), 0.00202015, "une photo au tarif livré");
       assert.equal(await lire(m.a), "texte_et_image");
       assert.ok(!(await atteints()).includes("PME de l'envoi externe"));
 
@@ -234,10 +234,9 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
 
       // Le plafond propre d'une organisation, réglé, abaisse celui de la plateforme (10 $).
       await db.query("reset role");
-      await db.query(
-        "insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, 0.001)",
-        [m.a],
-      );
+      await db.query("insert into agents.budgets (tenant_id, monthly_cost_cap) values ($1, 0.01)", [
+        m.a,
+      ]);
       assert.equal(await lire(m.a), "texte_et_image");
       await payerDesPhotos(m.dirigeant, m.a, 21800, 4730);
       assert.equal(await lire(m.a), "texte");
@@ -260,7 +259,7 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       const journaliser = async (t: string, agent: string, serveur = true) => {
         await sous(db, expert, serveur);
         return db.query(
-          `select public.agents_run_log($1, $2, 'qwen-vl-ocr-2025-11-20', 'vision', 'ok', 1, 2180, 473)`,
+          `select public.agents_run_log($1, $2, 'gemini-3.5-flash-lite', 'vision', 'ok', 1, 2180, 473)`,
           [t, agent],
         );
       };
@@ -283,7 +282,7 @@ describe("l'envoi externe de la lecture se règle", { skip: !ADMIN }, () => {
       const { rows } = await db.query<{ d: string }>("select app.depense_ia_du_mois($1) as d", [
         m.a,
       ]);
-      assert.equal(Number(rows[0]!.d), 0.00068484);
+      assert.equal(Number(rows[0]!.d), 0.00606045);
     });
   });
 

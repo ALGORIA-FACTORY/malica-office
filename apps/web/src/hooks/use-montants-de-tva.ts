@@ -1,6 +1,6 @@
 /** La saisie des montants d'une déclaration de TVA, à côté du calcul de Malica. */
 import type { MontantsDeTva } from "@malica/socle/ports/repositories";
-import { saisieDecimale } from "@malica/socle/saisie-decimale";
+import { saisieDecimale, saisieSignee } from "@malica/socle/saisie-decimale";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 import { useState } from "react";
 
@@ -49,7 +49,7 @@ export function useMontantsDeTva(clientId: string, periode: string | null) {
   const affiche = (l: Champ) =>
     saisis[l] ?? (calcul?.[l] == null ? "" : montantASaisir(calcul[l], locale));
   const lus = calcul
-    ? LIGNES.map(([l]) => saisieDecimale(affiche(l))).filter((v): v is string => v !== null)
+    ? LIGNES.map(([l]) => saisieSignee(affiche(l))).filter((v): v is string => v !== null)
     : [];
   const net = (v: readonly (string | null)[]) =>
     v.length === LIGNES.length && v.every((x) => x !== null)

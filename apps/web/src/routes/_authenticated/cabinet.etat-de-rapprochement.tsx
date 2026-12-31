@@ -38,7 +38,7 @@ import type {
   OperationDeRapprochement,
   RapprochementALire,
 } from "@malica/socle/ports/repositories";
-import { saisieDecimale } from "@malica/socle/saisie-decimale";
+import { saisieSignee } from "@malica/socle/saisie-decimale";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
 
 import "@/styles-rapprochement.css";
@@ -66,13 +66,6 @@ function raison({ sorte, effet, ignoree }: OperationDeRapprochement): MessageKey
   if (sorte === "ecart") return "cab.etat.raison.ecart";
   if (ignoree) return "cab.etat.raison.ignoree";
   return sort ? "cab.etat.raison.creditee" : "cab.etat.raison.debitee";
-}
-
-/** Un solde peut être négatif : le compte est à découvert. */
-function soldeSaisi(texte: string): string | null {
-  const [, moins, reste] = /^\s*([-−]?)(.*)$/u.exec(texte)!;
-  const lu = saisieDecimale(reste!);
-  return lu === null ? null : `${moins ? "-" : ""}${lu}`;
 }
 
 interface Saisie {
@@ -156,8 +149,8 @@ function EtatDeRapprochementDuCompte() {
     });
   const lue = saisie && {
     depart: saisie.depart,
-    soldeDepart: soldeSaisi(saisie.soldeDepart),
-    soldeBanque: soldeSaisi(saisie.soldeBanque),
+    soldeDepart: saisieSignee(saisie.soldeDepart),
+    soldeBanque: saisieSignee(saisie.soldeBanque),
   };
   const saisieComplete =
     !!saisie?.au &&

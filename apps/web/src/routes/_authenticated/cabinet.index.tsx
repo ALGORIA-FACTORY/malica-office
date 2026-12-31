@@ -45,6 +45,7 @@ import { compterLesMandatsActifs, idsDesMandatsActifs } from "@/lib/portefeuille
 import { oublierLOrdre } from "@/lib/ordre-de-revue";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { QueueItem } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/")({
@@ -171,9 +172,11 @@ function CabinetToday() {
 
   // « Lundi 14 décembre » : l'initiale de la phrase, pas celle de chaque mot.
   const today = enDebutDePhrase(
-    new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(
-      new Date(),
-    ),
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    }).format(new Date()),
     locale,
   );
 

@@ -34,6 +34,7 @@ import {
 } from "@/lib/releve-a-rapprocher";
 import { ceQueLaLigneRegle } from "@/lib/reglements-de-la-ligne";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { sensDeLaLigne } from "@malica/socle/engines/banque/ecriture-de-ligne";
 import {
   facturesQueLaLigneRegle,
@@ -548,9 +549,10 @@ export function FenetreDUneLigne({
   );
 
   const horodatage = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(
-      new Date(iso),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      dateStyle: "short",
+      timeStyle: "short",
+    }).format(new Date(iso));
 
   return (
     <FenetreDuGeste

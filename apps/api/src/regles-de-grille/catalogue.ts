@@ -47,6 +47,7 @@ export interface Catalogue {
   readonly parametres: ReadonlyMap<string, Decimal>;
   readonly formats: ReadonlyMap<string, FormatDIdentifiant>;
   readonly mois: ReadonlyMap<string, number>;
+  readonly glyphes: readonly string[];
   readonly toleranceMineure: number;
   readonly piecesLieesMax: number;
   readonly reprisesMax: number;
@@ -198,6 +199,11 @@ export async function lireLeCatalogue(
     `select m.nom, m.mois from ref.mois_en_lettres m where m.pack_version_id = $1 and ${enVigueur("m")}`,
     [packId, jour],
   );
+  const { rows: glyphes } = await db.query<{ glyphe: string }>(
+    `select distinct g.glyphe from ref.glyphes_confondus g
+      where g.pack_version_id = $1 and ${enVigueur("g")} order by g.glyphe`,
+    [packId, jour],
+  );
   const { rows: reglages } = await db.query<{ code: string; valeur: string }>(
     `select distinct on (s.code) s.code, s.value_num::text as valeur from ref.socle_params s
       where s.pack_version_id = $1 and ${enVigueur("s")} and s.code = any($3::text[])
@@ -263,6 +269,7 @@ export async function lireLeCatalogue(
       ]),
     ),
     mois: new Map(mois.map((m) => [motsDeLaPage(m.nom), Number(m.mois)])),
+    glyphes: glyphes.map((g) => g.glyphe),
     toleranceMineure: reglage(TOLERANCE),
     piecesLieesMax: reglage(PIECES_LIEES_MAX),
     reprisesMax: reglage(REPRISES_MAX),

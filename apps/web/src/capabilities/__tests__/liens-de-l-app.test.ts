@@ -115,6 +115,18 @@ describe("les écrans du dépôt", () => {
   });
 });
 
+describe("l'adresse de l'application publiée", () => {
+  it("est celle du site : un lien reçu par courriel s'ouvre dans l'application", () => {
+    const adresse = (cible: string) =>
+      /^VITE_API_URL=(.+)$/m.exec(lire(`apps/web/.env.coque-${cible}`))?.[1];
+    expect(adresse("pilote")).toBe(adresse("prod"));
+    expect(cheminDuLienDApp(`${adresse("prod")}/pme`, adresse("pilote")!)).toEqual({
+      genre: "ecran",
+      chemin: "/pme",
+    });
+  });
+});
+
 describe("le manifeste Android", () => {
   const manifeste = lire("android/app/src/main/AndroidManifest.xml");
 

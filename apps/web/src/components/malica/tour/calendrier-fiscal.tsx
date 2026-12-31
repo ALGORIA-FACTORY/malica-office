@@ -9,12 +9,14 @@ import { dateEnChiffres } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
 
 import { BOUTON, CARTE, CHAMP, OU, TEXTE, TITRE, useRetour } from "./commun";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Le nom d'un jour ISO (1 = lundi), dans la langue du lecteur. Le 1er janvier 2024 est un lundi. */
 function nomDuJour(isodow: number, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(
-    new Date(Date.UTC(2024, 0, isodow)),
-  );
+  return new Intl.DateTimeFormat(langueDesNombres(locale), {
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2024, 0, isodow)));
 }
 
 /**
@@ -116,9 +118,11 @@ export function LeCalendrierFiscal() {
 
   const c = calendrier.data;
   const fixe = (mois: number, jour: number) =>
-    new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" }).format(
-      new Date(Date.UTC(2024, mois - 1, jour)),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(2024, mois - 1, jour)));
 
   return (
     <div className={CARTE} data-tour-calendrier>

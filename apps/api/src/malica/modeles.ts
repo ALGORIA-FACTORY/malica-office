@@ -7,7 +7,7 @@
  * en échec la version naïve de cette règle, et il vaut mieux les écrire que de
  * les redécouvrir :
  *
- * 1. LE MILLÉSIME EST UN VERROU DE REPRODUCTIBILITÉ. `qwen-vl-ocr-2025-11-20`,
+ * 1. LE MILLÉSIME EST UN VERROU DE REPRODUCTIBILITÉ. Un nom daté,
  *    jamais `-latest` : une mise à jour silencieuse du modèle changerait le
  *    relevé sans qu'une ligne de code bouge, et une pièce relue ne donnerait
  *    plus ce qu'elle donnait à sa comptabilisation. Le nom DOIT être figé par
@@ -23,7 +23,7 @@
  * Un modèle que le code peut appeler sans ligne de tarif en vigueur s'exécute
  * sans coût ni latence journalisés : `agents_run_log` refuse d'écrire un coût
  * sans origine, et le plafond de `agents.budgets` ne peut pas mordre sur ce qui
- * n'est pas mesuré. C'est exactement ce qui arrive aujourd'hui à l'œil (D31).
+ * n'est pas mesuré. C'est ce qui était arrivé à l'œil (D31).
  *
  * `modeles.test.ts` tient cet accord, et nomme l'écart quand il y en a un.
  *
@@ -31,7 +31,7 @@
  *
  * Ces noms vivaient en trois endroits : la table des rôles DeepSeek, une
  * constante `MODELE_DESIGNATION` qui répétait le même « deepseek-reasoner »,
- * et le repli de la configuration Qwen. Trois copies d'une même décision.
+ * et le repli de la configuration de l'œil. Trois copies d'une même décision.
  */
 
 import { VERSION_DU_LANGAGE } from "../fabrique/recette.ts";
@@ -43,22 +43,6 @@ export const DEEPSEEK_MODELS = {
 } as const;
 
 export type DeepSeekRole = keyof typeof DEEPSEEK_MODELS;
-
-/**
- * L'œil. Le millésime est figé ; `QWEN_OCR_MODEL` le remplace pour éprouver un
- * autre relevé, jamais pour suivre une version mouvante.
- */
-const MODELE_OCR_PAR_DEFAUT = "qwen-vl-ocr-2025-11-20";
-export function modeleOcr(): string {
-  /*
-   * Une variable POSÉE MAIS VIDE vaut une variable absente. `compose.yml`
-   * transmet `QWEN_OCR_MODEL: ${QWEN_OCR_MODEL}` : non renseignée sur le
-   * serveur, elle arrivait en chaîne vide, et `??` la gardait — chaque relevé
-   * partait avec un modèle vide, recevait un 400, et la lecture échouait sans
-   * jamais être rejouée (audit du 24 octobre 2026).
-   */
-  return process.env["QWEN_OCR_MODEL"]?.trim() || MODELE_OCR_PAR_DEFAUT;
-}
 
 /*
  * ==================================== CELUI QUI DÉSIGNE N'EST PLUS NOMMÉ ICI

@@ -33,6 +33,7 @@ import { askMalica } from "../conseil/ask.ts";
 import { simulerLesFournisseurs } from "../conseil/fournisseurs-simules.ts";
 import { creerAppelLocal, type AppelApi } from "../appel-local.ts";
 
+import { googleDEssai } from "./lectures-d-essai.ts";
 import { registre } from "./lectures-en-cours.ts";
 import { LectureRefusee, readPieceFlow } from "./read-flow.ts";
 import type { PageToken } from "./token-plan.ts";
@@ -135,6 +136,7 @@ function lecteurs(
       return suivante();
     },
     secondLecteurDisponible: () => secondDisponible,
+    ...(secondDisponible ? { google: googleDEssai() } : {}),
   };
   return l;
 }
@@ -412,7 +414,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
   it("le rattrapage lit deux fois mais ne compte qu'une lecture", async () => {
     const piece = await deposer(orgLibre, "rattrapee", "partage");
     const modele = lecteurs([
-      () => lecturePartielle("qwen-vl-ocr"),
+      () => lecturePartielle("google-ocr"),
       () => lectureComplete("PP-OCR"),
     ]);
 
@@ -431,7 +433,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
     const modele = lecteurs([
       () => lecturePartielle("PP-OCR"),
       () => {
-        throw new Error("QWEN_API_KEY absente : la pièce ne peut pas être lue");
+        throw new Error("lecteur Google absent : la pièce ne peut pas être lue");
       },
     ]);
 
@@ -450,7 +452,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
     // lue par l'OCR : les sommes d'un lecteur génératif ne prouvent pas seules (ci-dessous)
     const modele = lecteurs([
       () => lecturePartielle("PP-OCR"),
-      () => lectureComplete("qwen-vl-ocr"),
+      () => lectureComplete("google-ocr"),
     ]);
 
     await readPieceFlow(apiDEssai(), piece, modele);
@@ -465,7 +467,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
     // vérifie le total, sa lecture n'est pas prouvée : l'OCR la reprend.
     const piece = await deposer(orgLibre, "generatif-rattrape", "partage");
     const modele = lecteurs([
-      () => lecturePartielle("qwen-vl-ocr"),
+      () => lecturePartielle("google-ocr"),
       () => lectureComplete("PP-OCR"),
     ]);
 
@@ -477,7 +479,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
 
   it("le lecteur qui vient de lire ne relit jamais : le modèle de vision seul ne se rattrape pas", async () => {
     const piece = await deposer(orgLibre, "vision-seule", "partage");
-    const modele = lecteurs([() => lecturePartielle("qwen-vl-ocr")], false);
+    const modele = lecteurs([() => lecturePartielle("google-ocr")], false);
 
     const rendu = await readPieceFlow(apiDEssai(), piece, modele);
 
@@ -491,7 +493,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
    * Le client ne paie que ce qui lui est rendu ; le fournisseur, lui, facture chaque appel. Les
    * plafonds lisent `agents.agent_runs` : une lecture écartée ou échouée y manquait.
    */
-  const VISION = "qwen-vl-ocr-2025-11-20";
+  const VISION = "gemini-3.5-flash-lite";
   const paye = (l: VisionRead, jetons: number): VisionRead => ({
     ...l,
     readModel: VISION,
@@ -525,7 +527,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
   it("un rattrapage écarté se journalise à part, sans doubler la lecture retenue", async () => {
     const piece = await deposer(orgLibre, "cout-ecarte", "partage");
     const modele = lecteurs([
-      () => paye(lecturePartielle("qwen-vl-ocr"), 100),
+      () => paye(lecturePartielle("google-ocr"), 100),
       () => paye(lecturePartielle("PP-OCR"), 200),
     ]);
     const rendu = await readPieceFlow(apiEnObservation(), piece, modele);
@@ -730,7 +732,7 @@ describe("une lecture qui échoue ne se facture pas", { skip: !BASE_CONFIGUREE }
       headers: { Authorization: `Bearer ${emettreJeton(u, new Date())}` },
     });
     await new Promise((r) => setTimeout(r, 500));
-    echouer(new PanneFournisseur("lecture.lecteur_indisponible : relevé page 1 : Qwen 500 : clé"));
+    echouer(new PanneFournisseur("lecture.lecteur_indisponible : relevé page 1 : 500 : clé"));
     const r = await reponse;
     assert.equal(r.status, 503);
     assert.deepEqual(await r.json(), { erreur: "lecture.lecteur_indisponible" });

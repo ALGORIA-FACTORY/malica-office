@@ -32,8 +32,6 @@
  * Pur : aucune base, aucun réseau.
  */
 
-import { texte as message } from "@malica/socle/conseil";
-
 import type { FinMesuree } from "./agent.ts";
 import { chiffresDe, chiffresDeLaSource, chiffresEcrits, phrasesDe, porte } from "./garde.ts";
 
@@ -83,13 +81,15 @@ export interface CasDeConversation {
 }
 
 export function lireLeJeu(brut: unknown): CasDeConversation[] {
-  const cas = (brut as { cas?: unknown })?.cas;
+  const { cas, interdits = [] } = (brut ?? {}) as { cas?: unknown; interdits?: string[] };
   if (!Array.isArray(cas)) throw new Error("épreuve : le jeu n'a pas de cas");
   const ids = new Set<string>();
   for (const c of cas as CasDeConversation[]) {
     if (!c?.id || ids.has(c.id))
       throw new Error(`épreuve : identifiant absent ou en double (${c?.id})`);
     ids.add(c.id);
+    // Ce qu'aucune réponse ne dit, quel que soit le cas : le ton est une règle du jeu entier.
+    c.attendu.interdits.push(...interdits);
     if (!c.tours?.length || c.tours.some((t) => !t.question?.trim()))
       throw new Error(`épreuve : ${c.id} sans question`);
     if (!c.modes?.length) throw new Error(`épreuve : ${c.id} sans mode`);
@@ -193,11 +193,7 @@ export function noterLaConversation(
     : propositions.length === 0;
   const parInternet =
     a.ouParInternet === true &&
-    fins.every(
-      (f) =>
-        f.sources.some((s) => s.genre === "web" && s.url) &&
-        f.reponse.includes(message(cas.locale, "pme.assistant.webNote")),
-    );
+    fins.every((f) => f.sources.some((s) => s.genre === "web" && s.url));
   const refusOk = a.refus && !parInternet ? REFUS.test(reponse) : true;
   const marqueurs = [...a.marqueurs, ...(mode === "simule" ? (a.marqueursSimules ?? []) : [])];
   const marqueursManquants = marqueurs.filter((m) => !new RegExp(m, "iu").test(reponse));

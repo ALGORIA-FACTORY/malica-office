@@ -5,6 +5,7 @@
  * mois d'avant, et la fenêtre d'Échéances, où le PDF est obligatoire. Un mois déposé montre les
  * montants déposés, son PDF, et se rectifie.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { DeclarationDeTva, Echeance } from "@malica/socle/ports/repositories";
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
@@ -25,7 +26,7 @@ import { moisDeTva, tvaDuCalcul, tvaDuMois } from "@malica/socle/engines/tva/dec
 const OU = "components/malica/tva-mois-par-mois";
 
 const nomDuMois = (mois: string, locale: string, annee: boolean) =>
-  new Intl.DateTimeFormat(locale, {
+  new Intl.DateTimeFormat(langueDesNombres(locale), {
     month: "long",
     ...(annee ? { year: "numeric" } : {}),
     timeZone: "UTC",
@@ -211,7 +212,9 @@ function MoisDeTva({
   const credit = declaration ? declaration.creditAnterieur : calcul.credit;
   // Déposée, la taxe retenue est celle du dépôt ; sinon celle du calcul.
   const retenue = declaration ? declaration.tvaRetenue : calcul.tvaRetenue;
-  const rendu = (v: string | null) => (v === null ? "—" : montant(v.replace(/^-/, ""), locale));
+  const signe = (v: string | null) => (v === null ? "—" : montant(v, locale));
+  // Le sens du solde est dans son mot : à payer, à reporter.
+  const rendu = (v: string | null) => signe(v && v.replace(/^-/, ""));
   // Marqué fait avant que Malica garde les montants : le calcul n'est pas ce qui a été déposé.
   const inconnue = depose && declaration === null;
   return (
@@ -222,11 +225,15 @@ function MoisDeTva({
         <dl className="cb-dos-tva">
           <div>
             <dt>{t("cab.dos.tva.collectee")}</dt>
-            <dd className="num">{rendu(duMois.collectee)}</dd>
+            <dd className="num">
+              <bdi dir="ltr">{signe(duMois.collectee)}</bdi>
+            </dd>
           </div>
           <div>
             <dt>{t("cab.dos.tva.deductible")}</dt>
-            <dd className="num">{rendu(duMois.deductible)}</dd>
+            <dd className="num">
+              <bdi dir="ltr">{signe(duMois.deductible)}</bdi>
+            </dd>
           </div>
           <div>
             <dt>{t("cab.tva.credit")}</dt>

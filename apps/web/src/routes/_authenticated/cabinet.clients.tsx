@@ -22,6 +22,7 @@ import { Plus, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { COMMERCE } from "@/capabilities/coque";
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { estComptabiliteInterne } from "@/lib/comptabilite-interne";
 import { CHAMP, NouveauClient, type OngletFiche } from "@/components/malica/clients/fiche-client";
@@ -47,6 +48,7 @@ import { initialesDe } from "@/lib/initiales";
 import { montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/clients")({
@@ -490,7 +492,10 @@ function Ligne({
   const { client, etat } = l;
   const date = (iso: string | null) =>
     iso
-      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(iso))
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+          day: "numeric",
+          month: "short",
+        }).format(new Date(iso))
       : "";
 
   // Un mandat seulement demandé ne dit rien de la société (3.3) : la base ne
@@ -686,9 +691,11 @@ function Termines({
   const { t, locale } = useI18n();
   const date = (iso: string | null) =>
     iso
-      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(
-          new Date(`${iso.slice(0, 10)}T00:00:00Z`),
-        )
+      ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`))
       : "—";
   return (
     <details
@@ -907,14 +914,11 @@ function BarreDeLot({
               ))}
             </select>
           ) : geste === "mandat" ? (
-            <input
-              type="number"
-              min={0}
-              step="0.001"
+            <ChampDecimal
               aria-label={t("cab.cli.lot.mandat.montant")}
               placeholder={t("cab.cli.lot.mandat.montant")}
-              value={valeur}
-              onChange={(e) => setValeur(e.target.value)}
+              valeur={valeur}
+              onChange={setValeur}
               className={cn(CHAMP, "num mt-0 max-w-[220px] text-foreground")}
             />
           ) : geste === "abo" ? (

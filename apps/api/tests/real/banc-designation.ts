@@ -303,9 +303,6 @@ async function principal(): Promise<void> {
       "sortie-estimee": { type: "string" },
     },
   });
-  // Le relevé ne s'adresse jamais à un modèle de vision : sans OCR, une page échoue.
-  for (const cle of ["QWEN_API_KEY", "QWEN_BASE_URL"]) Reflect.deleteProperty(process.env, cle);
-
   const principalD = lireDesignateur(values.designateur);
   if (!principalD) throw new Error("--designateur requis (fournisseur:modele)");
   const secondD = lireDesignateur(values["second-avis"]);
@@ -371,7 +368,7 @@ async function principal(): Promise<void> {
 
     /* ---------------------------------------------- 1. le moteur seul, partout */
     const pieces = (values.corpus ?? [])
-      .flatMap((s) => chargerLeCorpus(s, cache, packs[0]!.currency, "paddle"))
+      .flatMap((s) => chargerLeCorpus(s, cache, packs[0]!.currency))
       .filter((p) => !voulus || voulus.has(p.id));
     const lues: PieceLue[] = [];
     for (const p of pieces) {

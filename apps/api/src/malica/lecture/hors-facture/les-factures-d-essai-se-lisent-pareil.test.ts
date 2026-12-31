@@ -71,7 +71,7 @@ describe("les factures d'essai", { skip: !(BASE && moteurDisponible()) }, () => 
       `select id from ref_packs_v where jurisdiction = 'TN' order by effective_from desc limit 1`,
     );
     const packId = rows[0]!.id;
-    const pdf = chargerLeCorpus(`synthetique:${JEU}`, cache, DEVISE_D_ESSAI, "paddle").filter(
+    const pdf = chargerLeCorpus(`synthetique:${JEU}`, cache, DEVISE_D_ESSAI).filter(
       (p) => p.rendu === "pdf",
     );
     for (const p of pdf) {

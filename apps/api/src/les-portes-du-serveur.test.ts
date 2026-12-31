@@ -61,7 +61,6 @@ describe("les portes du serveur", { skip: !BASE_CONFIGUREE }, () => {
   before(async () => {
     process.env["STOCKAGE_RACINE"] = await mkdtemp(path.join(tmpdir(), "malica-portes-"));
     delete process.env["DEEPSEEK_API_KEY"];
-    delete process.env["QWEN_API_KEY"];
     const { app } = await import("./app.ts");
     const serveur = app.listen(0);
     await new Promise((r) => serveur.once("listening", r));

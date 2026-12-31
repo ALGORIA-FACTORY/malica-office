@@ -5,9 +5,10 @@
  * `ref.recharges.libelle`, en français sur l'écran arabe.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+const trousDeLaGrille = vi.hoisted(() => vi.fn(async (..._: unknown[]) => []));
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
     t: (k: string, v?: Record<string, unknown>) => (v ? `${k} ${JSON.stringify(v)}` : k),
@@ -24,6 +25,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         ],
       }),
       annoncesDePrix: async () => [],
+      trousDeLaGrille,
     },
   }),
 }));
@@ -41,6 +43,22 @@ describe("la grille nomme ses recharges (H-02)", () => {
     );
     expect(await screen.findByText('tour.grille.recharge {"count":10}')).toBeTruthy();
     expect(screen.queryByText("Recharge 10 lectures")).toBeNull();
+  });
+});
+
+describe("un prix de la grille", () => {
+  it("reste tel qu'il est tapé dans son champ, et part relu", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <LaGrille />
+      </QueryClientProvider>,
+    );
+    const prix = await screen.findByLabelText<HTMLInputElement>("tour.champ.prix_ht");
+    fireEvent.change(prix, { target: { value: "1 250,5" } });
+    expect(prix.value).toBe("1 250,5");
+    fireEvent.click(screen.getByText("tour.grille.verifier"));
+    await waitFor(() => expect(trousDeLaGrille).toHaveBeenCalled());
+    expect(trousDeLaGrille.mock.lastCall![2]).toMatchObject([{ prix_ht: "1250.5", lectures: 10 }]);
   });
 });
 

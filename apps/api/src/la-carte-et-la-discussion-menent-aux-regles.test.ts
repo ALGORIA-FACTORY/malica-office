@@ -252,12 +252,4 @@ describe("la carte et la discussion mènent aux règles", { skip: !BASE_CONFIGUR
       ["CNSS_ATMP", "CNSS_REGIONALE", "PRIME_REGIONALE"],
     );
   });
-
-  it("la consigne en vigueur garde « UN FAIT MANQUE » et ajoute l'activité, une seule fois", async () => {
-    const { rows } = await s.admin.query<{ texte: string }>(
-      "select texte from plateforme.assistant_consignes order by decide_le desc, id desc limit 1",
-    );
-    assert.equal(rows[0]!.texte.split("\nUN FAIT MANQUE\n").length, 2);
-    assert.equal(rows[0]!.texte.split("\nL'ACTIVITÉ DE LA SOCIÉTÉ\n").length, 2);
-  });
 });

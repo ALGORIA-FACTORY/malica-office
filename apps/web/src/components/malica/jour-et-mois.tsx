@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 
 import { useI18n } from "@/i18n";
 import { ecrireJourEtMois, joursDuMois, lireJourEtMois } from "@/lib/jour-de-cloture";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 export function JourEtMois({
   valeur,
@@ -53,8 +54,11 @@ export function JourEtMois({
       (m === null) !== (jj === null),
     );
   };
-  const nomDuMois = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
-  const nombre = new Intl.NumberFormat(locale);
+  const nomDuMois = new Intl.DateTimeFormat(langueDesNombres(locale), {
+    month: "long",
+    timeZone: "UTC",
+  });
+  const nombre = new Intl.NumberFormat(langueDesNombres(locale));
   const jours = Array.from({ length: mois === null ? 31 : joursDuMois(mois) }, (_, i) => i + 1);
   const manque =
     mois !== null && jour === null ? "jour" : jour !== null && mois === null ? "mois" : null;

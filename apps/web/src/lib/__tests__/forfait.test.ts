@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { nombre, ouverturesDuForfait } from "@/lib/forfait";
+import { nombre, offreServie, ouverturesDuForfait } from "@/lib/forfait";
 import type { MonForfait, OffreAuCatalogue } from "@malica/socle/ports/repositories";
 
 /** Le catalogue tel que `ref.offres` le rend : ce que chaque offre ouvre. */
@@ -67,6 +67,15 @@ describe("ce que l'offre ouvre", () => {
       sieges: true,
       societes: false,
     });
+  });
+
+  it("Premium donné en entier à un Basic ouvre comme Premium", () => {
+    const donne = { ...forfait("basic", 4), sieges_max: null, sieges_inclus: 4 };
+    expect(ouverturesDuForfait({ ...donne, offre_servie: "premium" }, CATALOGUE)).toEqual({
+      sieges: true,
+      societes: true,
+    });
+    expect(offreServie(donne)).toBe("basic");
   });
 
   it("Premium ouvre les deux", () => {

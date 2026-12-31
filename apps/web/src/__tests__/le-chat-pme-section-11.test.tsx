@@ -3,8 +3,8 @@
  * L'écran du chat de la PME (`pme.malica.tsx`), tel qu'il est le 9 novembre
  * 2026 — section 11 du dirigeant, figée avant la reconstruction.
  *
- *   6. le salut, les trois questions prêtes et « Ce que j'ai utilisé » se
- *      rendent en français, en anglais et en arabe — les vrais dictionnaires,
+ *   6. le salut, ce qui mérite l'attention ou, sinon, les trois questions prêtes, et les
+ *      sources de la réponse se rendent en français, en anglais et en arabe — les vrais dictionnaires,
  *      pas des clés ;
  *      et ce que l'écran ENVOIE : `malica.demander` avec la société, la langue,
  *      le raisonneur, puis le fil rendu par la première réponse ;
@@ -29,7 +29,35 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
-  usePme: () => ({ tenantId: "pme-1" }),
+  usePme: () => ({ tenantId: "pme-1", societeAffichee: null, dossiers: [{ tenantId: "pme-1" }] }),
+}));
+/** Ce que l'accueil de l'espace lit du dossier : rien à signaler, sauf quand l'épreuve le dit. */
+const RIEN_A_SIGNALER = {
+  retournees: 0,
+  enRetard: 0 as number | null,
+  solde: null as string | null,
+};
+let dossier = RIEN_A_SIGNALER;
+vi.mock("@/hooks/use-accueil", () => ({
+  useAccueil: () => ({
+    devise: "TND",
+    piecesLues: true,
+    enAttente: 0,
+    retournees: dossier.retournees,
+    tva: { solde: dossier.solde, declaration: null, horsDuCalcul: 0, periode: "2026-11" },
+    tvaEnCours: false,
+    lectures: [],
+    lecturesDeLaTva: [],
+  }),
+}));
+vi.mock("@/hooks/use-regime-tva", () => ({ useNonAssujetti: () => false }));
+vi.mock("@/hooks/use-echeances-de-l-accueil", () => ({
+  useEcheancesDeLAccueil: () => ({
+    enRetard: dossier.enRetard,
+    prochaine: null,
+    quand: () => "",
+    lectures: [],
+  }),
 }));
 vi.mock("@/hooks/use-fiches-des-societes", () => ({
   useFichesDesSocietes: () => ({ ids: [], fiches: { data: [] } }),
@@ -45,7 +73,7 @@ const demander = vi.fn<(q: Record<string, unknown>) => Promise<ReponseDeMalica>>
 /*
  * Since PR #298 the screen asks through the streamed agent port (`malica.converser`):
  * the same canned answers are replayed as its events — debut, texte, fin with sources.
- * What these tests freeze (greeting, ready questions, "Ce que j'ai utilisé", voice,
+ * What these tests freeze (greeting, ready questions, sources, voice,
  * the thread) is unchanged; only the transport is.
  */
 function enFlux(
@@ -159,7 +187,11 @@ async function afficher(langue: Langue) {
     </QueryClientProvider>,
   );
   // La langue est arrivée, et le prénom du profil aussi.
-  await screen.findByText(`${d["pme.malica.salut.jour"]} Amel.`);
+  await waitFor(() =>
+    expect(document.querySelector(".ouverture h1 span")?.textContent).toBe(
+      `${d["pme.malica.salut.jour"]} Amel.`,
+    ),
+  );
   return d;
 }
 
@@ -193,6 +225,7 @@ beforeEach(() => {
   ouvrir.mockReset();
   register.mockReset();
   fils = [];
+  dossier = RIEN_A_SIGNALER;
   // L'écran descend au bas du fil ; jsdom ne fait pas défiler.
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 });
@@ -209,7 +242,7 @@ afterEach(() => {
 
 describe("le chat de la PME, dans les trois langues", () => {
   for (const langue of LANGUES) {
-    it(`${langue} — le salut, les questions prêtes et « Ce que j'ai utilisé » se rendent traduits`, async () => {
+    it(`${langue} — rien à signaler : le salut et trois questions prêtes, traduits`, async () => {
       const d = await afficher(langue);
       expect(screen.getByText(d["pme.malica.sous"])).toBeTruthy();
       const pretes = [
@@ -217,17 +250,31 @@ describe("le chat de la PME, dans les trois langues", () => {
         d["pme.malica.pret.retenue"],
         d["pme.malica.pret.garder"],
       ];
-      const boutons = [...document.querySelectorAll(".sugg button")].map((b) => b.textContent);
-      expect(boutons).toEqual(pretes);
+      const boutons = [...document.querySelectorAll(".suggestions button")];
+      expect(boutons.map((b) => b.textContent)).toEqual(pretes);
       // Aucune clé brute ne passe à l'écran.
-      for (const texte of [...pretes, d["pme.malica.utilise"]]) expect(texte).not.toMatch(/^pme\./);
-
-      const cote = document.querySelector(".side .src") as HTMLElement;
-      expect(within(cote).getByText(d["pme.malica.utilise"])).toBeTruthy();
-      expect(within(cote).getByText(d["pme.malica.rienEncore"])).toBeTruthy();
+      for (const texte of pretes) expect(texte).not.toMatch(/^pme\./);
     });
 
-    it(`${langue} — une question prête part par malica.demander, et « Ce que j'ai utilisé » montre les sources`, async () => {
+    it(`${langue} — ce qui presse passe d'abord, et chaque point pose sa question`, async () => {
+      dossier = { retournees: 2, enRetard: 1, solde: "1240.500" };
+      demander.mockResolvedValueOnce(reponse());
+      const d = await afficher(langue);
+      const points = [...document.querySelectorAll(".points button")];
+      expect(points).toHaveLength(3);
+      expect(points[0]!.textContent).toContain(d["pme.malica.point.retard.detail"]);
+      expect(points[1]!.textContent).toContain(d["pme.malica.point.retournees.detail"]);
+      expect(points[2]!.textContent!.replace(/\D/g, "")).toContain("1240500");
+      expect(document.querySelector(".ouverture")!.textContent).not.toMatch(/[{}]|\*\*|pme\./);
+      fireEvent.click(points[0]!);
+      await waitFor(() => expect(demander).toHaveBeenCalledTimes(1));
+      expect(demander.mock.calls[0]![0]).toMatchObject({
+        question: d["pme.malica.point.retard.question"],
+      });
+      expect(document.querySelector(".ouverture")).toBeNull();
+    });
+
+    it(`${langue} — une question prête part par malica.demander, et la réponse montre ses sources`, async () => {
       demander.mockResolvedValueOnce(reponse());
       demander.mockResolvedValueOnce(reponse({ answer: "Le 28 du mois suivant." }));
       const d = await afficher(langue);
@@ -241,9 +288,9 @@ describe("le chat de la PME, dans les trois langues", () => {
         locale: langue,
         conversationId: null,
       });
-      const cote = document.querySelector(".side .src") as HTMLElement;
-      await waitFor(() => expect(cote.textContent).toContain("CTVA"));
-      expect(cote.textContent).toContain("18");
+      const sources = await screen.findByRole("group", { name: d["pme.assistant.sources"] });
+      expect(sources.textContent).toContain(d["pme.assistant.origine.corpus"]);
+      expect(sources.textContent).toContain("CTVA 18");
 
       // La question suivante part dans le fil que la réponse a rendu.
       const champ = screen.getByLabelText(d["pme.malica.composer"]);
@@ -280,9 +327,9 @@ describe("un fil rouvert", () => {
     await waitFor(() => expect(ouvrir).toHaveBeenCalledWith("fil-7"));
     await screen.findByText("Il est au dossier.");
     expect(
-      [...document.querySelectorAll(".msgs .moi, .msgs .mal")].map((e) => e.textContent),
+      [...document.querySelectorAll(".msgs .moi, .reponse-malica > p")].map((e) => e.textContent),
     ).toEqual(["Quel est mon crédit ?", "Il est au dossier."]);
-    expect(document.querySelector(".msgs .srcs")).toBeNull();
+    expect(document.querySelector(".msgs .sources")).toBeNull();
 
     const champ = screen.getByLabelText(d["pme.malica.composer"]);
     fireEvent.change(champ, { target: { value: "Et ce mois-ci ?" } });
@@ -344,9 +391,7 @@ describe("la voix (useVoix) change ce qui part", () => {
     const d = await afficher("fr");
     fireEvent.click(screen.getByText(d["pme.malica.pret.tva"]));
     await waitFor(() => expect(demander).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(document.querySelector(".side .src")?.textContent).toContain("CTVA"),
-    );
+    await screen.findByRole("group", { name: d["pme.assistant.sources"] });
     expect(speak).not.toHaveBeenCalled();
   });
 });

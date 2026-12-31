@@ -12,6 +12,7 @@
  * motif, parce qu'un retour sans motif n'apprend rien à celui qui l'a demandé. Une adresse
  * sans identifiant valide n'interroge pas la base.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { QualificationDeRetenue } from "@malica/socle/use-cases/retenue-au-reglement";
 import type { Citation, QueueItem } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1692,7 +1693,7 @@ function CabinetReviewDeLaPiece() {
                         ) : null}
                       </span>
                       <span className="num shrink-0 text-muted-foreground">
-                        {new Intl.DateTimeFormat(locale, {
+                        {new Intl.DateTimeFormat(langueDesNombres(locale), {
                           day: "2-digit",
                           month: "2-digit",
                           hour: "2-digit",

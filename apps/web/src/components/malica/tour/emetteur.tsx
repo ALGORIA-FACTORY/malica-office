@@ -15,6 +15,7 @@ import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { useI18n } from "@/i18n";
 import { jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { OrganisationEmettrice } from "@malica/socle/ports/repositories";
 
 import { BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
@@ -68,9 +69,10 @@ export function DesignerLEmetteur() {
               nom: e.nom,
               matricule: e.matricule ?? "—",
               date: e.valide_des
-                ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
-                    new Date(`${e.valide_des}T00:00:00Z`),
-                  )
+                ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+                    dateStyle: "medium",
+                    timeZone: "UTC",
+                  }).format(new Date(`${e.valide_des}T00:00:00Z`))
                 : "—",
             })
           : emetteur.isPending

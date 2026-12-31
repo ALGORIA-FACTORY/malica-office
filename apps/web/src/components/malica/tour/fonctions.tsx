@@ -8,6 +8,7 @@
  * précédente reste au registre. Les données viennent de `office().tour` : la
  * base décide, et refuse à qui n'est pas opérateur (R3).
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { EtatDUneFonction, FonctionDuProduit } from "@malica/socle/ports/repositories";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -88,7 +89,7 @@ function UneFonction({
   });
 
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { dateStyle: "long" }).format(new Date(iso));
   const qui = etat?.decide_par_nom ?? etat?.decide_par_email ?? null;
 
   return (

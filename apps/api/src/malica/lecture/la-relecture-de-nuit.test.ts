@@ -246,7 +246,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
   it("active par défaut : sans choix du cabinet, la relecture attend la nuit, à quatre heures au moins", async () => {
     const { u, pme } = await dossier(null);
     const piece = await deposer(u, pme, "defaut");
-    const modele = lecteurs([() => partielle("qwen-vl-ocr"), () => complete("PP-OCR")]);
+    const modele = lecteurs([() => partielle("google-ocr"), () => complete("PP-OCR")]);
 
     await readPieceFlow(apiDe(u), piece, modele);
 
@@ -259,7 +259,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
   it("coupée par le cabinet : le rattrapage part dans la requête, et rien ne s'inscrit", async () => {
     const { u, pme } = await dossier({ nuit: "coupee", delai: "4" });
     const piece = await deposer(u, pme, "coupee");
-    const modele = lecteurs([() => partielle("qwen-vl-ocr"), () => complete("PP-OCR")]);
+    const modele = lecteurs([() => partielle("google-ocr"), () => complete("PP-OCR")]);
 
     const rendu = await readPieceFlow(apiDe(u), piece, modele);
 
@@ -272,7 +272,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
   it("active : la requête ne lance pas le second lecteur, et inscrit un travail « pas avant »", async () => {
     const { u, pme } = await dossier({ nuit: "active", delai: "12" });
     const piece = await deposer(u, pme, "active");
-    const modele = lecteurs([() => partielle("qwen-vl-ocr"), () => complete("PP-OCR")]);
+    const modele = lecteurs([() => partielle("google-ocr"), () => complete("PP-OCR")]);
 
     const rendu = await readPieceFlow(apiDe(u), piece, modele);
 
@@ -295,7 +295,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
   it("une lecture parfaite n'inscrit rien, même active", async () => {
     const { u, pme } = await dossier({ nuit: "active", delai: "12" });
     const piece = await deposer(u, pme, "parfaite");
-    const modele = lecteurs([() => complete("qwen-vl-ocr")]);
+    const modele = lecteurs([() => complete("google-ocr")]);
 
     await readPieceFlow(apiDe(u), piece, modele);
 
@@ -327,7 +327,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
 
     async function luePartielle(cle: string): Promise<string> {
       const piece = await deposer(u, pme, cle);
-      await readPieceFlow(apiDe(u), piece, lecteurs([() => partielle("qwen-vl-ocr")]));
+      await readPieceFlow(apiDe(u), piece, lecteurs([() => partielle("google-ocr")]));
       const [r] = await relectures(piece);
       assert.ok(r?.prenable, "la relecture est due");
       return piece;
@@ -441,7 +441,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
       // quand la relecture retenue n'en lisait aucun.
       const piece = await deposer(u, pme, "articles-perimes");
       const avecUnArticle = (): VisionRead => {
-        const p = partielle("qwen-vl-ocr");
+        const p = partielle("google-ocr");
         const article = {
           designation: ref(0),
           quantity: null,
@@ -451,7 +451,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
           tax_code: null,
         };
         return lecture(
-          "qwen-vl-ocr",
+          "google-ocr",
           { ...p.selection, articles: [article] } as unknown as VisionSelection,
           TOKENS,
         );
@@ -497,7 +497,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
 
     it("une première lecture non contrôlée : la relecture contrôlée la remplace à qualité égale", async () => {
       const piece = await deposer(u, pme, "non-controlee");
-      await readPieceFlow(moteurEnPanne(), piece, lecteurs([() => partielle("qwen-vl-ocr")]));
+      await readPieceFlow(moteurEnPanne(), piece, lecteurs([() => partielle("google-ocr")]));
       const fait = await executer(u, pme, lecteurs([() => partielle("PP-OCR")]));
       assert.equal(fait?.motif, "relecture.retenue");
       const { rows } = await admin.query<{ panne: boolean }>(
@@ -528,7 +528,7 @@ describe("la relecture de nuit", { skip: !BASE_CONFIGUREE }, () => {
       const origine = randomUUID();
       const piece = await deposer(u, pme, "tracee");
       await sousLaTrace(nouvelleTrace("android", { id: origine }), () =>
-        readPieceFlow(apiDe(u), piece, lecteurs([() => partielle("qwen-vl-ocr")])),
+        readPieceFlow(apiDe(u), piece, lecteurs([() => partielle("google-ocr")])),
       );
       // La parente se lit en base : on attend que le journal y ait écrit la lecture.
       await attendreLeJournal(async () => {

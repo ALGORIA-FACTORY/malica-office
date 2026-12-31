@@ -14,6 +14,7 @@ import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { enDebutDePhrase } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 const OU = "components/malica/prendre-la-tva";
 
@@ -55,13 +56,15 @@ export function PrendreLaTva({
     ) : null;
 
   const nomDuMois = (mois: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
+    new Intl.DateTimeFormat(langueDesNombres(locale), { month: "long", timeZone: "UTC" }).format(
       new Date(`${mois}-01T00:00:00Z`),
     );
   const jour = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(`${iso}T00:00:00Z`));
   // Le geste se voit tout de suite ; refusé, l'état lu revient.
   const pris = prendre.isPending ? prendre.variables : (tva.figee ?? tva.pris);
   const moisDu = tva.moisDeLaPiece;

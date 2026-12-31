@@ -179,7 +179,7 @@ const DESIGNATION_MYTEK = {
   overall_confidence: 0.6,
 } as unknown as VisionSelection;
 
-const lectureMytek = (): VisionRead => lecture("qwen-vl-ocr", DESIGNATION_MYTEK, PLAN_MYTEK);
+const lectureMytek = (): VisionRead => lecture("google-ocr", DESIGNATION_MYTEK, PLAN_MYTEK);
 
 /**
  * Des octets d'essai déclarés JPEG : ils en portent la signature (FF D8 FF),
@@ -447,7 +447,7 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
   it("rattrapage : déclenché, avec sa raison, et la seconde lecture retenue se trace à part", async () => {
     const trace = randomUUID();
     const piece = await capturer("rattrapage", trace);
-    const modele = lecteurs([() => partielle("qwen-vl-ocr"), () => complete("PP-OCR")]);
+    const modele = lecteurs([() => partielle("google-ocr"), () => complete("PP-OCR")]);
 
     await lireSous(trace, piece, modele, sansLaNuit());
 
@@ -485,7 +485,7 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
     });
 
     await assert.rejects(
-      lireSous(trace, piece, lecteurs([() => complete("qwen-vl-ocr")]), refusee),
+      lireSous(trace, piece, lecteurs([() => complete("google-ocr")]), refusee),
       /citation_orpheline/,
     );
 
@@ -506,7 +506,7 @@ describe("la lecture d'une pièce se suit", { skip: !BASE_CONFIGUREE }, () => {
   it("le jugement se trace à chaque passage : par /rpc, puis au rejeu qui ne change rien", async () => {
     const trace = randomUUID();
     const piece = await capturer("jugement", trace);
-    await lireSous(trace, piece, lecteurs([() => complete("qwen-vl-ocr")]));
+    await lireSous(trace, piece, lecteurs([() => complete("google-ocr")]));
 
     const reponse = await fetch(`${base}/rpc`, {
       method: "POST",

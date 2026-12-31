@@ -679,11 +679,11 @@ export const tour = {
     return rows[0]?.r ?? null;
   },
 
-  /** La tour publie une version nouvelle de la consigne de l'assistant : datée, motivée. */
-  async publierConsigneDeLAssistant(db: Requete, texte: string, motif: string) {
+  /** La tour publie une version nouvelle d'une partie de la consigne : datée, motivée. */
+  async publierConsigneDeLAssistant(db: Requete, partie: string, texte: string, motif: string) {
     const { rows } = await db.query<{ r: unknown }>(
-      `select plateforme.assistant_consigne_publier($1, $2) as r`,
-      [texte, motif],
+      `select plateforme.assistant_consigne_publier($1, $2, $3) as r`,
+      [partie, texte, motif],
     );
     return rows[0]?.r ?? null;
   },
@@ -739,12 +739,13 @@ export const tour = {
       iterationsMax: number;
       sortieMaxJetons: number;
       toursTransmis: number;
+      conseilsMax: number;
     },
     motif: string,
   ) {
     const { rows } = await db.query<{ r: unknown }>(
       `select plateforme.assistant_regler($1, $2, $3::integer, $4::text[], $5, $6, $7, $8,
-                                          $9::integer, $10::integer, $11::integer, $12) as r`,
+                                          $9::integer, $10::integer, $11::integer, $12::integer, $13) as r`,
       [
         reglage.modeleCourant,
         reglage.modeleDifficile,
@@ -757,6 +758,7 @@ export const tour = {
         reglage.iterationsMax,
         reglage.sortieMaxJetons,
         reglage.toursTransmis,
+        reglage.conseilsMax,
         motif,
       ],
     );

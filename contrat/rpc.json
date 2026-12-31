@@ -148,7 +148,14 @@
     "renommer",
     "supprimer"
   ],
-  "corpus": ["editionsPlusRecentes", "ouvrirLeTexte", "parametresPour", "rechercherHybride"],
+  "corpus": [
+    "editionsPlusRecentes",
+    "ouvrirLeTexte",
+    "parametresPour",
+    "rechercherHybride",
+    "sommaireDuTexte",
+    "textesDuSujet"
+  ],
   "exports": [
     "apercuDuLot",
     "archiverFormatDImport",

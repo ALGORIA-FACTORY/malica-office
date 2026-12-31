@@ -53,10 +53,9 @@ test("depuis l'accueil, la barre de demande mène à la conversation, et on en r
   await page.getByRole("button", { name: "Me demander", exact: true }).click();
   await expect(page).toHaveURL(/\/pme\/malica$/);
 
-  // L'écran du dessin : son composeur, et le pied qui dit ce que Malica ne
-  // dit simplement que Malica peut se tromper.
+  // L'écran du dessin : Malica salue, et son composeur attend la question.
+  await expect(page.getByRole("heading", { level: 1, name: /^Bon(jour|soir)/ })).toBeVisible();
   await expect(page.getByLabel(/Écrivez à Malica/)).toBeVisible();
-  await expect(page.getByText(/Malica peut faire des erreurs\./)).toBeVisible();
 
   // L'adresse tient au rechargement.
   await page.reload();
@@ -271,6 +270,17 @@ for (const largeur of [390, 1440]) {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       expect(debordement).toBeLessThanOrEqual(1);
+      // Un avis posé au-dessus de l'écran (essai, abonnement, téléphone) reste lisible : l'écran
+      // commence dessous.
+      const recouvert = await page.locator(`main > [data-ecran="${ecran}"]`).evaluate((racine) => {
+        const avis = document.createElement("p");
+        avis.textContent = "Avis";
+        racine.before(avis);
+        const ecart = avis.getBoundingClientRect().bottom - racine.getBoundingClientRect().top;
+        avis.remove();
+        return ecart;
+      });
+      expect(recouvert).toBeLessThanOrEqual(0.5);
       expect(plantages).toEqual([]);
       await testInfo.attach(`pme-${chemin}-${largeur}`, {
         body: await page.screenshot({ fullPage: true }),

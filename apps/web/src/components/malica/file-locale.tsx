@@ -30,13 +30,14 @@ import {
 } from "@/lib/hors-ligne/file";
 import { EffacementReporte } from "@/lib/hors-ligne/vidage";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** « Abandonner » un élément : la section porte le geste, et ce qu'il en advient. */
 type Abandon = (cle: string) => void;
 
 function tailleLisible(octets: number, locale: string): string {
   const mo = octets / (1024 * 1024);
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(mo)} Mo`;
+  return `${new Intl.NumberFormat(langueDesNombres(locale), { maximumFractionDigits: 1 }).format(mo)} Mo`;
 }
 
 /** Pourquoi la reprise n'a pas abouti, par code de `piece_remplacer`. */
@@ -167,9 +168,10 @@ function LigneDEnvoi({ e, abandonner }: { e: ElementDeFile; abandonner: Abandon 
   const etat = t(`pme.file.etat.${enEnvoi ? "enregistree" : e.etat}` as MessageKey, {
     raison: direUnRefus(e.derniereErreur ?? ""),
   });
-  const jour = new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(
-    new Date(e.creeLe),
-  );
+  const jour = new Intl.DateTimeFormat(langueDesNombres(locale), {
+    day: "2-digit",
+    month: "2-digit",
+  }).format(new Date(e.creeLe));
   return (
     <div className="grid grid-cols-[auto_38px_1fr_auto] items-center gap-2.5 border-t border-border border-s-2 border-s-line-strong py-2.5 ps-2">
       <span aria-hidden className="h-[6px] w-[6px] bg-line-strong" />

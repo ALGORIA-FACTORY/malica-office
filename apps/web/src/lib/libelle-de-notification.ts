@@ -7,6 +7,7 @@
 import type { MessageKey } from "@/i18n";
 import { libelleDuChamp } from "@/lib/champ-lisible";
 import { phraseDeLaReponse } from "@/lib/demande-sur-piece";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Les genres que la base pose sur le dossier d'une PME, et leur phrase. */
 const GENRES: Record<string, MessageKey> = {
@@ -177,7 +178,7 @@ export function variablesDuGenre(
     count: Number.isFinite(nombre) && nombre > 0 ? nombre : 1,
     date:
       jour && !Number.isNaN(jour.getTime())
-        ? new Intl.DateTimeFormat(locale, {
+        ? new Intl.DateTimeFormat(langueDesNombres(locale), {
             day: "numeric",
             month: "long",
             timeZone: "UTC",
@@ -211,7 +212,7 @@ export function gesteDeLaQuestion(
     return ouverte ? "proposition" : "abonnement";
   if (kind === "acces.monte" || kind === "acces.arrete" || parleDAbonnement(kind))
     return "abonnement";
-  if (kind === "mandat.propose") return ouverte ? "mandat" : null;
+  if (kind === "mandat.propose") return ouverte && !pourInformation(payload) ? "mandat" : null;
   return null;
 }
 
@@ -238,8 +239,33 @@ const ATTENDENT_UN_GESTE: ReadonlySet<string> = new Set([
   "abonnement.ferme",
 ]);
 
-export function attendUnGeste(n: { kind: string; readAt: string | null }): boolean {
-  return n.readAt === null && ATTENDENT_UN_GESTE.has(n.kind);
+/**
+ * Une demande faite À LA COMPTABILITÉ (rappeler ou supprimer une pièce envoyée) : la
+ * société l'a posée, la comptabilité y répond. Personne n'a de geste à faire ici. Celle
+ * d'un siège à son propriétaire (`chez`), elle, attend bien sa réponse.
+ */
+export function attendLaComptabilite(kind: string, payload: unknown): boolean {
+  return (
+    kind === "piece.demande" && (payload as { chez?: unknown } | null)?.chez !== "proprietaire"
+  );
+}
+
+/** La base le dit à qui lit une proposition sans pouvoir y répondre (`notif.centre`). */
+function pourInformation(payload: unknown): boolean {
+  return (payload as { information?: unknown } | null)?.information === true;
+}
+
+export function attendUnGeste(n: {
+  kind: string;
+  readAt: string | null;
+  payload: unknown;
+}): boolean {
+  return (
+    n.readAt === null &&
+    ATTENDENT_UN_GESTE.has(n.kind) &&
+    !pourInformation(n.payload) &&
+    !attendLaComptabilite(n.kind, n.payload)
+  );
 }
 
 /**

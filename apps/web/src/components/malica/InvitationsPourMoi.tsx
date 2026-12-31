@@ -19,6 +19,7 @@ import type { MessageKey } from "@/i18n";
 import { ouvrirLaSociete } from "@/lib/active-org";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 const ROLES: Record<string, MessageKey> = {
   expert: "cab.rail.role.expert",
@@ -108,9 +109,11 @@ export function InvitationsPourMoi({
     );
 
   const dateLisible = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "long", year: "numeric" }).format(
-      new Date(iso),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    }).format(new Date(iso));
   const roleLisible = (role: string) => {
     const cle = ROLES[role];
     return cle ? t(cle) : role;

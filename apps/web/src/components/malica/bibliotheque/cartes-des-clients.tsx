@@ -11,6 +11,7 @@
  */
 import { useI18n, type MessageKey } from "@/i18n";
 import { initialesDe } from "@/lib/initiales";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { ClientSummary } from "@malica/socle/ports/repositories";
 
 import type { ChiffresDeLaCarte, EtatDeLaCarte } from "./chiffres-des-cartes";
@@ -52,7 +53,7 @@ export function CarteDuClient({
   onOuvrir: () => void;
 }) {
   const { t, locale } = useI18n();
-  const nombre = (n: number) => n.toLocaleString(locale);
+  const nombre = (n: number) => n.toLocaleString(langueDesNombres(locale));
   const max = chiffres ? Math.max(1, ...chiffres.parMois) : 1;
   const etat = chiffres ? motDeLEtat(chiffres) : null;
   return (

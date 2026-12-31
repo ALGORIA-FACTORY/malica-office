@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import { Aide } from "@/components/malica/aide";
 import { useI18n } from "@/i18n";
 import { montant, montantASaisir, montantEtDevise } from "@/lib/lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { D } from "@malica/socle/domain/decimal";
 import type { PropositionDeReglement } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
@@ -63,7 +64,10 @@ export function RetenueDuReglement({
   const tvaDue = choisis.some((x) => x.base === "tva_due");
   // Le taux de TVA manque : rien ne se calcule, et le bouton attend.
   const tauxDeTvaManque = tvaDue && codeTva === "";
-  const enPourcent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
+  const enPourcent = new Intl.NumberFormat(langueDesNombres(locale), {
+    style: "percent",
+    maximumFractionDigits: 2,
+  });
   const deviseReglee = r.change?.devise ?? r.ecriture.devise;
   const lu = qualificationSaisie({
     codes,

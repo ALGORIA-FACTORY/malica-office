@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { MandatPropose } from "@malica/socle/ports/repositories";
 
 import { cleMonCabinet } from "@/hooks/use-mon-cabinet";
@@ -94,7 +95,9 @@ function MandatsProposes({
   if (liste.length === 0 && !message && !erreur) return null;
 
   const dateLisible = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "long" }).format(new Date(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), { day: "2-digit", month: "long" }).format(
+      new Date(iso),
+    );
 
   return (
     <section className="rg-rise mx-[22px] mb-3 border border-s-2 border-border border-s-marigold bg-card px-3.5 py-3">

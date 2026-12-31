@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # Les flux Maestro, un par un, sur l'émulateur de android-e2e.yml.
 #
-# Un flux qui échoue sur une ASSERTION échoue : il n'est pas rejoué. Seule
-# une déconnexion de l'émulateur (adb qui le perd, Maestro qui ne trouve plus
+# Un flux qui échoue sur une ASSERTION échoue : il n'est pas rejoué. Une
+# déconnexion de l'émulateur (adb qui le perd, Maestro qui ne trouve plus
 # d'appareil) donne droit à UN rejeu, après avoir attendu que l'appareil
 # revienne. L'émulateur qui disparaissait en plein flux (21 octobre 2026,
 # exécution 39565902966) emportait tous les flux suivants avec lui.
+#
+# Un flux FIGÉ n'a pas de verdict non plus : Maestro perd parfois sa liaison avec
+# l'appareil et attend sans fin, avant même la première étape. « arabe » a ainsi
+# tenu 36 minutes, jusqu'à la limite de la tâche, qui a emporté tous les verdicts
+# (exécution 52764566698, 30 décembre 2026). Chaque flux a donc une durée limite ;
+# passé ce délai il est arrêté et suit la règle de la déconnexion : UN rejeu. S'il
+# avait déjà dit une assertion fausse, il échoue, sans rejeu.
 #
 # Quand l'émulateur ne revient pas — son processus est mort (qemu en SIGSEGV,
 # exécution 42821890932, 10 novembre 2026) —, attendre ne sert à rien : la
@@ -21,10 +28,16 @@ set -u
 
 DECONNEXION="device 'emulator-[0-9]*' not found|Missing [0-9]+ device|Not enough devices connected|could not connect to TCP port|Unable to connect to adb daemon|device offline|no devices/emulators found|UNAVAILABLE: io exception"
 
+# Le flux le plus long mesuré tient en 100 secondes (envoi-application-fermee) :
+# trois fois ce temps, c'est un flux figé, pas un flux lent.
+LIMITE_D_UN_FLUX_S="${LIMITE_D_UN_FLUX_S:-300}"
+# Une commande adb rend la main aussitôt ; un appareil figé la retient sans fin.
+LIMITE_ADB_S=20
+
 appareil_pret() {
   timeout 120 adb wait-for-device || return 1
   for _ in $(seq 1 60); do
-    if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+    if [ "$(timeout "$LIMITE_ADB_S" adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
       return 0
     fi
     sleep 2
@@ -35,8 +48,8 @@ appareil_pret() {
 retrouver_appareil() {
   appareil_pret && return 0
   echo "L'émulateur ne répond plus : adb est relancé."
-  adb kill-server || true
-  adb start-server || true
+  timeout "$LIMITE_ADB_S" adb kill-server || true
+  timeout "$LIMITE_ADB_S" adb start-server || true
   appareil_pret
 }
 
@@ -45,9 +58,9 @@ retrouver_appareil() {
 # le dit pas, et l'émulateur disparaît avec la machine.
 etat_de_l_appareil() {
   echo "::group::${1} : l'appareil au moment de l'échec"
-  timeout 20 adb shell dumpsys connectivity 2>/dev/null | grep -m 5 "NetworkAgentInfo{" | cut -c1-600 || true
-  timeout 20 adb shell dumpsys jobscheduler "$APPLICATION" 2>/dev/null | head -80 || true
-  timeout 20 adb logcat -d -t 20000 2>/dev/null | grep -E "WM-|$APPLICATION" | tail -80 || true
+  timeout "$LIMITE_ADB_S" adb shell dumpsys connectivity 2>/dev/null | grep -m 5 "NetworkAgentInfo{" | cut -c1-600 || true
+  timeout "$LIMITE_ADB_S" adb shell dumpsys jobscheduler "$APPLICATION" 2>/dev/null | head -80 || true
+  timeout "$LIMITE_ADB_S" adb logcat -d -t 20000 2>/dev/null | grep -E "WM-|$APPLICATION" | tail -80 || true
   echo "::endgroup::"
 }
 
@@ -97,9 +110,9 @@ for flux in android/maestro/*.yaml; do
       echo "$nom" >> "$PERDU"
       break
     fi
-    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+    timeout "$LIMITE_ADB_S" adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
     journal="maestro-${nom}.log"
-    maestro test \
+    timeout --kill-after=15 "$LIMITE_D_UN_FLUX_S" maestro test \
       -e MALICA_EMAIL="$MALICA_EMAIL" -e MALICA_MOT_DE_PASSE="$MALICA_MOT_DE_PASSE" \
       --format junit --output "maestro-${nom}.xml" "$flux" 2>&1 | tee "$journal"
     code=${PIPESTATUS[0]}
@@ -109,14 +122,23 @@ for flux in android/maestro/*.yaml; do
       echo "$nom" >> "$REUSSIS"
       break
     fi
+    sans_verdict=""
     if grep -Eq "$DECONNEXION" "$journal"; then
+      sans_verdict="l'émulateur s'est déconnecté"
+    # 124 : arrêté à la limite ; 137 : il a fallu le tuer.
+    elif { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; } && ! grep -q "Assertion is false" "$journal"; then
+      sans_verdict="Maestro s'est figé plus de ${LIMITE_D_UN_FLUX_S} secondes"
+      raison_de_maestro "$nom"
+      etat_de_l_appareil "$nom"
+    fi
+    if [ -n "$sans_verdict" ]; then
       if [ "$essai" -eq 1 ]; then
-        echo "::warning::${nom} : l'émulateur s'est déconnecté pendant le flux ; un seul rejeu."
+        echo "::warning::${nom} : ${sans_verdict} pendant le flux ; un seul rejeu."
         free -m || true
         continue
       fi
-      # Deux déconnexions de suite : ce n'est pas un verdict sur le flux.
-      echo "::error::${nom} : l'émulateur s'est déconnecté deux fois."
+      # Deux fois de suite : ce n'est pas un verdict sur le flux.
+      echo "::error::${nom} : ${sans_verdict}, deux fois de suite."
       perdu="oui"
       echo "$nom" >> "$PERDU"
       break

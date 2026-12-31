@@ -11,6 +11,7 @@
  * dessin demande et que les données ne servent pas s'affiche « — », jamais inventé.
  */
 import { sensDuSolde } from "@/lib/sens-du-solde";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { CONVERSION_REFUSEE, EXTRAIT_EN_DEVISE } from "@malica/socle/engines/tva/des-extraits";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -28,7 +29,7 @@ import { currentPeriod, useTvaPeriod } from "@/hooks/use-tva";
 import { Aide } from "@/components/malica/aide";
 import { UneSocieteALaFois } from "@/components/malica/societes-a-la-ligne";
 import { useI18n } from "@/i18n";
-import { montant } from "@/lib/lisible";
+import { isoleEnLtr, montant } from "@/lib/lisible";
 import { moisDeLAdresse } from "@/lib/mois-de-l-adresse";
 import { office } from "@/verticals/malica-office/composition";
 import { useRevenir } from "@/hooks/use-revenir";
@@ -160,7 +161,7 @@ function PmeTva() {
 
   /** « Octobre 2026 » — un formatage de locale, pas un calcul. */
   const moisEtAnnee = (() => {
-    const rendu = new Intl.DateTimeFormat(locale, {
+    const rendu = new Intl.DateTimeFormat(langueDesNombres(locale), {
       month: "long",
       year: "numeric",
       timeZone: "UTC",
@@ -174,9 +175,10 @@ function PmeTva() {
    * sert à FORMATER, jamais à arithmétiser : la valeur reste celle du pack.
    */
   const pourcent = (taux: string) =>
-    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
-      Number(taux),
-    );
+    new Intl.NumberFormat(langueDesNombres(locale), {
+      style: "percent",
+      maximumFractionDigits: 2,
+    }).format(Number(taux));
 
   // Déposée, la déclaration donne le chiffre ; avant, le calcul du mois en est l'estimation.
   const deposees = useDeclarationsDeTva(pme.tenantId);
@@ -419,7 +421,7 @@ function PmeTva() {
                 <div>
                   <span className="l">
                     <u>{t("pme.tva.collectee")}</u>
-                    <b>{montant(duMois.collectee ?? tva.totals.collectee, locale)}</b>
+                    <b dir="ltr">{montant(duMois.collectee ?? tva.totals.collectee, locale)}</b>
                   </span>
                   <span className="b">
                     {Number(duMois.collectee ?? tva.totals.collectee) > 0 ? (
@@ -430,7 +432,7 @@ function PmeTva() {
                 <div>
                   <span className="l">
                     <u>{t("pme.tva.deductible")}</u>
-                    <b>{montant(duMois.deductible ?? tva.totals.deductible, locale)}</b>
+                    <b dir="ltr">{montant(duMois.deductible ?? tva.totals.deductible, locale)}</b>
                   </span>
                   <span className="b">
                     {Number(duMois.collectee ?? tva.totals.collectee) > 0 ? (
@@ -474,14 +476,16 @@ function PmeTva() {
                       {sens} {pourcent(seau.rate)}
                     </b>
                     <span>
-                      {t("cab.immo.base")} {montant(seau.base, locale)}
+                      {t("cab.immo.base")} {isoleEnLtr(montant(seau.base, locale))}
                       {cote === "deductible" && ligneDuSeau(seau.ligne)
                         ? ` · ${ligneDuSeau(seau.ligne)!.label}`
                         : null}
                     </span>
                   </span>
                   <span className="rt">
-                    <span className="vl">{montant(seau.vat, locale)}</span>
+                    <span className="vl" dir="ltr">
+                      {montant(seau.vat, locale)}
+                    </span>
                   </span>
                 </div>
               ))}
@@ -589,11 +593,13 @@ function PmeTva() {
                       <span className="bd">
                         <b>{l.label}</b>
                         <span>
-                          {t("cab.immo.base")} {montant(l.base, locale)}
+                          {t("cab.immo.base")} {isoleEnLtr(montant(l.base, locale))}
                         </span>
                       </span>
                       <span className="rt">
-                        <span className="vl">{montant(l.vat, locale)}</span>
+                        <span className="vl" dir="ltr">
+                          {montant(l.vat, locale)}
+                        </span>
                       </span>
                     </div>
                   ))}
@@ -660,7 +666,9 @@ function PmeTva() {
                         ) : null}
                       </span>
                       <span className="rt">
-                        <span className="vl">{montant(l.base, locale)}</span>
+                        <span className="vl" dir="ltr">
+                          {montant(l.base, locale)}
+                        </span>
                       </span>
                     </div>
                   ))}

@@ -146,7 +146,7 @@ describe("une pièce reçue aboutit à une proposition", { skip: !BASE_CONFIGURE
     { skip: !moteurDisponible() && "moteur du sudoku absent" },
     async () => {
       const piece = await deposer("lue");
-      const modele = lecteurs([() => complete("qwen-vl-ocr")]);
+      const modele = lecteurs([() => complete("google-ocr")]);
       await readPieceFlow(
         creerAppelLocal((t) => sousIdentite(dirigeant.id, t)),
         piece,

@@ -86,6 +86,8 @@ describe("un montant en lettres, en arabe", () => {
       majeures: 2958,
       mineures: 150,
     });
+    // « deux mille ET cent » : le duel est un millier fermé, « cent » ne le multiplie pas.
+    expect(lire("ألفان ومائة دينار")).toMatchObject({ majeures: 2100, mineures: null });
     expect(lire("ألف ومائتان وأربعة وثلاثون دينارا وخمسمائة مليم")).toMatchObject({
       majeures: 1234,
       mineures: 500,

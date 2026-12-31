@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { duDeLaPiece } from "@malica/socle/engines/reglements/etat";
 import { totalDesPaiements } from "@malica/socle/engines/reglements/total";
 import { useSoldeDeLaPiece } from "@/lib/use-solde-de-la-piece";
@@ -1124,9 +1125,10 @@ function PieceScreen() {
   const tvaParLaSomme = !totaux?.vat && tvaDuJugement?.origineDuTotal === "somme";
   /** « 7 % » : le taux du paramétrage, dans la langue de la personne. */
   const pourcent = (taux: string) =>
-    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
-      Number(taux),
-    );
+    new Intl.NumberFormat(langueDesNombres(locale), {
+      style: "percent",
+      maximumFractionDigits: 2,
+    }).format(Number(taux));
   /** Le taux d'une ligne de TVA, nommé ; le code lu quand le jugement ne le dit pas. */
   const tauxDeLaLigne = (i: number) => {
     const x = tvaDuJugement?.parTaux[i];
@@ -2124,9 +2126,9 @@ function PieceScreen() {
                 motif={motifNonLue}
                 dateLisible={
                   lectureRefusee
-                    ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(
-                        new Date(lectureRefusee.le),
-                      )
+                    ? new Intl.DateTimeFormat(langueDesNombres(locale), {
+                        dateStyle: "short",
+                      }).format(new Date(lectureRefusee.le))
                     : null
                 }
               />
@@ -2348,7 +2350,7 @@ function PieceScreen() {
     ? payload!.document_date!
     : null;
   const periode = dateDuDoc
-    ? new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit" }).format(
+    ? new Intl.DateTimeFormat(langueDesNombres(locale), { month: "short", year: "2-digit" }).format(
         new Date(dateDuDoc),
       )
     : null;

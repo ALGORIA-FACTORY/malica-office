@@ -145,7 +145,8 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
   activites: new Set(["relever"]),
   office: new Set(["derniersCours"]),
   // Le jeu d'essai sur base locale : ouvrir une offre sans paiement possible.
-  facturation: new Set(["ouvrirForfaitDEssai"]),
+  // La relecture d'un paiement par le serveur : elle ne regarde pas qui la demande.
+  facturation: new Set(["ouvrirForfaitDEssai", "verifierPourLeServeur"]),
   fabrique: new Set([
     "contexteDeDesignation",
     "enregistrerLecture",

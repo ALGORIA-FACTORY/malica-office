@@ -17,6 +17,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { Fleche } from "@/components/malica/fleche";
@@ -29,10 +30,11 @@ import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { finDuMois } from "@malica/socle/exercice";
 import { jourLocal, montant } from "@/lib/lisible";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
-import { cn } from "@/lib/utils";
+import { cn, laMoletteDefile } from "@/lib/utils";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
 import { office } from "@/verticals/malica-office/composition";
 import type {
@@ -108,16 +110,18 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
   });
 
   const dateLongue = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(`${iso}T00:00:00Z`));
   const moisLong = (ym: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
-      new Date(`${ym}-01T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${ym}-01T00:00:00Z`));
   const jours = (iso: string) =>
     Math.round(
       (new Date(`${iso}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / JOUR_MS,
@@ -222,7 +226,7 @@ export function HonorairesDeLaComptabilite({ vue }: { vue?: Onglet } = {}) {
               })
             : t("cab.hono.taux", {
                 mois: moisLong(mois),
-                taux: new Intl.NumberFormat(locale, {
+                taux: new Intl.NumberFormat(langueDesNombres(locale), {
                   style: "percent",
                   maximumFractionDigits: 1,
                 }).format(Number(s.tauxEncaissement)),
@@ -885,7 +889,7 @@ export function MandatDuClient({
     queryFn: () => office().honoraires.mandats(org.id),
   });
   const dateLongue = (iso: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -1140,6 +1144,7 @@ function FormulaireMandat({
               <span className="mt-1.5 flex items-center gap-1.5">
                 <input
                   type="number"
+                  onWheel={laMoletteDefile}
                   min={0}
                   max={365}
                   step={1}
@@ -1173,13 +1178,10 @@ function FormulaireMandat({
               <label className="block">
                 <span className={ETIQUETTE}>{t("cab.hono.forfait.montant")}</span>
                 <span className="mt-2 flex items-baseline gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.001"
+                  <ChampDecimal
                     required
-                    value={forfait}
-                    onChange={(e) => setForfait(e.target.value)}
+                    valeur={forfait}
+                    onChange={setForfait}
                     aria-label={t("cab.hono.forfait.montant")}
                     className={cn(CHAMP_NUM, "w-[190px] text-[20px]")}
                   />
@@ -1191,13 +1193,10 @@ function FormulaireMandat({
               <label className="block">
                 <span className={ETIQUETTE}>{t("cab.hono.temps.taux")}</span>
                 <span className="mt-2 flex items-baseline gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.001"
+                  <ChampDecimal
                     required
-                    value={tauxHoraire}
-                    onChange={(e) => setTauxHoraire(e.target.value)}
+                    valeur={tauxHoraire}
+                    onChange={setTauxHoraire}
                     aria-label={t("cab.hono.temps.taux")}
                     className={cn(CHAMP_NUM, "w-[190px] text-[20px]")}
                   />

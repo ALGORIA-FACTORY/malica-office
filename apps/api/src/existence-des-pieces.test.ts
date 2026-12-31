@@ -44,7 +44,6 @@ describe("D29 — l'existence d'une pièce ne se confirme pas", { skip: !BASE_CO
     // Aucun modèle n'est appelé par ce test : une lecture qui passerait la garde
     // échouerait sans clé plutôt que de coûter un appel.
     delete process.env["DEEPSEEK_API_KEY"];
-    delete process.env["QWEN_API_KEY"];
     const { app } = await import("./app.ts");
     const serveur = app.listen(0);
     await new Promise((r) => serveur.once("listening", r));

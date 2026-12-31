@@ -45,6 +45,7 @@ import {
 import { jourACompter } from "@/lib/echeances-par-jour";
 import { dateEnChiffres, echeanceEtPeriode, isoleEnLtr, jourLocal } from "@/lib/lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { Echeance } from "@malica/socle/ports/repositories";
 
 export const Route = createFileRoute("/_authenticated/cabinet/echeances")({
@@ -124,9 +125,11 @@ function CabinetEcheances() {
   const today = jourLocal(new Date());
   const jours = (iso: string) => joursEntre(today, iso);
   const dateCourte = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(`${iso}T00:00:00Z`));
 
   const rows = useMemo(() => {
     const nom = (id: string) => noms.get(id) ?? "";

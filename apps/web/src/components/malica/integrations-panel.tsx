@@ -20,6 +20,7 @@ import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useI18n, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { CleApi, CleApiCreee } from "@malica/socle/ports/repositories";
 
 /** Toute clé commence ainsi ; l'écran ne montre que ce qui suit, tronqué. */
@@ -98,9 +99,11 @@ export function IntegrationsEtApi() {
   };
 
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(
-      new Date(iso),
-    );
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(new Date(iso));
   const masquee = (k: CleApi) => `${PREFIXE_CLE}${k.prefixe}${MASQUE}${k.suffixe}`;
   const portees = (codes: string[]) =>
     codes.map((p) => (PORTEES[p] ? t(PORTEES[p]!) : p)).join(" · ");

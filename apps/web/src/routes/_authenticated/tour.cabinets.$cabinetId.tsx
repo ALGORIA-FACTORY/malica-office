@@ -32,6 +32,7 @@ import { montant } from "@/lib/lisible";
 import { ETAT_DE_FACTURE } from "@/lib/paiement";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 type Onglet = "abonnements" | "bibliotheque";
 
@@ -68,7 +69,7 @@ function UnCabinet() {
   );
   const onglet: Onglet = choix.onglet ?? "abonnements";
   const commeLeCabinet = choix.vue === "cabinet";
-  const n = new Intl.NumberFormat(locale);
+  const n = new Intl.NumberFormat(langueDesNombres(locale));
 
   const retour = (
     <Link
@@ -292,7 +293,7 @@ function Abonnements({ fiche }: { fiche: Fiche }) {
 /** La bibliothèque du cabinet, en nombres : par PME, ses documents et son dernier dépôt. */
 function Bibliotheque({ fiche }: { fiche: Fiche }) {
   const { t, locale } = useI18n();
-  const n = new Intl.NumberFormat(locale);
+  const n = new Intl.NumberFormat(langueDesNombres(locale));
   const total = fiche.pme.reduce((s, p) => s + p.documents, 0);
   if (fiche.pme.length === 0)
     return <Vide titre={t("tour.cabinet.sansPme.titre")} texte={t("tour.cabinet.sansPme.texte")} />;

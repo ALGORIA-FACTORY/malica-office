@@ -11,16 +11,15 @@ import { afterEach, describe, it } from "node:test";
 import { REGLES_DE_LECTURE_D_ESSAI } from "../../scan/referentiel-d-essai.ts";
 import { imageGrise, pdfDEssai, pleinePage } from "./pdf-d-essai.ts";
 import { porteDEnvoi } from "./envoi-externe.ts";
+import { googleDEssai } from "./lectures-d-essai.ts";
 import { runVisionRead } from "./vision.ts";
 
 const FETCH_D_ORIGINE = globalThis.fetch;
-const CLES = ["OCR_URL", "QWEN_API_KEY", "QWEN_BASE_URL"] as const;
-const AVANT = CLES.map((c) => [c, process.env[c]] as const);
+const AVANT = process.env["OCR_URL"];
 afterEach(() => {
   globalThis.fetch = FETCH_D_ORIGINE;
-  for (const [cle, valeur] of AVANT)
-    if (valeur === undefined) delete process.env[cle];
-    else process.env[cle] = valeur;
+  if (AVANT === undefined) delete process.env["OCR_URL"];
+  else process.env["OCR_URL"] = AVANT;
 });
 
 const cinqPages = pdfDEssai(
@@ -29,12 +28,12 @@ const cinqPages = pdfDEssai(
     images: { Im0: imageGrise() },
   })),
 );
-const ligneLue = (texte: string) =>
+const ligneLue = (texte: string, modele = "paddleocr-essai") =>
   new Response(
     `${JSON.stringify({
       vague: 2,
       lignes: [{ texte, boite: [0.1, 0.05, 0.6, 0.08], confiance: 0.98 }],
-      modele: "paddleocr-essai",
+      modele,
     })}\n`,
   );
 const page = () => ligneLue("FACTURE 12 total 60,500");
@@ -62,43 +61,42 @@ describe("la relecture sous les bornes de la grille", () => {
 
   it("porte l'identité du lecteur qui a relu", async () => {
     process.env["OCR_URL"] = "http://ocr:8000";
-    process.env["QWEN_BASE_URL"] = "http://qwen.essai";
-    let muet = false;
-    globalThis.fetch = (async (url: unknown) => {
-      if (String(url).startsWith("http://qwen.essai"))
-        return Response.json({
-          output: {
-            choices: [
-              {
-                message: {
-                  content: [
-                    {
-                      ocr_result: {
-                        processed_text: JSON.stringify([
-                          { text: "SOLDE 60,500", rotate_rect: [300, 100, 200, 20, 0] },
-                        ]),
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        });
-      return muet ? new Response(`${JSON.stringify({ vague: 2, lignes: [] })}\n`) : page();
-    }) as typeof fetch;
+    let relit = false;
+    globalThis.fetch = (async () =>
+      relit ? ligneLue("SOLDE 60,500", "paddleocr-relu") : page()) as typeof fetch;
     const lu = await lire({
       ...horsFacture,
       grilleHorsFacture: async () => {
-        // La première lecture est faite ; à la relecture, l'OCR ne voit plus rien.
-        muet = true;
-        process.env["QWEN_API_KEY"] = "cle-d-essai";
+        relit = true;
         return "releve_bancaire";
       },
     });
-    assert.equal(lu.lecteur, "vision");
     assert.ok(lu.tokens.some((t) => t.text === "SOLDE"));
-    assert.ok(!lu.readModel.includes("paddle"), lu.readModel);
+    assert.equal(lu.readModel, "paddleocr-relu");
+  });
+
+  it("muette, garde la première lecture, et n'envoie aucune page chez Google", async () => {
+    process.env["OCR_URL"] = "http://ocr:8000";
+    let muet = false;
+    globalThis.fetch = (async () =>
+      muet
+        ? new Response(`${JSON.stringify({ vague: 2, lignes: [] })}\n`)
+        : page()) as typeof fetch;
+    let parti = 0;
+    const lu = await lire({
+      ...horsFacture,
+      google: googleDEssai(async () => {
+        parti += 1;
+        return [];
+      }),
+      grilleHorsFacture: async () => {
+        muet = true;
+        return "releve_bancaire";
+      },
+    });
+    assert.equal(lu.lecteur, "paddle");
+    assert.ok(lu.tokens.some((t) => t.text === "60,500"));
+    assert.equal(parti, 0);
   });
 
   it("qui échoue laisse la première lecture en place", async () => {

@@ -10,6 +10,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { PmeDeLaTour } from "@malica/socle/ports/repositories";
 
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
@@ -103,7 +104,7 @@ function LesPmeDeLaTour() {
     [navigate],
   );
   const fermer = useCallback(() => changer({ pme: undefined }), [changer]);
-  const n = new Intl.NumberFormat(locale);
+  const n = new Intl.NumberFormat(langueDesNombres(locale));
   // Une liste jamais lue ne se compte pas : ni zéro, ni « aucune ».
   const echoue = clients.isError && !clients.data;
 

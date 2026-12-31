@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import { useI18n } from "@/i18n";
 import { casesDuMois, unJourParColonne } from "@/lib/calendrier-du-mois";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { moisDecale } from "@malica/socle/exercice";
 
 /** Un jour d'échéance, avec le ton que la liste lui donne. */
@@ -43,7 +44,7 @@ export function CalendrierDesEcheances({
   }
 
   const titre = (() => {
-    const rendu = new Intl.DateTimeFormat(locale, {
+    const rendu = new Intl.DateTimeFormat(langueDesNombres(locale), {
       month: "long",
       year: "numeric",
       timeZone: "UTC",
@@ -51,7 +52,7 @@ export function CalendrierDesEcheances({
     return rendu.charAt(0).toUpperCase() + rendu.slice(1);
   })();
   const nomDuJour = (iso: string, weekday: "narrow" | "long") =>
-    new Intl.DateTimeFormat(locale, { weekday, timeZone: "UTC" }).format(
+    new Intl.DateTimeFormat(langueDesNombres(locale), { weekday, timeZone: "UTC" }).format(
       new Date(`${iso}T00:00:00Z`),
     );
 

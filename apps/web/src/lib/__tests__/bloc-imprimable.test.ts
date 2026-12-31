@@ -107,6 +107,29 @@ describe("un bloc, mis à plat pour l'impression", () => {
     });
   });
 
+  it("la simulation : les valeurs de la personne, puis chaque situation avec son total", () => {
+    const somme = { formule: "prix", valeur: "9,000" };
+    const b: BlocDeReponse = {
+      ...tete,
+      type: "simulation",
+      unite: "TND",
+      decimales: 3,
+      variables: [{ id: "prix", libelle: "Prix", unite: "TND", valeur: "9" }],
+      cas: [
+        {
+          libelle: "Au comptant",
+          parts: [{ ...somme, libelle: "Au vendeur", part: 1 }],
+          total: { ...somme, libelle: "Coût" },
+        },
+      ],
+    };
+    expect(blocImprimable(b).lignes).toEqual([
+      ["Prix", "", "9 TND"],
+      ["Au comptant", "Au vendeur", "9,000 TND"],
+      ["Au comptant", "Coût", "9,000 TND"],
+    ]);
+  });
+
   it("la carte : une ligne par société, un tiret pour un mois sans valeur, le total en dernière colonne", () => {
     const b: BlocDeReponse = {
       ...tete,

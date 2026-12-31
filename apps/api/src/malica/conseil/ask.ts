@@ -611,24 +611,14 @@ export async function askMalica(
         doute: lu.doute,
         canal: "conversation",
         theme: lu.theme,
+        domaine: lu.domaine,
         langue: input.locale,
         statut: "en_attente",
       },
     ]);
-  /*
-   * Annoncée, la réponse dit qu'elle part chez le comptable. Le dépôt suit le
-   * rangement au fil (la file relie l'avis à la question rangée) : s'il échoue,
-   * l'appel échoue, comme pour une réponse retenue.
-   */
-  const annonce = aRelire && !retenue ? texte(input.locale, "pme.conseil.aConfirmer") : null;
-
-  const reponseRendue = retenue
-    ? texte(input.locale, "pme.conseil.relecture")
-    : annonce
-      ? `${lu.reponse}\n\n${annonce}`
-      : arbitrable && !cabinet
-        ? `${lu.reponse}\n\n${texte(input.locale, "pme.conseil.sansCabinet")}`
-        : lu.reponse;
+  // Annoncée, la réponse part telle quelle, et une copie entre dans la file du cabinet. Le dépôt suit
+  // le rangement au fil : s'il échoue, l'appel échoue, comme pour une réponse retenue.
+  const reponseRendue = retenue ? texte(input.locale, "pme.conseil.relecture") : lu.reponse;
 
   // La réponse, telle qu'elle sera rangée ET rendue : contrôlée d'abord, si
   // l'appelant le demande. Le fil ne garde jamais ce que l'écran n'a pas vu.
@@ -648,6 +638,7 @@ export async function askMalica(
       tokensIn: result.tokensIn,
       tokensOut: result.tokensOut,
       latencyMs: result.latencyMs,
+      domaine: lu.domaine,
       clients: clientsDuFil(remis),
     },
   ]);

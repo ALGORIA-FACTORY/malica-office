@@ -13,9 +13,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 
-import { ALERTE, BOUTON, CARTE, CHAMP, TEXTE, TITRE, OU, useRetour } from "./commun";
+import {
+  ALERTE,
+  BOUTON,
+  CARTE,
+  CHAMP,
+  SECONDAIRE,
+  TEXTE,
+  TITRE,
+  OU,
+  dateLisible,
+  useRetour,
+} from "./commun";
 
 /** Le préfixe des clés de messages d'un écran. */
 type Prefixe = "tour.assistant" | "tour.conseilCite";
@@ -40,7 +51,14 @@ export type Messages<P extends Prefixe> = { readonly [L in Libelle]: `${P}.${L}`
 
 /** Ce que la base rend d'un écran à consigne et à modèles. */
 interface EtatDesModeles<R> {
-  consignes: Array<{ texte: string; decide_le: string }>;
+  /** `partie` : pour une consigne faite de plusieurs textes, chacun versionné à part. */
+  consignes: Array<{
+    id: string;
+    partie?: string;
+    texte: string;
+    motif: string;
+    decide_le: string;
+  }>;
   reglage: R | null;
   modeles: string[];
   mois: { appels: number; cout: number };
@@ -76,43 +94,53 @@ interface Ecran<R> {
   lire: () => Promise<EtatDesModeles<R> | null>;
 }
 
-/** La consigne d'un écran — le prompt système, versionné en base (R10). */
+/**
+ * La consigne d'un écran — le prompt système, versionné en base (R10).
+ *
+ * Faite de plusieurs parties, elle s'ouvre par onglets, dans l'ordre que rend la base ; un texte
+ * commencé dans un onglet y reste quand on en regarde un autre. Une version précédente se reprend
+ * d'un geste : son texte revient dans le champ, et se publie comme une version nouvelle.
+ */
 export function LaConsigne<R>({
   messages,
   cle,
   lire,
   publier: envoyer,
   lignes,
+  parties,
 }: Ecran<R> & {
-  publier: (texte: string, motif: string) => Promise<unknown>;
+  publier: (texte: string, motif: string, partie: string) => Promise<unknown>;
   lignes: number;
+  /** Le nom de chaque partie, à l'écran. */
+  parties?: Readonly<Record<string, MessageKey>>;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const qc = useQueryClient();
   const { retour, setRetour, echec, classe, role } = useRetour();
   const etat = useQuery({ queryKey: cle, queryFn: lire });
-  const enVigueur = etat.data?.consignes[0] ?? null;
-  const [texte, setTexte] = useState("");
+  const toutes = etat.data?.consignes ?? [];
+  const onglets = [...new Set(toutes.map((c) => c.partie ?? ""))];
+  const [choisie, setChoisie] = useState<string | null>(null);
+  const partie = choisie ?? onglets[0] ?? "";
+  const versions = toutes.filter((c) => (c.partie ?? "") === partie);
+  const enVigueur = versions[0] ?? null;
+  /** Ce qui est écrit et pas encore publié, par partie. */
+  const [brouillons, setBrouillons] = useState<Record<string, string>>({});
+  const texte = brouillons[partie] ?? enVigueur?.texte ?? "";
+  const setTexte = (nouveau: string) => setBrouillons((b) => ({ ...b, [partie]: nouveau }));
   const [motif, setMotif] = useState("");
 
-  useEffect(() => {
-    if (enVigueur) setTexte(enVigueur.texte);
-  }, [enVigueur]);
-
   const publier = useMutation({
-    mutationFn: () => envoyer(texte, motif),
+    mutationFn: () => envoyer(texte, motif, partie),
     onSuccess: async () => {
       setRetour(t("tour.fait"));
       setMotif("");
       await qc.invalidateQueries({ queryKey: cle });
+      setBrouillons(({ [partie]: _publie, ...reste }) => reste);
     },
     onError: echec,
   });
 
-  const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(
-      new Date(iso),
-    );
   const assezLongue = texte.trim().length >= 200;
 
   return (
@@ -120,11 +148,34 @@ export function LaConsigne<R>({
       <h2 className={TITRE}>{t(messages["consigne"])}</h2>
       <p className={TEXTE}>{t(messages["consigne.aide"])}</p>
       <LectureEnEchec lectures={[etat]} ou={`${OU}/consigne-et-modeles`} />
+      {onglets.length > 1 ? (
+        <div role="tablist" aria-label={t(messages["consigne"])} className="flex flex-wrap gap-1.5">
+          {onglets.map((o) => {
+            const nom = parties?.[o];
+            return (
+              <button
+                key={o}
+                type="button"
+                role="tab"
+                aria-selected={o === partie}
+                className={`${SECONDAIRE} aria-selected:bg-foreground aria-selected:text-background`}
+                onClick={() => {
+                  setChoisie(o);
+                  setMotif("");
+                  setRetour(null);
+                }}
+              >
+                {nom ? t(nom) : o}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {enVigueur ? (
         <p className={TEXTE}>
           {t(messages["consigne.enVigueur"], {
-            date: date(enVigueur.decide_le),
-            versions: String(etat.data?.consignes.length ?? 0),
+            date: dateLisible(enVigueur.decide_le, true),
+            versions: String(versions.length),
           })}
         </p>
       ) : null}
@@ -166,6 +217,27 @@ export function LaConsigne<R>({
         <p className={classe} role={role}>
           {retour}
         </p>
+      ) : null}
+      {versions.length > 1 ? (
+        <details>
+          <summary className={`${TEXTE} cursor-pointer`}>{t("tour.consigne.precedentes")}</summary>
+          <ul className="mt-2 divide-y divide-border">
+            {versions.slice(1).map((v) => (
+              <li key={v.id} className="flex items-center justify-between gap-3 py-2">
+                <span className={`${TEXTE} min-w-0`}>
+                  <bdi>{dateLisible(v.decide_le, true)}</bdi> · <span dir="auto">{v.motif}</span>
+                </span>
+                <button
+                  type="button"
+                  className={`${SECONDAIRE} shrink-0`}
+                  onClick={() => setTexte(v.texte)}
+                >
+                  {t("tour.consigne.reprendre")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
     </div>
   );

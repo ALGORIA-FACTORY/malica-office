@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { refusDeSaisie, saisieDecimale } from "../saisie-decimale.ts";
+import { refusDeSaisie, saisieDecimale, saisieSignee } from "../saisie-decimale.ts";
 
 describe("saisie d'un montant", () => {
   it("relit les espaces de milliers, quelles qu'elles soient", () => {
@@ -38,6 +38,16 @@ describe("saisie d'un montant", () => {
     expect(saisieDecimale("12,5,0")).toBeNull();
     expect(saisieDecimale("-5")).toBeNull();
     expect(saisieDecimale("abc")).toBeNull();
+  });
+});
+
+describe("saisie d'un montant qui peut être négatif", () => {
+  it("garde le signe, écrit d'un tiret ou d'un vrai moins", () => {
+    expect(saisieSignee("-190,000")).toBe("-190.000");
+    expect(saisieSignee(" − 1 234,5")).toBe("-1234.5");
+    expect(saisieSignee("190")).toBe("190");
+    expect(saisieSignee("--5")).toBeNull();
+    expect(saisieSignee("-")).toBeNull();
   });
 });
 

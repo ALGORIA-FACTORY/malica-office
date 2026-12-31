@@ -4,6 +4,7 @@ import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { montant } from "@/lib/lisible";
 import { CHIFFRES_PV, sourceDuChiffre } from "@/lib/pv-chiffres";
 import { office } from "@/verticals/malica-office/composition";
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 
 /** Les livrables déjà publiés, jamais une copie d'un brouillon du cabinet. */
 export function LivrablesRecus({ tenantId }: { tenantId: string }) {
@@ -18,7 +19,10 @@ export function LivrablesRecus({ tenantId }: { tenantId: string }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pv-client", tenantId] }),
   });
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
+    new Intl.DateTimeFormat(langueDesNombres(locale), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }).format(new Date(iso));
   if (docs.isPending)
     return (
       <p role="status" className="regle">

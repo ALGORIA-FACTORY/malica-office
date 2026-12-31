@@ -5,6 +5,7 @@
  * pris, la comptabilité confirme les montants déposés avec le PDF. Le calcul est celui de tous les
  * écrans (`tvaDesExtraits`) ; les règles et les écritures sont en base (`public.tva_*`).
  */
+import { ExtractV1 } from "@malica/socle/contracts/extract.v1";
 import { sum, toFixedStr } from "@malica/socle/domain/decimal";
 import {
   HORS_DU_CALCUL,
@@ -17,6 +18,7 @@ import type {
   MontantsDeTva,
   TvaADeclarer,
   TvaDeLaPiece,
+  TvaReprise,
 } from "@malica/socle/ports/repositories";
 
 import type { Requete } from "../db.ts";
@@ -75,13 +77,16 @@ export async function tvaADeclarer(
     [tenantId, periode, factures],
   );
   const dedans = new Set(prises.map((p) => p.id));
-  const calcul = tvaDesExtraits({
+  const bareme = {
     period: periode,
     currency: { code: societe.currency, decimals: societe.exposant },
     taux: await referentiel.taxRates(db, pack.id, societe.jurisdiction, "fr", true),
     declaration: await referentiel.declarationTva(db, pack.id, tenantId, fin),
-    rows: extraits.filter((l) => l.tvaRetenue || l.sansPiece || dedans.has(l.pieceId)),
-  });
+  };
+  const calculer = (rows: readonly LigneDeLaTva[]) => tvaDesExtraits({ ...bareme, rows });
+  const calcul = calculer(
+    extraits.filter((l) => l.tvaRetenue || l.sansPiece || dedans.has(l.pieceId)),
+  );
   const idsRefuses = (motifs: readonly string[] | null) =>
     new Set(
       calcul.refused.flatMap((r) =>
@@ -130,6 +135,26 @@ export async function tvaADeclarer(
        from app.tva_a_cocher($1, $2)`,
     [tenantId, periode],
   );
+  const reprises = [...new Set(extraits.flatMap((l) => (l.reprise ? [l.pieceId] : [])))].flatMap(
+    (pieceId): TvaReprise[] => {
+      const lignes = extraits.filter((l) => l.pieceId === pieceId && !l.tvaRetenue);
+      const lu = ExtractV1.safeParse(lignes[0]!.extract);
+      if (ecartees.has(pieceId) || !lu.success) return [];
+      const sens = lu.data.document_kind === "facture_vente" ? "collectee" : "deductible";
+      const montant = calculer(lignes).totals[sens];
+      return Number(montant) === 0
+        ? []
+        : [
+            {
+              pieceId,
+              libelle: lu.data.issuer ?? "",
+              jour: lu.data.document_date ?? "",
+              sens,
+              montant,
+            },
+          ];
+    },
+  );
   return {
     periode,
     devise: societe.currency,
@@ -155,6 +180,7 @@ export async function tvaADeclarer(
       montant: p.montant,
     })),
     sansPiece,
+    reprises,
   };
 }
 

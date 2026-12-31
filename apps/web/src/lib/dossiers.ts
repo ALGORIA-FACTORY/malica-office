@@ -12,6 +12,7 @@
  * Tout vient du référentiel (`ref.dossiers`, `ref.document_types.dossier`) :
  * ces fonctions ne connaissent aucun code de dossier.
  */
+import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import type { PieceLue } from "@malica/socle/ports/repositories";
 
 import { moisLocal } from "@/lib/lisible";
@@ -268,7 +269,7 @@ export function tuileDuDossier(
   const periodes = [...new Set(pieces.map((p) => cle(p.mois)))];
   const nom = (p: string, avecAnnee: boolean) => {
     if (annuel) return p;
-    const mois = new Intl.DateTimeFormat(locale, {
+    const mois = new Intl.DateTimeFormat(langueDesNombres(locale), {
       month: abrege && periodes.length > 1 ? "short" : "long",
       timeZone: "UTC",
     }).format(new Date(`${p}-01T00:00:00Z`));

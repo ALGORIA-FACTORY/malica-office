@@ -19,13 +19,11 @@ import { readPieceFlow, relireSousLeTypeChoisi } from "./read-flow.ts";
 import { runVisionRead, type VisionSelection } from "./vision.ts";
 
 const FETCH_D_ORIGINE = globalThis.fetch;
-const CLES = ["OCR_URL", "QWEN_API_KEY", "QWEN_BASE_URL"] as const;
-const AVANT = CLES.map((c) => [c, process.env[c]] as const);
+const AVANT = process.env["OCR_URL"];
 afterEach(() => {
   globalThis.fetch = FETCH_D_ORIGINE;
-  for (const [cle, valeur] of AVANT)
-    if (valeur === undefined) delete process.env[cle];
-    else process.env[cle] = valeur;
+  if (AVANT === undefined) delete process.env["OCR_URL"];
+  else process.env["OCR_URL"] = AVANT;
 });
 
 const cinqPages = pdfDEssai(

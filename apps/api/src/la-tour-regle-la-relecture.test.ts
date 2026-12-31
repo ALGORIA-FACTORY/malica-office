@@ -69,6 +69,42 @@ describe("the tower sets the review mode of the assistant", { skip: !ADMIN }, ()
     await pool?.end();
   });
 
+  it("the tower sets how many rules of law one answer may read, within bounds", async () => {
+    await aBlanc(async (db, m) => {
+      const enVigueur = async () => {
+        await sous(db, m.operateur, true);
+        return (await configuration(db))["reglage"] as Record<string, unknown>;
+      };
+      const avant = await enVigueur();
+      const regler = (conseilsMax: number) =>
+        tour.reglerAssistant(
+          db,
+          {
+            modeleCourant: String(avant["modele_courant"]),
+            modeleDifficile: String(avant["modele_difficile"]),
+            longueurDifficile: Number(avant["longueur_difficile"]),
+            motsDifficiles: avant["mots_difficiles"] as string[],
+            effortCourant: String(avant["effort_courant"]),
+            effortDifficile: String(avant["effort_difficile"]),
+            reflexionCourant: String(avant["reflexion_courant"]),
+            reflexionDifficile: String(avant["reflexion_difficile"]),
+            iterationsMax: Number(avant["iterations_max"]),
+            sortieMaxJetons: Number(avant["sortie_max_jetons"]),
+            toursTransmis: Number(avant["tours_transmis"]),
+            conseilsMax,
+          },
+          "essai",
+        );
+      await sous(db, m.operateur);
+      await regler(6);
+      const apres = await enVigueur();
+      assert.notEqual(apres["id"], avant["id"]);
+      assert.equal(apres["conseils_max"], 6);
+      await sous(db, m.operateur);
+      await assert.rejects(regler(9), /refus\.assistant\.saisie/);
+    });
+  });
+
   it("the delivered default announces the review and marks a figure from memory", async () => {
     await aBlanc(async (db, m) => {
       await sous(db, m.operateur);

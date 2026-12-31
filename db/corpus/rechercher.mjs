@@ -152,7 +152,7 @@ async function main() {
               s.libelle as nature, s.autorite,
               array_to_string(s.opposable_a, ', ') as opposable_a,
               d.jort_reference, d.extraction_confiance,
-              c.ordinal, c.langue, c.texte, c.recherche, c.embedding,
+              c.ordinal, c.langue, c.texte, c.recherche, c.recherche_ar, c.embedding,
               -- « consolide » sert l'affichage : une edition consolidee de la
               -- DGELF ne porte pas de reference au Journal Officiel, et c'est
               -- normal — ce n'est pas un numero du journal.
@@ -198,9 +198,9 @@ async function main() {
        --   identite   80,0 %  ->  100,0 %
        --   objet      60,0 %  ->   85,0 %
        select websearch_to_tsquery('french', $6) as et_fr,
-              websearch_to_tsquery('simple', $6) as et_simple,
+              websearch_to_tsquery('simple', legal.squelette_ar($6)) as et_simple,
               replace(websearch_to_tsquery('french', $6)::text, ' & ', ' | ')::tsquery as ou_fr,
-              replace(websearch_to_tsquery('simple', $6)::text, ' & ', ' | ')::tsquery as ou_simple
+              replace(websearch_to_tsquery('simple', legal.squelette_ar($6))::text, ' & ', ' | ')::tsquery as ou_simple
      ),
      par_le_sens as (
        select chunk_id,
@@ -214,18 +214,20 @@ async function main() {
      -- « simple » se contente de decouper — c'est ce qu'il faut pour l'arabe.
      stricts as (
        select r.chunk_id,
-              ts_rank_cd('{0.1, 0.2, 0.4, 1.0}'::float4[], r.recherche,
+              ts_rank_cd('{0.1, 0.2, 0.4, 1.0}'::float4[], case when r.langue = 'ar' then r.recherche_ar else r.recherche end,
                          case when r.langue = 'ar' then m.et_simple else m.et_fr end) as poids
          from retenus r, mots m
-        where r.recherche @@ (case when r.langue = 'ar' then m.et_simple else m.et_fr end)
+        where (r.langue = 'ar' and r.recherche_ar @@ m.et_simple)
+           or (r.langue <> 'ar' and r.recherche @@ m.et_fr)
         order by poids desc limit $7
      ),
      larges as (
        select r.chunk_id,
-              ts_rank_cd('{0.4, 0.5, 0.7, 1.0}'::float4[], r.recherche,
+              ts_rank_cd('{0.4, 0.5, 0.7, 1.0}'::float4[], case when r.langue = 'ar' then r.recherche_ar else r.recherche end,
                          case when r.langue = 'ar' then m.ou_simple else m.ou_fr end) as poids
          from retenus r, mots m
-        where r.recherche @@ (case when r.langue = 'ar' then m.ou_simple else m.ou_fr end)
+        where (r.langue = 'ar' and r.recherche_ar @@ m.ou_simple)
+           or (r.langue <> 'ar' and r.recherche @@ m.ou_fr)
         order by poids desc limit $7
      ),
      par_les_mots as (

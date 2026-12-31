@@ -26,7 +26,6 @@ import {
   ROLE_GENERATION,
   ROLE_RECETTE,
   ROLE_SUDOKU,
-  modeleOcr,
 } from "./modeles.ts";
 
 const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_SECRET"]);
@@ -35,7 +34,6 @@ const BASE_CONFIGUREE = Boolean(process.env["DATABASE_URL"] && process.env["JWT_
 const ATTENDUS: Array<{ modele: string; role: string; quoi: string }> = [
   { modele: DEEPSEEK_MODELS.reasoner, role: "reasoner", quoi: "le raisonneur qui désigne" },
   { modele: DEEPSEEK_MODELS.chat, role: "chat", quoi: "la voix de Malica" },
-  { modele: modeleOcr(), role: "vision", quoi: "l'œil qui relève" },
   /*
    * L'interprète déterministe de la fabrique de lecteurs. Il ne coûte rien,
    * et c'est justement pour cela qu'il lui faut une ligne : sans tarif,
@@ -60,7 +58,7 @@ const ATTENDUS: Array<{ modele: string; role: string; quoi: string }> = [
 /**
  * Les écarts acceptés — chacun daté, motivé, et destiné à disparaître.
  *
- * Vide depuis le 4 octobre 2026. D31 y figurait : le prix de Qwen-VL-OCR
+ * Vide depuis le 4 octobre 2026. D31 y figurait : le prix de l'œil d'alors
  * n'avait jamais été relevé chez le fournisseur, et R11 interdisait de
  * l'inventer. Il l'a été, `20261004120000_le_prix_de_l_oeil.sql` l'inscrit, et
  * la dispense est tombée d'elle-même — c'est le deuxième test ci-dessous qui
@@ -116,7 +114,7 @@ describe("les modèles du code et la table des tarifs", { skip: !BASE_CONFIGUREE
      * `public.agents_run_log` cherche `where model = p_model and role = p_role`,
      * puis `order by effective_from desc limit 1`. Deux modèles distincts
      * peuvent donc parfaitement servir le même rôle en même temps — `pdf-text`
-     * et `qwen-vl-ocr-2025-11-20` le font pour la vision, l'un quand le PDF
+     * et Google (`pretrained-ocr-…`) le font pour la vision, l'un quand le PDF
      * porte sa couche de texte, l'autre sinon.
      *
      * Deux erreurs successives ont mené ici, et elles valent d'être dites.

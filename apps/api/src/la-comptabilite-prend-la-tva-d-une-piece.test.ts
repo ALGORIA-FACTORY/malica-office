@@ -9,15 +9,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
-import type {
-  DeclarationDeTva,
-  Echeance,
-  TvaADeclarer,
-  TvaDeLaPiece,
-} from "@malica/socle/ports/repositories";
+import type { TvaADeclarer } from "@malica/socle/ports/repositories";
 
 import type { Utilisateur } from "./auth.ts";
-import { sousIdentite, sousIdentiteDuServeur } from "./db.ts";
+import { compteDEssai } from "./compte-d-essai.ts";
+import { sousIdentite } from "./db.ts";
+import { suivreLesDeclarations } from "./declarations-d-essai.ts";
 import { AVANT, BASE_CONFIGUREE, FACTURE, ouvrirLesDossiersATva } from "./dossier-a-tva-d-essai.ts";
 import { creerAppelLocal } from "./malica/appel-local.ts";
 import { executerOutil } from "./malica/assistant/outils.ts";
@@ -35,58 +32,7 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
   /** Un dossier dont les deux derniers mois de TVA sont au calendrier. */
   const monter = async () => {
     const s = await essais.monter();
-    const { admin, rpc } = essais;
-    const { rows } = await admin.query<{ code: string }>(
-      `select code from ref.fiscal_obligations
-        where jurisdiction = 'TN' and exige_assujettissement_tva and document_type is not null
-        order by code limit 1`,
-    );
-    for (const mois of [M1, M2])
-      await admin.query(
-        `insert into schedule.echeances (tenant_id, kind, label, period, due_date, pack_version_id)
-         values ($1, $2, 'TVA', $3,
-                 (to_date($3 || '-20', 'YYYY-MM-DD') + interval '1 month')::date, $4)
-         on conflict do nothing`,
-        [s.pme, rows[0]!.code, mois, essais.packId],
-      );
-    const caseDe = (id: string, qui: Utilisateur = s.expert) =>
-      rpc(qui, "office.tvaDeLaPiece", id) as Promise<TvaDeLaPiece | null>;
-    const prendre = (id: string, mois: string | null, qui: Utilisateur = s.expert) =>
-      rpc(qui, "office.prendreDansLaDeclaration", id, mois);
-    const aDeclarer = (mois: string) =>
-      rpc(s.expert, "office.tvaADeclarer", s.pme, mois) as Promise<TvaADeclarer>;
-    const registre = (qui: Utilisateur = s.dirigeant) =>
-      rpc(qui, "office.declarationsDeTva", s.pme) as Promise<DeclarationDeTva[]>;
-    const echeance = async (mois: string) =>
-      ((await rpc(s.expert, "collab.echeances", [s.pme])) as Echeance[]).find(
-        (e) => e.estTva && e.period === mois,
-      )!;
-    /** Le dépôt et son PDF ; `tva` corrige les montants proposés par le calcul. */
-    const declarer = async (mois: string, tva: Record<string, unknown> | null = {}) => {
-      const c = await aDeclarer(mois);
-      const { pieceId } = (await rpc(s.expert, "collab.deposerDocument", {
-        clientId: s.pme,
-        type: "declaration_impot",
-        echeanceId: (await echeance(mois)).id,
-        visible: true,
-        idempotencyKey: randomUUID(),
-        tva: tva && {
-          collectee: c.collectee,
-          deductible: c.deductible,
-          credit: c.credit ?? "0",
-          deposeeLe: JOUR_D_ESSAI,
-          ...tva,
-        },
-      })) as { pieceId: string };
-      return pieceId;
-    };
-    const sceller = (piece: string) =>
-      sousIdentiteDuServeur(s.expert.id, (db) =>
-        db.query("select public.capture_sceller_empreinte($1, $2)", [
-          piece,
-          piece.replaceAll("-", "").padEnd(64, "0"),
-        ]),
-      );
+    const declarations = await suivreLesDeclarations(essais, s, [M1, M2]);
     const inscrite = async (sens: "facture_achat" | "facture_vente", jour?: string) => {
       const id = await s.piece(sens, "Ramettes de papier", jour);
       await s.valider(id);
@@ -118,14 +64,8 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     };
     return {
       ...s,
+      ...declarations,
       outil,
-      caseDe,
-      prendre,
-      aDeclarer,
-      registre,
-      echeance,
-      declarer,
-      sceller,
       inscrite,
     };
   };
@@ -370,5 +310,56 @@ describe("la comptabilité prend la TVA d'une pièce", { skip: !BASE_CONFIGUREE 
     assert.equal(await s.caseDe(achat), null);
     const c = await s.aDeclarer(M1);
     assert.deepEqual([c.pieces, c.aCocher], [[achat], []]);
+  });
+
+  it("chacun lit dans la TVA du mois les pièces qu'il lit, et le total suit son droit", async () => {
+    const s = await monter();
+    const { admin, rpc } = essais;
+    const declaree = await s.inscrite("facture_achat", AVANT.le);
+    await s.prendre(declaree, M1);
+    await s.sceller(await s.declarer(M1));
+    const attend = await s.inscrite("facture_achat");
+    const sami = await compteDEssai(`tva-${randomUUID()}@essai.local`, "MotDePasseTresLong2026!");
+    assert.ok(sami);
+    // Le nombre de places de l'offre n'est pas l'objet : la ligne se pose sans ses déclencheurs.
+    const c = await admin.connect();
+    try {
+      await c.query("begin");
+      await c.query("set local session_replication_role = replica");
+      await c.query(
+        "insert into identity.memberships (tenant_id, user_id, role) values ($1, $2, 'collaborateur')",
+        [s.pme, sami.id],
+      );
+      await c.query("commit");
+    } finally {
+      c.release();
+    }
+    const vu = async (qui: Utilisateur) => {
+      const calcul = (await rpc(qui, "office.tvaADeclarer", s.pme, M2)) as TvaADeclarer;
+      const { rows } = await sousIdentite(qui.id, (db) =>
+        db.query<{ id: string }>(
+          "select piece_id as id from app.tva_hors_du_calcul($1, $2, '{}', $3::uuid[])",
+          [s.pme, M2, [attend]],
+        ),
+      );
+      return [calcul.aCocher.map((x) => x.pieceId), rows.map((x) => x.id), calcul.credit];
+    };
+    const entier = await vu(s.dirigeant);
+    assert.deepEqual(entier.slice(0, 2), [[attend], [attend]]);
+    assert.ok(Number(entier[2]) > 0, "le crédit du mois déposé se reporte");
+    assert.deepEqual(await vu(s.expert), entier);
+    assert.deepEqual(await vu(sami), [[], [], null]);
+
+    // Sa pièce à lui : il la lit, ici comme ailleurs.
+    await admin.query("alter table capture.pieces disable trigger user");
+    try {
+      await admin.query("update capture.pieces set created_by = $2 where id = $1", [
+        attend,
+        sami.id,
+      ]);
+    } finally {
+      await admin.query("alter table capture.pieces enable trigger user");
+    }
+    assert.deepEqual(await vu(sami), [[attend], [attend], null]);
   });
 });

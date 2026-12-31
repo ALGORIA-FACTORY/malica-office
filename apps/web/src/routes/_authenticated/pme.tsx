@@ -46,7 +46,7 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { libelleHorsArbre } from "@/i18n/dictionnaires";
 import { LIBELLE_DE_RUBRIQUE, lettreDuRaccourci, rubriqueDuChemin } from "@/lib/coque-du-bureau";
 import { licenceOuverte, licenceResiliee } from "@/lib/etat-de-la-licence";
-import { nombre, ouverturesDuForfait } from "@/lib/forfait";
+import { nombre, offreServie, ouverturesDuForfait } from "@/lib/forfait";
 import { roleLisible } from "@/lib/role-lisible";
 import { visibiliteALaCapture } from "@/lib/visibilite-a-la-capture";
 import {
@@ -66,6 +66,7 @@ import { etiqueterLeDossier } from "@/lib/telemetrie";
 import { clePiecesLues } from "@/hooks/use-pieces-lues";
 import { attendUnGeste, seMontreIci } from "@/lib/libelle-de-notification";
 import { useMonCabinet } from "@/hooks/use-mon-cabinet";
+import { useSocieteDeLAdresse } from "@/hooks/use-societe-de-l-adresse";
 import { useCoteDuPlus } from "@/hooks/use-cote-du-plus";
 import { useDossiers } from "@/hooks/use-dossiers";
 import { lireLotDeCapture, suiteDuPassage } from "@/lib/lot-de-capture";
@@ -241,6 +242,9 @@ function PmeLayout() {
     writeActiveOrgId(id);
     qc.invalidateQueries();
   }
+
+  // Un avis touché ouvre sa pièce dans SA société.
+  useSocieteDeLAdresse(orgsQuery.isSuccess ? pmeOrgs.map((o) => o.id) : null, afficherSociete);
 
   const entitiesQuery = useQuery({
     queryKey: ["entities", org?.id],
@@ -819,7 +823,8 @@ function PmeLayout() {
   // Les lectures du mois, comptées comme l'accueil et les Réglages : restantes sur le droit.
   const lecturesRestantes = nombre(forfaitQuery.data?.lectures_restantes);
   const lecturesDroit = nombre(forfaitQuery.data?.lectures_droit);
-  const offre = forfaitQuery.data?.offre ? libelleDOffre(catalogue, forfaitQuery.data.offre) : null;
+  const servie = offreServie(forfaitQuery.data);
+  const offre = servie ? libelleDOffre(catalogue, servie) : null;
 
   const navItems = [
     { to: "/pme", icon: HomeIcon, label: t("pme.nav.home"), active: path === "/pme" },
