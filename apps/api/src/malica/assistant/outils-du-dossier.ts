@@ -1371,7 +1371,7 @@ async function ficheDuDossier(ctx: ContexteDesOutils): Promise<ResultatDOutil> {
         f && `Clôture de l'exercice : ${f.clotureExercice ?? NON_RENSEIGNE}.`,
         `Comptabilité mandatée : ${contexte.cabinetId ? (contexte.cabinetNom ?? "oui, nom non lisible") : "aucune"}.`,
         forfait &&
-          `Abonnement Malica : offre ${forfait.offre ?? "non dite"}, état ${forfait.statut ?? "non dit"}.`,
+          `Abonnement Malica : offre ${forfait.offre_servie ?? forfait.offre ?? "non dite"}, état ${forfait.statut ?? "non dit"}.`,
         forfait &&
           forfait.lectures_droit !== null &&
           `Lectures de pièces : ${forfait.lectures_consommees ?? "?"} utilisées sur ${forfait.lectures_droit}, reste ${forfait.lectures_restantes ?? "?"}.`,

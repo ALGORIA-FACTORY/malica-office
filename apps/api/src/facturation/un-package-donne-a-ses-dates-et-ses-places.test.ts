@@ -562,4 +562,50 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       assert.equal(await gelee(id), true, "le don fini, la recharge dort");
     });
   });
+
+  it("garder l'offre donnée : rien à payer pendant le don, puis elle se règle ; un don arrêté l'efface", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, jour, fin } = await unePmeAJour(db, "basic");
+      const au = await plus(db, fin, "2 months");
+      const programmee = async () =>
+        (
+          await enTour(db, pme.titulaire, () =>
+            db.query<{ r: unknown }>("select public.ma_descente($1) as r", [pme.tenant]),
+          )
+        ).rows[0]?.r ?? null;
+      const donnerPremium = () =>
+        donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
+
+      await donnerPremium();
+      const le = await plus(db, au, "1 day");
+      const devis = await porte<{ rien_a_regler: boolean; continue_le: string }>(
+        db,
+        pme.titulaire,
+        "select public.montee_devis('premium', $1) as r",
+        [pme.tenant],
+      );
+      assert.deepEqual([devis.rien_a_regler, devis.continue_le], [true, le]);
+      const garde = await demander(db, pme, "premium");
+      assert.equal(garde.paiement, null);
+      assert.deepEqual(await programmee(), { offre: "premium", le });
+
+      await porte(db, s.operateur, "select plateforme.offert_arreter($1, 'm') as r", [pme.licence]);
+      await db.query("reset role");
+      assert.equal(await programmee(), null, "sans don, le choix tombe");
+
+      await donnerPremium();
+      await demander(db, pme, "premium");
+      await passerLe(db, await plus(db, le, "-1 day"));
+      assert.equal(await due(db, pme.licence), null, "rien n'est dû tant que le don court");
+      await passerLe(db, le);
+      const { rows } = await db.query(
+        `select d.devis ->> 'offre' as offre, d.devis ->> 'cause' as cause,
+                d.devis -> 'periode' ->> 'du' as du
+           from facturation.demande_due_ouverte($1) o
+           join facturation.montees_demandees d on d.id = o.demande_id`,
+        [pme.licence],
+      );
+      assert.deepEqual(rows, [{ offre: "premium", cause: "renouvellement", du: le }]);
+    });
+  });
 });

@@ -7021,7 +7021,6 @@ export const fr = {
   "notif.kind.grille.changement": "Les tarifs de Malica Office vont changer.",
   "pme.reglages.abo.offertJusquau": "{offre} vous est offert jusqu'au {au}.",
   "pme.reglages.abo.offertDuAu": "{offre} vous est offert du {du} au {au}.",
-  "pme.reglages.abo.ensuite": "Ensuite : {offre}, {prix} {devise} HT / mois.",
   "notif.kind.abonnement.offert": "Votre abonnement vous est offert pour quelque temps.",
   "notif.kind.abonnement.offre_offerte":
     "Une offre plus haute vous est offerte pour quelque temps.",
@@ -9112,6 +9111,10 @@ export const fr = {
   "pme.reglages.offres.descenteEnAttente":
     "Passage à {offre} prévu le {date}. D'ici là, vous gardez tout ce que vous avez payé.",
   "pme.reglages.offres.descenteAnnuler": "Annuler ce passage",
+  "pme.reglages.offres.garder": "Continuer en {offre}",
+  "pme.reglages.offres.suite":
+    "Vous continuerez en {offre} à partir du {date}, à la fin de votre cadeau. Rien à régler d'ici là.",
+  "pme.reglages.offres.devis.suite": "Rien à régler aujourd'hui. Premier paiement le {le}.",
   "pme.reglages.offres.devis.rien":
     "Rien à régler : votre période payée couvre déjà {offre} jusqu'au {au}. Ensuite : {plein} {devise} TTC par mois, TVA et timbre compris.",
   "pme.reglages.offres.devis.periode":

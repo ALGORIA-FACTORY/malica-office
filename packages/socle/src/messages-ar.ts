@@ -7054,7 +7054,6 @@ export const ar: DictArabe = {
   "notif.kind.grille.changement": "ستتغيّر أسعار Malica Office.",
   "pme.reglages.abo.offertJusquau": "العرض {offre} مهدى إليكم إلى غاية {au}.",
   "pme.reglages.abo.offertDuAu": "العرض {offre} مهدى إليكم من {du} إلى {au}.",
-  "pme.reglages.abo.ensuite": "بعد ذلك: {offre}، {prix} {devise} دون اعتبار الأداءات / شهريًا.",
   "notif.kind.abonnement.offert": "اشتراككم مهدى إليكم لفترة.",
   "notif.kind.abonnement.offre_offerte": "عرض أعلى مهدى إليكم لفترة.",
   "notif.kind.abonnement.lectures_offertes": "قراءات إضافية مهداة إليكم.",
@@ -9216,6 +9215,10 @@ export const ar: DictArabe = {
   "pme.reglages.offres.descenteEnAttente":
     "الانتقال إلى {offre} مُقرّر يوم {date}. وحتى ذلك الحين، تحتفظون بكل ما دفعتم ثمنه.",
   "pme.reglages.offres.descenteAnnuler": "إلغاء هذا الانتقال",
+  "pme.reglages.offres.garder": "المواصلة على {offre}",
+  "pme.reglages.offres.suite":
+    "ستواصلون على {offre} ابتداءً من {date}، عند نهاية الهدية. لا شيء للدفع قبل ذلك.",
+  "pme.reglages.offres.devis.suite": "لا شيء للدفع اليوم. أول دفعة يوم {le}.",
   "pme.reglages.offres.devis.rien":
     "لا شيء للدفع: فترتكم المدفوعة تغطي {offre} حتى {au}. بعد ذلك: {plein} {devise} شهريًا، شاملة الأداء والطابع.",
   "pme.reglages.offres.devis.periode":

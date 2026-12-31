@@ -6944,6 +6944,8 @@ export interface DevisDeMontee {
    * payer (`au` dit jusqu'à quand la période payée court).
    */
   rien_a_regler?: boolean;
+  /** L'offre est donnée en ce moment : le premier jour qu'elle se paiera si le client la garde. */
+  continue_le?: string;
   /** Les jours que le montant couvre (périmètre « PME » ouvert), AAAA-MM-JJ, `au` inclus. */
   du?: string | null;
   au?: string | null;

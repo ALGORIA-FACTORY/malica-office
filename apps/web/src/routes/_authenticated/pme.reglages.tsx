@@ -647,17 +647,9 @@ function PageAbonnement() {
               </span>
             ) : null}
           </div>
-          {/* Ce que Malica Office offre, avec sa fin ; donnée en entier, c'est l'offre au-dessus. */}
+          {/* Ce que Malica Office offre, avec sa fin ; donnée en entier, elle est l'offre au-dessus, sans prix. */}
           {f && !resiliee ? <CeQuiEstOffert forfait={f} /> : null}
-          {prixAffiche && f?.offre && f.prix_mensuel_ht && servie !== f.offre ? (
-            <p className="mn">
-              {t("pme.reglages.abo.ensuite", {
-                offre: libelleDOffre(catalogue, f.offre),
-                prix: aLEchelle(f.prix_mensuel_ht),
-                devise: pme.currency,
-              })}
-            </p>
-          ) : prixAffiche ? (
+          {prixAffiche && servie !== f?.offre ? null : prixAffiche ? (
             <p className="px">
               {f?.prix_mensuel_ht ? aLEchelle(f.prix_mensuel_ht) : ABSENT}{" "}
               <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
