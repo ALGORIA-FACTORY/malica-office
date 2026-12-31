@@ -152,12 +152,17 @@ const ROLE_DE_LA_CAISSE = "CAISSE";
 
 /**
  * Un double ne sort des sommes que si son original y entre : rangé en personnel ou archivé,
- * l'original n'est pas compté, et le double est alors la seule pièce qui porte le montant.
+ * l'original n'est pas compté, et le premier de ses doubles porte alors seul le montant.
  */
 const DOUBLE_D_UNE_PIECE_COMPTEE = `exists (
   select 1 from capture.pieces c
     join capture.pieces o on o.id = c.doublon_de
-   where c.id = p.id and o.archivee_le is null and o.vis <> 'personnel')`;
+   where c.id = p.id
+     and ((o.archivee_le is null and o.vis <> 'personnel')
+          or exists (select 1 from capture.pieces f
+                      where f.doublon_de = c.doublon_de and f.id <> c.id
+                        and f.archivee_le is null and f.vis <> 'personnel'
+                        and (f.created_at, f.id) < (c.created_at, c.id))))`;
 
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)

@@ -93,15 +93,20 @@ describe(
       const prive = await s.deposer("amel", "personnel");
       await sceller(prive, "b");
       await sceller(await lue("copie", "250.000"), "b");
+      await sceller(await lue("recopie", "250.000"), "b");
       try {
         const t = await dire("achats_par_fournisseur", { mois: "2026-11" });
         assert.match(t, /Total des achats comptés : 1 440,000 TND/);
-        assert.match(t, ECARTS);
+        assert.match(t, /2 en double/);
       } finally {
         await s.admin.query("update capture.pieces set archivee_le = now() where id = $1", [
           ids["copie"],
         ]);
         delete ids["copie"];
+        await s.admin.query("update capture.pieces set archivee_le = now() where id = $1", [
+          ids["recopie"],
+        ]);
+        delete ids["recopie"];
       }
     });
 
