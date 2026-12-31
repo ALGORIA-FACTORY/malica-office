@@ -61,6 +61,10 @@ export function utilisateursInclus(
   return { occupes: occupes + 1, inclus: inclus + 1 };
 }
 
+/** L'offre qui sert aujourd'hui : donnée en entier par Malica Office, sinon celle du contrat. */
+export const offreServie = (f: MonForfait | null | undefined): string | null =>
+  f?.offre_servie ?? f?.offre ?? null;
+
 /** Ce que l'écran peut ouvrir. Tout est fermé tant que le forfait n'est pas lu. */
 export interface OuverturesDuForfait {
   /** Le bloc des sièges : inviter un collaborateur, reprendre sa place. */
@@ -80,7 +84,7 @@ export function ouverturesDuForfait(
 ): OuverturesDuForfait {
   if (!f) return { sieges: false, societes: false };
   // Le catalogue non lu ferme les sociétés, comme le forfait non lu.
-  const offre = catalogue?.find((o) => o.code === f.offre);
+  const offre = catalogue?.find((o) => o.code === offreServie(f));
   const places = nombre(f.sieges_max);
   /*
    * Depuis la grille du 19 octobre, Team et Premium n'ont plus de plafond de

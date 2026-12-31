@@ -7021,6 +7021,7 @@ export const fr = {
   "notif.kind.grille.changement": "Les tarifs de Malica Office vont changer.",
   "pme.reglages.abo.offertJusquau": "{offre} vous est offert jusqu'au {au}.",
   "pme.reglages.abo.offertDuAu": "{offre} vous est offert du {du} au {au}.",
+  "pme.reglages.abo.ensuite": "Ensuite : {offre}, {prix} {devise} HT / mois.",
   "notif.kind.abonnement.offert": "Votre abonnement vous est offert pour quelque temps.",
   "notif.kind.abonnement.offre_offerte":
     "Une offre plus haute vous est offerte pour quelque temps.",

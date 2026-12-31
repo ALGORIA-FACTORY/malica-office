@@ -6844,6 +6844,7 @@ export const en: Dict = {
   "notif.kind.grille.changement": "Malica Office prices are about to change.",
   "pme.reglages.abo.offertJusquau": "{offre} is on us until {au}.",
   "pme.reglages.abo.offertDuAu": "{offre} is on us from {du} to {au}.",
+  "pme.reglages.abo.ensuite": "Then: {offre}, {prix} {devise} excl. tax / month.",
   "notif.kind.abonnement.offert": "Your subscription is on us for a while.",
   "notif.kind.abonnement.offre_offerte": "A higher plan is on us for a while.",
   "notif.kind.abonnement.lectures_offertes": "Extra readings are on us.",

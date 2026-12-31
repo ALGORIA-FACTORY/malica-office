@@ -522,4 +522,44 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       await payerLesDus(db);
     });
   });
+
+  it("une offre donnée en entier se lit et ouvre les recharges ; une durée offerte, non", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, jour } = await unePmeAJour(db, "basic");
+      const lue = async (qui: string) =>
+        (
+          await enTour(db, qui, () =>
+            db.query("select offre, offre_servie from public.mon_forfait($1)", [pme.tenant]),
+          )
+        ).rows[0];
+      const ACHETER = `select public.recharge_acheter((select code from ref.recharges where prix_ht > 0
+             order by rang, effective_from desc limit 1), $1) as r`;
+      const gelee = async (id: string) =>
+        (
+          await enTour(db, pme.titulaire, () =>
+            db.query<{ gelee: boolean }>(
+              "select gelee from facturation.recharges_v where recharge_id = $1",
+              [id],
+            ),
+          )
+        ).rows[0]?.gelee;
+      await donner(db, s.operateur, pme.licence, { mois: 1, du: jour }, "offrir");
+      assert.deepEqual(await lue(pme.titulaire), { offre: "basic", offre_servie: "basic" });
+      await refuser(db, pme.titulaire, ACHETER, [pme.tenant], /offre_sans_recharge/);
+
+      const au = await plus(db, jour, "3 months");
+      await donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
+      const membre = await entrer(db, pme.tenant);
+      for (const qui of [pme.titulaire, membre])
+        assert.deepEqual(await lue(qui), { offre: "basic", offre_servie: "premium" });
+      const { recharge_id: id } = await porte<{ recharge_id: string }>(db, pme.titulaire, ACHETER, [
+        pme.tenant,
+      ]);
+      assert.equal(await gelee(id), false);
+
+      await porte(db, s.operateur, "select plateforme.offert_arreter($1, 'm') as r", [pme.licence]);
+      assert.deepEqual(await lue(pme.titulaire), { offre: "basic", offre_servie: "basic" });
+      assert.equal(await gelee(id), true, "le don fini, la recharge dort");
+    });
+  });
 });

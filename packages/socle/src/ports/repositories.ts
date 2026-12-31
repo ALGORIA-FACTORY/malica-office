@@ -6555,6 +6555,11 @@ export interface MonForfait {
   pris_en_charge_par: string | null;
   /** Ce que Malica Office offre en ce moment, ou bientôt ; `null` sinon, et à qui n'est pas propriétaire. */
   offert?: OffertAuClient | null;
+  /**
+   * L'offre qui sert aujourd'hui : celle que Malica Office donne en entier, sinon `offre`, celle du
+   * contrat. Les écrans nomment celle-ci ; ce qui se paie suit `offre`.
+   */
+  offre_servie?: string | null;
 }
 
 /** Un don de la plateforme : l'offre donnée (`null` : la sienne) et ses dates, comprises. */

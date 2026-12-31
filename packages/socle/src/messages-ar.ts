@@ -7054,6 +7054,7 @@ export const ar: DictArabe = {
   "notif.kind.grille.changement": "ستتغيّر أسعار Malica Office.",
   "pme.reglages.abo.offertJusquau": "العرض {offre} مهدى إليكم إلى غاية {au}.",
   "pme.reglages.abo.offertDuAu": "العرض {offre} مهدى إليكم من {du} إلى {au}.",
+  "pme.reglages.abo.ensuite": "بعد ذلك: {offre}، {prix} {devise} دون اعتبار الأداءات / شهريًا.",
   "notif.kind.abonnement.offert": "اشتراككم مهدى إليكم لفترة.",
   "notif.kind.abonnement.offre_offerte": "عرض أعلى مهدى إليكم لفترة.",
   "notif.kind.abonnement.lectures_offertes": "قراءات إضافية مهداة إليكم.",

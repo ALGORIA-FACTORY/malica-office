@@ -53,7 +53,12 @@ import { useI18n, LOCALES, LOCALE_NAMES, type MessageKey } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
 import { licenceResiliee } from "@/lib/etat-de-la-licence";
 import { dateEnLettres, quantite } from "@/lib/lisible";
-import { nombre as entier, ouverturesDuForfait, utilisateursInclus } from "@/lib/forfait";
+import {
+  nombre as entier,
+  offreServie,
+  ouverturesDuForfait,
+  utilisateursInclus,
+} from "@/lib/forfait";
 import { identitePourAffichage } from "@/lib/nom-de-la-personne";
 import { roleLisible } from "@/lib/role-lisible";
 import { CANAL } from "@/lib/telemetrie";
@@ -296,6 +301,7 @@ function AccueilDesReglages() {
   const moi = useMoi();
   const abo = useLAbonnement();
   const f = abo.forfait;
+  const servie = offreServie(f);
   const fiches = useFichesDesSocietes();
 
   const apparences: Array<{ cle: Apparence; label: string }> = [
@@ -310,7 +316,7 @@ function AccueilDesReglages() {
           {
             page: "abonnement" as const,
             titre: t("pme.reglages.abo"),
-            valeur: f?.offre ? libelleDOffre(catalogue, f.offre) : ABSENT,
+            valeur: servie ? libelleDOffre(catalogue, servie) : ABSENT,
             detail: f?.statut ? etatDeLicence(f.statut, t) : " ",
           },
         ]
@@ -575,6 +581,7 @@ function PageAbonnement() {
   const catalogue = useCatalogueDesOffres().data;
   const abo = useLAbonnement();
   const f = abo.forfait;
+  const servie = offreServie(f);
   const bientot = lecturesQuiSAchevent(f);
   // La comptabilité a choisi l'abonnement : aucun prix, son nom (8 novembre 2026).
   const prixAffiche = !f?.pris_en_charge_par;
@@ -632,7 +639,7 @@ function PageAbonnement() {
             </div>
           ) : null}
           <div className="nm">
-            <b>{f?.offre ? libelleDOffre(catalogue, f.offre) : ABSENT}</b>
+            <b>{servie ? libelleDOffre(catalogue, servie) : ABSENT}</b>
             {f?.statut ? (
               <span className={cn("pill", f.statut !== "active" && "am")}>
                 <i aria-hidden />
@@ -640,9 +647,17 @@ function PageAbonnement() {
               </span>
             ) : null}
           </div>
-          {/* Ce que Malica Office offre, avec sa fin : l'offre au-dessus reste la sienne. */}
+          {/* Ce que Malica Office offre, avec sa fin ; donnée en entier, c'est l'offre au-dessus. */}
           {f && !resiliee ? <CeQuiEstOffert forfait={f} /> : null}
-          {prixAffiche ? (
+          {prixAffiche && f?.offre && f.prix_mensuel_ht && servie !== f.offre ? (
+            <p className="mn">
+              {t("pme.reglages.abo.ensuite", {
+                offre: libelleDOffre(catalogue, f.offre),
+                prix: aLEchelle(f.prix_mensuel_ht),
+                devise: pme.currency,
+              })}
+            </p>
+          ) : prixAffiche ? (
             <p className="px">
               {f?.prix_mensuel_ht ? aLEchelle(f.prix_mensuel_ht) : ABSENT}{" "}
               <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
@@ -828,7 +843,7 @@ function PageSocietes() {
   const f = abo.forfait;
   const verrous = degradation(f, t, catalogue);
   const societesIncluses =
-    catalogue?.find((o) => o.code === f?.offre)?.organisations_incluses ?? null;
+    catalogue?.find((o) => o.code === offreServie(f))?.organisations_incluses ?? null;
   return (
     <>
       <BarreDeRetour
@@ -1417,9 +1432,10 @@ function Organisation({
         <p className="mn">{t("common.loading")}</p>
       ) : null}
       <LectureEnEchec lectures={[cabinet]} ou={OU} surface="societe" />
-      {forfait.data?.offre ? (
+      {offreServie(forfait.data) ? (
         <p className="mn">
-          {t("pme.reglages.org.offre")} <b>{libelleDOffre(catalogue, forfait.data.offre)}</b>
+          {t("pme.reglages.org.offre")}{" "}
+          <b>{libelleDOffre(catalogue, offreServie(forfait.data)!)}</b>
         </p>
       ) : null}
       <p className="mn">

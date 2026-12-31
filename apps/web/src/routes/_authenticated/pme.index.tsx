@@ -66,7 +66,7 @@ import { COMMERCE } from "@/capabilities/coque";
 import { lireLOffreDuSite } from "@/lib/offre-du-site";
 import { useNomDeLaPiece } from "@/hooks/use-nom-de-la-piece";
 import { useI18n } from "@/i18n";
-import { nombre, utilisateursInclus } from "@/lib/forfait";
+import { nombre, offreServie, utilisateursInclus } from "@/lib/forfait";
 import { jourOuInstant, montant, montantSigne } from "@/lib/lisible";
 import { montantDeLaPiece } from "@/lib/totaux-des-pieces";
 import { nomPourSaluer } from "@/lib/nom-de-la-personne";
@@ -959,7 +959,7 @@ function PmeHome() {
               search={COMMERCE ? { page: "abonnement" } : {}}
               className="ligne abo"
             >
-              <b>{f?.offre ? libelleDOffre(catalogue, f.offre) : "—"}</b>
+              <b>{offreServie(f) ? libelleDOffre(catalogue, offreServie(f)!) : "—"}</b>
               <span>
                 {/*
                  * Les mêmes comptes que la bibliothèque et les Réglages (pilote, 22 novembre 2026) :

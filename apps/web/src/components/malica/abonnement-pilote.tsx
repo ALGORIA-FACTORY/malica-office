@@ -52,6 +52,7 @@ import { ETAT_DE_FACTURE, libelleDuPaiement } from "@/lib/paiement";
 import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
+import { offreServie } from "@/lib/forfait";
 import { cn } from "@/lib/utils";
 import { lireUnRefus } from "@malica/socle/refus-a-dire";
 import { office } from "@/verticals/malica-office/composition";
@@ -369,6 +370,7 @@ export function ChangerDOffre({
   // La comptabilité a choisi l'abonnement : les prix montrés sont le seul
   // complément que la société paierait elle-même (décision du 8 novembre 2026).
   const comptabilite = pme.forfait.ligne?.pris_en_charge_par ?? null;
+  const servie = offreServie(pme.forfait.ligne);
   // Le prix est dans l'en-tête de la carte : la ligne dit ce qu'il comprend.
   const ligne = (o: OffreDeLaGrille) =>
     [
@@ -434,18 +436,22 @@ export function ChangerDOffre({
       >
         {visibles.map((o) => {
           const bloque = o.empechement ? EMPECHEMENTS[o.empechement] : undefined;
-          const ferme = o.courant || Boolean(o.empechement);
+          // Donnée en entier, une offre plus haute sert déjà : elle ne se fait pas payer.
+          const sert = servie ? o.code === servie : o.courant;
+          const ferme = sert || o.courant || Boolean(o.empechement);
           return (
             <button
               key={o.code}
               type="button"
               className="tuile-offre"
               data-offre={o.code}
-              data-courant={o.courant}
+              data-courant={sert}
               aria-pressed={armee === o.code}
               aria-disabled={ferme || undefined}
               aria-description={
-                o.courant ? undefined : t("pme.reglages.offres.passer", { offre: o.libelle })
+                sert || o.courant
+                  ? undefined
+                  : t("pme.reglages.offres.passer", { offre: o.libelle })
               }
               title={!o.courant && bloque ? t(bloque) : undefined}
               disabled={changer.isPending}
@@ -463,7 +469,7 @@ export function ChangerDOffre({
                   <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
                 </span>
               ) : null}
-              {o.courant ? <em>{t("pme.reglages.abo.kicker")}</em> : null}
+              {sert ? <em>{t("pme.reglages.abo.kicker")}</em> : null}
               {o.code === duSite ? <em data-du-site>{t("arrivee.offre.site")}</em> : null}
             </button>
           );
@@ -1114,7 +1120,7 @@ export function MesRecharges() {
 
   if (!principal) return null;
 
-  const offre = pme.forfait.ligne?.offre ?? null;
+  const offre = offreServie(pme.forfait.ligne);
   const liste = [...(paliers.data ?? [])].sort((a, b) => a.rang - b.rang);
   const libelleDu = (code: string | null) =>
     liste.find((p) => p.code === code)
