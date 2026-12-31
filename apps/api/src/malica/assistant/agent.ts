@@ -229,6 +229,35 @@ const SUITES_D_UNE_REPONSE: ReadonlySet<string> = new Set([CONCLURE_REPONSE.name
 const DEMANDE_DE_CONCLUSION =
   "Tu as répondu sans conclure. Appelle maintenant conclure_reponse pour la réponse que tu viens de donner, et rien d'autre.";
 
+/**
+ * La même demande au modèle qui réfléchit : l'outil final n'est pas offert pendant sa réponse, et
+ * l'ajouter ensuite changerait le début de la demande. Toute la lecture se repaierait alors au prix
+ * fort (mesuré le 31 décembre 2026 : 28 % du coût d'une réponse). Il écrit donc les mêmes champs.
+ */
+const DEMANDE_DE_CONCLUSION_ECRITE =
+  "Tu as fini ta réponse. Donne maintenant les champs de la section « CONCLURE TA RÉPONSE » pour la réponse que tu viens d'écrire : un seul objet JSON conforme à ce schéma, sans aucun texte autour.\n" +
+  JSON.stringify(CONCLURE_REPONSE.input_schema);
+
+/** La conclusion écrite, sortie du texte qui la porte ; `undefined` si aucun objet ne s'y lit. */
+function conclusionEcrite(content: readonly BlocBrut[]): unknown {
+  const ecrit = content
+    .filter((b) => b.type === "text")
+    .map((b) => (b as { text: string }).text)
+    .join("");
+  try {
+    return JSON.parse(ecrit.slice(ecrit.indexOf("{"), ecrit.lastIndexOf("}") + 1));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Ce qu'on dit au modèle avant son dernier tour, où aucun outil ne lui répond plus. Sans cela, mesuré
+ * le 31 décembre 2026 : trois réponses sur huit finissaient sur « j'ouvre l'article 13 », ou vides.
+ */
+const LECTURES_FINIES =
+  "Tes lectures sont terminées : plus aucun outil ne te répondra. Écris maintenant ta réponse entière, conclusion en premier, dans la langue de la question, avec ce que tu as lu. N'annonce aucune lecture. Si un point de la question n'a pas pu être lu, dis lequel en une phrase. Ne parle pas de ce message.";
+
 /** Ce qu'on dit au modèle dont la réponse, suivie d'un outil, n'a pas été montrée. */
 const REPONSE_NON_RECUE =
   "La personne n'a reçu aucun texte : ce qui précède un outil ne lui est pas montré. Écris maintenant ta réponse entière, dans la langue de sa question, sans outil et sans parler de ce message ni d'une réponse précédente.";
@@ -531,17 +560,11 @@ const estUneReflexion = (b: BlocBrut): boolean =>
   b.type === "thinking" || b.type === "redacted_thinking";
 
 /**
- * Le fil sans ses réflexions, pour une demande aux outils différents : la signature
- * d'une réflexion est liée aux outils du tour qui l'a produite, et l'API refuse
- * toute la demande (400) si on la rejoue avec d'autres. Un tour vidé ne part pas.
+ * Un tour repris hors de sa place perd ses réflexions : la signature d'une réflexion est liée à ce
+ * qui la précède, et l'API refuse toute la demande (400) si on la rejoue ailleurs.
  */
-function sansReflexion<M extends { content: unknown }>(messages: readonly M[]): M[] {
-  return messages.flatMap((m) => {
-    if (!Array.isArray(m.content)) return [m];
-    const content = (m.content as BlocBrut[]).filter((b) => !estUneReflexion(b));
-    return content.length > 0 ? [{ ...m, content }] : [];
-  });
-}
+const sansReflexion = (content: readonly BlocBrut[]): BlocBrut[] =>
+  content.filter((b) => !estUneReflexion(b));
 
 const USAGE_NUL: UsageDeLAppel = { entree: 0, sortie: 0, cacheLu: 0, cacheEcrit: 0 };
 
@@ -1229,7 +1252,10 @@ async function converser(
     messages.push({ role: "assistant", content: tourARenvoyer(m.content) });
     messages.push({
       role: "user",
-      content: resultats,
+      content:
+        tour === reglage.iterations_max - 2
+          ? [...resultats, { type: "text", text: LECTURES_FINIES }]
+          : resultats,
     });
     // Les résultats viennent d'arriver, en français : c'est le moment où la
     // langue de la réponse se perdait. La consigne d'opérateur le redit ici.
@@ -1286,19 +1312,27 @@ async function converser(
         model: choix.modele,
         max_tokens: reglage.sortie_max_jetons,
         output_config: { effort: choix.effort },
-        // Le modèle qui réfléchit n'accepte ni réflexion coupée ni outil imposé :
-        // on ne lui offre que l'outil final, et la demande le nomme.
+        // Le modèle qui réfléchit n'accepte ni réflexion coupée ni outil imposé : la demande
+        // reprend mot pour mot celle de sa réponse, déjà en cache, et il écrit sa conclusion.
         thinking: { type: conclutApres() ? choix.reflexion : "disabled" },
         cache_control: { type: "ephemeral" },
-        tools: conclutApres() ? [CONCLURE_REPONSE] : outils,
-        ...(conclutApres() ? {} : { tool_choice: { type: "tool", name: CONCLURE_REPONSE.name } }),
+        tools: outils,
+        tool_choice: conclutApres()
+          ? { type: "none" }
+          : { type: "tool", name: CONCLURE_REPONSE.name },
         system,
         messages: [
-          ...sansReflexion([
-            ...messages,
-            { role: "assistant", content: tourARenvoyer(dernierTour) },
-          ]),
-          { role: "user", content: [{ type: "text", text: DEMANDE_DE_CONCLUSION }] },
+          ...messages,
+          { role: "assistant", content: sansReflexion(tourARenvoyer(dernierTour)) },
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: conclutApres() ? DEMANDE_DE_CONCLUSION_ECRITE : DEMANDE_DE_CONCLUSION,
+              },
+            ],
+          },
         ],
       })) {
         assembleur.recevoir(ev);
@@ -1324,7 +1358,7 @@ async function converser(
       const appel = m.content.find(
         (b) => b.type === "tool_use" && (b as { name?: string }).name === CONCLURE_REPONSE.name,
       ) as { input: unknown } | undefined;
-      const lue = appel ? lireLaConclusion(appel.input) : null;
+      const lue = lireLaConclusion(appel ? appel.input : conclusionEcrite(m.content));
       if (lue) conclusion = lue;
     } catch (e) {
       // La demande a échoué : la portée reste incertaine, et la réponse est

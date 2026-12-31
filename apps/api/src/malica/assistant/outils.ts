@@ -2049,20 +2049,25 @@ function sourcesDuConseil(
   question: string,
   r: ResultatDuConseilCite,
 ): Extract<ResultatDOutil, { ok: true }> {
-  const textes = (r.textesRemis ?? []).map((t) => ({
-    cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
-    genre: t.code ? ("parametre" as const) : ("article" as const),
-    titre: t.titre,
-    titreLu: nomDeLArticle(ctx.locale, t.nom, t.numero),
-    objetId: null,
-    article: {
-      corpus: t.corpus,
-      numero: t.numero,
-      validFrom: t.validFrom,
-      lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
-    },
-    texte: t.texte,
-  }));
+  const textes = (r.textesRemis ?? []).map((t) => {
+    const genre = t.code ? ("parametre" as const) : ("article" as const);
+    const etat = etatAuJour(r.enVigueurAu, { ...t, type: genre }, ctx.locale);
+    return {
+      cle: `malica:article:${t.corpus}:${t.code ?? t.numero ?? "?"}@${t.validFrom ?? "?"}`,
+      genre,
+      titre: t.titre,
+      titreLu: nomDeLArticle(ctx.locale, t.nom, t.numero),
+      objetId: null,
+      article: {
+        corpus: t.corpus,
+        numero: t.numero,
+        validFrom: t.validFrom,
+        ...(etat ? { etat } : {}),
+        lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
+      },
+      texte: t.texte,
+    };
+  });
   // L'article qui répond le mieux n'a pas de version connue ce jour-là ; les autres textes, si.
   if (r.refus && r.horsCorpus && textes.length > 0) {
     return {
@@ -2090,7 +2095,7 @@ function sourcesDuConseil(
       ],
     };
   }
-  if (r.refus) {
+  if (r.refus || textes.length > 0) {
     return {
       ok: true,
       coutUsd: r.coutUsd,
@@ -2109,8 +2114,7 @@ function sourcesDuConseil(
                 `Réponse du conseil cité : ${r.reponse}\n`) +
             consigne(
               (textes.length > 0
-                ? // Une première lecture n'a pas suffi : les textes trouvés suivent, à lire avant de conclure au silence.
-                  `Une première lecture n'a pas trouvé la réponse à la date du ${r.enVigueurAu}. Les textes trouvés suivent : lis-les. ` +
+                ? `Les textes trouvés à la date du ${r.enVigueurAu} suivent : lis-les. ` +
                   "Si l'un d'eux porte la règle, réponds avec lui, en le citant, et n'écris pas que tu ne l'as pas trouvée. " +
                   "Si la question vise une autre date ou un autre sujet que ces textes, consulte de nouveau avec la bonne date ou d'autres mots. " +
                   "Si aucun ne répond : "
@@ -2126,8 +2130,6 @@ function sourcesDuConseil(
       ],
     };
   }
-  // Claude n'a pas répondu : le modèle qui conduit reçoit le dossier lui-même, texte par texte.
-  if (r.textesRemis) return { ok: true, coutUsd: r.coutUsd, sources: textes };
   // Chaque texte cité devient une source citable, avec les extraits que le
   // conseil cité a relus : l'article ET sa version (la règle du temps).
   const parTexte = new Map<string, SourceConnue>();
