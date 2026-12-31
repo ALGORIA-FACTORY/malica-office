@@ -637,33 +637,23 @@ function conseilFictif(question: string, jour: string | null): Promise<ResultatD
     versionsMelangees: false,
     tronquee: false,
   };
-  const article = (
-    numero: string,
-    texte: string,
-    extraitDuTexte: string,
-  ): ResultatDuConseilCite => ({
+  const article = (numero: string, texte: string): ResultatDuConseilCite => ({
     ...base,
-    reponse: texte,
+    reponse: "",
     refus: false,
     horsCorpus: false,
-    sources: [
+    sources: [],
+    affirmations: [],
+    textesRemis: [
       {
-        type: "article",
         corpus: "ESSAI",
+        nom: "Texte d'essai",
         numero,
         code: null,
         validFrom: "2026-01-01",
-        validTo: null,
         vigueurEtablie: true,
-        nom: "Texte d'essai",
-      },
-    ],
-    affirmations: [
-      {
+        titre: `Texte d'essai, article ${numero}`,
         texte,
-        citations: [
-          { corpus: "ESSAI", numero, code: null, validFrom: "2026-01-01", extrait: extraitDuTexte },
-        ],
       },
     ],
     coutUsd: 0.0004,
@@ -679,35 +669,17 @@ function conseilFictif(question: string, jour: string | null): Promise<ResultatD
   };
   if (/loyer/i.test(question))
     return Promise.resolve(
-      article(
-        "52",
-        "Selon l'article 52 du texte d'essai, les loyers supportent une retenue à la source de 10 %.",
-        "Article 52 — Les loyers supportent une retenue à la source au taux de 10 %.",
-      ),
+      article("52", "Article 52 — Les loyers supportent une retenue à la source au taux de 10 %."),
     );
   if (/taux normal/i.test(question))
-    return Promise.resolve(
-      article(
-        "7",
-        "Selon l'article 7 du texte d'essai, le taux normal est de 19 %.",
-        "Article 7 — Le taux normal de la taxe est fixé à 19 %.",
-      ),
-    );
+    return Promise.resolve(article("7", "Article 7 — Le taux normal de la taxe est fixé à 19 %."));
   if (/التصريح/.test(question))
     return Promise.resolve(
-      article(
-        "18",
-        "حسب الفصل 18 من النص التجريبي.",
-        "الفصل 18 — يتم التصريح الشهري قبل اليوم 28 من الشهر الموالي.",
-      ),
+      article("18", "الفصل 18 — يتم التصريح الشهري قبل اليوم 28 من الشهر الموالي."),
     );
   if (/corporate/i.test(question))
     return Promise.resolve(
-      article(
-        "49",
-        "Article 49 of the test text sets the standard rate.",
-        "Article 49 — The standard corporate income tax rate is 15 %.",
-      ),
+      article("49", "Article 49 — The standard corporate income tax rate is 15 %."),
     );
   return Promise.resolve(refus);
 }

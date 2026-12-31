@@ -20,6 +20,13 @@ describe("le filtre de la mécanique", () => {
     );
   });
 
+  it("retire un repère de citation que le modèle a écrit au lieu de citer", () => {
+    assert.equal(
+      filtrer(["TVA comprise[10-1]. Vos reversements de 2025[1", "2", "-", "3], donc."]),
+      "TVA comprise. Vos reversements de 2025, donc.",
+    );
+  });
+
   it("coupe une conclusion écrite en clair, balise ou JSON, jusqu'à la fin du tour", () => {
     assert.equal(
       // Les sauts de ligne déjà partis restent : l'écran les rogne.
@@ -41,6 +48,7 @@ describe("le filtre de la mécanique", () => {
       "Si A < B, alors B > A.",
       "La formule {x} tient, et [S] seul aussi.",
       "Une phrase qui finit par [S",
+      "La période [2024-2025] et l'intervalle [0 ; 5].",
     ]) {
       assert.equal(filtrer([...texte]), texte, texte);
     }

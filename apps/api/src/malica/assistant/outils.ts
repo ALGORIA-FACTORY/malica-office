@@ -344,7 +344,7 @@ export const DEFINITIONS: readonly DefinitionDOutil[] = [
       "Tu ne calcules jamais de tête. Écris l'opération avec des nombres et les signes + - * / ( ) % : " +
       "« 2450 * 17 / 100 », « 1200 * (1 + 19 %) ». Un plancher s'écrit max(a ; b), un plafond min(a ; b), " +
       "un seuil si(a >= b ; alors ; sinon), avec >, >=, < ou <= selon ce que dit le texte : « max(1000 ; 2 % * 30000) ». " +
-      "Le seuil d'une règle se vérifie ainsi, jamais de tête. Chaque nombre doit venir de la personne (sa question) " +
+      "Le seuil d'une règle se vérifie ainsi, jamais de tête. Une date n'est pas un nombre : elle n'entre pas ici. Chaque nombre doit venir de la personne (sa question) " +
       "ou d'un résultat d'outil de ce tour : un nombre que tu apportes toi-même est refusé.",
     input_schema: {
       type: "object",
@@ -2095,87 +2095,38 @@ function sourcesDuConseil(
       ],
     };
   }
-  if (r.refus || textes.length > 0) {
-    return {
-      ok: true,
-      coutUsd: r.coutUsd,
-      sources: [
-        {
-          cle: `malica:conseil:refus:${plat(question).slice(0, 60)}`,
-          genre: "article",
-          titre: message(ctx.locale, "pme.assistant.source.conseilSansTexte"),
-          objetId: null,
-          article: null,
-          texte:
-            // La personne qui déplie cette source y lit ce que le corpus dit, pas comment en parler.
-            (textes.length > 0
-              ? ""
-              : `La recherche n'a rendu aucun texte qui réponde à cette question (à la date du ${r.enVigueurAu}).\n` +
-                `Réponse du conseil cité : ${r.reponse}\n`) +
-            consigne(
-              (textes.length > 0
-                ? `Les textes trouvés à la date du ${r.enVigueurAu} suivent : lis-les. ` +
-                  "Si l'un d'eux porte la règle, réponds avec lui, en le citant, et n'écris pas que tu ne l'as pas trouvée. " +
-                  "Si la question vise une autre date ou un autre sujet que ces textes, consulte de nouveau avec la bonne date ou d'autres mots. " +
-                  "Si aucun ne répond : "
-                : "") +
-                (ctx.repondreSansTexte
-                  ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
-                    "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
-                    "Un taux ou un délai de mémoire ne se donne que si tu en es raisonnablement sûre, et n'entre dans aucun calcul."
-                  : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
-            ),
-        },
-        ...textes,
-      ],
-    };
-  }
-  // Chaque texte cité devient une source citable, avec les extraits que le
-  // conseil cité a relus : l'article ET sa version (la règle du temps).
-  const parTexte = new Map<string, SourceConnue>();
-  for (const a of r.affirmations) {
-    for (const c of a.citations) {
-      const cle = `malica:article:${c.corpus}:${c.code ?? c.numero ?? "?"}@${c.validFrom ?? "?"}`;
-      const texteCite = r.sources.find((s) => s.corpus === c.corpus && s.numero === c.numero);
-      const nom = texteCite?.nom ?? r.sources.find((s) => s.corpus === c.corpus)?.nom ?? c.corpus;
-      const etat = texteCite ? etatAuJour(r.enVigueurAu, texteCite, ctx.locale) : null;
-      const existante = parTexte.get(cle);
-      if (existante) {
-        if (!existante.texte.includes(c.extrait)) existante.texte += `\n${c.extrait}`;
-        continue;
-      }
-      parTexte.set(cle, {
-        cle,
-        genre: c.code ? "parametre" : "article",
-        titre: `${nom}${c.numero ? `, article ${c.numero}` : ""}${c.code ? ` (paramètre ${c.code})` : ""}${c.validFrom ? ` — ${jourEnClair(c.validFrom, ctx.locale)}` : ""}`,
-        titreLu: nomDeLArticle(ctx.locale, nom, c.numero),
-        objetId: null,
-        article: {
-          corpus: c.corpus,
-          numero: c.numero,
-          validFrom: c.validFrom,
-          ...(etat ? { etat } : {}),
-          lecture: { jurisdiction: ctx.organisation.jurisdiction, jour: r.enVigueurAu },
-        },
-        texte: c.extrait,
-      });
-    }
-  }
-  const synthese: SourceConnue = {
-    cle: `malica:conseil:${plat(question).slice(0, 60)}@${r.enVigueurAu}`,
-    genre: "article",
-    titre: message(ctx.locale, "pme.assistant.source.conseil", {
-      date: jourEnClair(r.enVigueurAu, ctx.locale),
-    }),
-    objetId: null,
-    article: null,
-    texte: r.affirmations.map((a) => a.texte.trim()).join("\n\n"),
-  };
   return {
     ok: true,
     coutUsd: r.coutUsd,
-    // Les textes d'abord : le chiffre d'une réponse s'attache à l'article, pas à sa synthèse.
-    sources: [...parTexte.values(), synthese],
+    sources: [
+      {
+        cle: `malica:conseil:refus:${plat(question).slice(0, 60)}`,
+        genre: "article",
+        titre: message(ctx.locale, "pme.assistant.source.conseilSansTexte"),
+        objetId: null,
+        article: null,
+        texte:
+          // La personne qui déplie cette source y lit ce que le corpus dit, pas comment en parler.
+          (textes.length > 0
+            ? ""
+            : `La recherche n'a rendu aucun texte qui réponde à cette question (à la date du ${r.enVigueurAu}).\n` +
+              `Réponse du conseil cité : ${r.reponse}\n`) +
+          consigne(
+            (textes.length > 0
+              ? `Les textes trouvés à la date du ${r.enVigueurAu} suivent : lis-les. ` +
+                "Si l'un d'eux porte la règle, réponds avec lui, en le citant, et n'écris pas que tu ne l'as pas trouvée. " +
+                "Si la question vise une autre date ou un autre sujet que ces textes, consulte de nouveau avec la bonne date ou d'autres mots. " +
+                "Si aucun ne répond : "
+              : "") +
+              (ctx.repondreSansTexte
+                ? "Réponds quand même à la personne, dans la langue de sa question, du premier au dernier mot. Dis d'abord, en une phrase, que tu n'as pas trouvé ce point dans les textes. " +
+                  "Puis explique la règle telle que tu la connais de façon générale : le principe, à qui il s'applique, ce qu'il faut faire. " +
+                  "Un taux ou un délai de mémoire ne se donne que si tu en es raisonnablement sûre, et n'entre dans aucun calcul."
+                : "Rapporte-le honnêtement, sans ajouter de règle de mémoire."),
+          ),
+      },
+      ...textes,
+    ],
   };
 }
 
@@ -2438,9 +2389,15 @@ async function calculer(ctx: ContexteDesOutils, brut: unknown): Promise<Resultat
         genre: "calcul",
         titre: message(ctx.locale, "pme.assistant.source.calcul"),
         objetId: null,
-        texte:
-          `Opération : ${expression}\nRésultat exact : ${dit(rendu.valeur)}` +
-          (etapes.length > 0 ? `\nRésultats intermédiaires : ${etapes.map(dit).join(" ; ")}` : ""),
+        // Le modèle recopie ce qu'il lit : lui non plus ne reçoit pas les fonctions du calculateur.
+        texte: [
+          rendu.conditions.length > 0 && `Comparaison : ${rendu.conditions.join(" ; ")}`,
+          rendu.lecture !== resultat && `Opération : ${rendu.lecture}`,
+          `Résultat exact : ${resultat}`,
+          etapes.length > 0 && `Résultats intermédiaires : ${etapes.map(dit).join(" ; ")}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
         extrait: parMilliers([rendu.conditions.join(" ; "), lu].filter(Boolean).join(" : ")),
       },
     ],

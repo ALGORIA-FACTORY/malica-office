@@ -99,6 +99,23 @@ describe("les consignes de Malica", { skip: !ADRESSE }, () => {
       assert.equal(nombres.find((m) => m.mot === mot)?.valeur, 7, mot);
   });
 
+  it("un seuil se tranche avant la première phrase, et une durée en mois n'est pas un nombre de jours", () => {
+    const gardes = partie("garde_fous");
+    assert.match(
+      gardes,
+      /ta première phrase donne ce résultat, jamais un montant que la suite annule/,
+    );
+    assert.match(gardes, /une valeur égale à ce seuil ne le dépasse pas/);
+    assert.match(gardes, /Une durée dite en mois ne donne pas un nombre de jours/);
+    assert.match(gardes, /les dates sont un fait qui manque/);
+  });
+
+  it("l'opération se montre comme à la main, jamais avec les mots du calcul", () => {
+    const gardes = partie("garde_fous");
+    assert.match(gardes, /tu montres l'opération comme on l'écrit à la main/);
+    assert.match(gardes, /Tu n'écris jamais si\(…\), min\(…\) ni max\(…\)/);
+  });
+
   it("le fiscal lit le texte entier, au jour de l'opération, et dit que la loi se tait", () => {
     const fiscal = partie("fiscal");
     for (const titre of [
