@@ -6706,6 +6706,9 @@ export const en: Dict = {
   "tour.guides.deposee": "Screenshot uploaded.",
   "tour.fonctions.notes_honoraires.aide":
     "Creating, issuing and collecting a fee note, on the accountant's side. The mandate and its flat fee, Malica's invoice, exports and entries are never turned off.",
+  "tour.fonctions.micro_malica": "Malica's microphone",
+  "tour.fonctions.micro_malica.aide":
+    "Asking Malica a question by voice. Turn it on only once the site's server and the Android app allow the microphone; otherwise it shows but cannot listen.",
   "tour.fonctions.etat.allumee": "On since {date}.",
   "tour.fonctions.etat.eteinte": "Off since {date}.",
   "tour.fonctions.allumer": "Turn on",

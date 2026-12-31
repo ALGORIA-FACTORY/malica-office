@@ -2,8 +2,8 @@
  * La carte « Fonctions du produit » de la tour — allumer ou éteindre une fonction.
  *
  * Écran réservé aux opérateurs d'ALGORIA. Pour chaque fonction que la tour
- * tient (aujourd'hui les notes d'honoraires, livrées éteintes le 12 novembre
- * 2026), l'opérateur voit si elle est allumée, depuis quand, qui l'a décidé et
+ * tient (les notes d'honoraires, livrées éteintes le 12 novembre 2026, et le
+ * micro de Malica, éteint le 31 décembre 2026), l'opérateur voit si elle est allumée, depuis quand, qui l'a décidé et
  * pourquoi. Allumer ou éteindre exige un motif, tracé avec la décision ; la
  * précédente reste au registre. Les données viennent de `office().tour` : la
  * base décide, et refuse à qui n'est pas opérateur (R3).
@@ -15,6 +15,7 @@ import { useState } from "react";
 
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { useI18n, type MessageKey } from "@/i18n";
+import { CLE_DU_MICRO_DE_MALICA } from "@/lib/micro-de-malica";
 import { CLE_DES_NOTES_D_HONORAIRES } from "@/lib/notes-d-honoraires";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -32,6 +33,12 @@ const FONCTIONS: ReadonlyArray<{
     titre: "tour.fonctions.notes_honoraires",
     aide: "tour.fonctions.notes_honoraires.aide",
     lecture: CLE_DES_NOTES_D_HONORAIRES,
+  },
+  {
+    code: "micro_malica",
+    titre: "tour.fonctions.micro_malica",
+    aide: "tour.fonctions.micro_malica.aide",
+    lecture: CLE_DU_MICRO_DE_MALICA,
   },
 ];
 

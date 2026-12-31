@@ -690,6 +690,8 @@ export interface ConversationsRepository {
     attendu: string | null;
   }): Promise<void>;
   supprimer(conversationId: string): Promise<void>;
+  /** Le micro de la discussion est-il allumé à la tour ? */
+  microOuvert(): Promise<boolean>;
 }
 
 export interface ConversationResume {
@@ -8275,7 +8277,7 @@ export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetre
 };
 
 /** Une fonction du produit que la tour allume ou éteint (`plateforme.reglages_fonctions`). */
-export type FonctionDuProduit = "notes_honoraires";
+export type FonctionDuProduit = "notes_honoraires" | "micro_malica";
 
 /** La décision en vigueur d'une fonction : allumée ou éteinte, pourquoi, depuis quand, par qui. */
 export interface EtatDUneFonction {

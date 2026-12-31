@@ -31,6 +31,7 @@ import { usePme } from "@/components/malica/pme-context";
 import { useI18n, type MessageKey } from "@/i18n";
 import { sansCoupure, texteSansMiseEnForme } from "@/lib/ecriture-de-la-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
+import { useMicroDeMalica } from "@/lib/micro-de-malica";
 import { cabinetsDesSocietes } from "@/lib/votre-comptabilite";
 import { office } from "@/verticals/malica-office/composition";
 import { langueDesNombres } from "@malica/socle/langue-des-nombres";
@@ -105,6 +106,7 @@ function PmeMalica() {
   const qc = useQueryClient();
   const revenir = useRevenir();
   const voix = useVoix(locale);
+  const microOuvert = useMicroDeMalica();
 
   const conversation = useConversationMalica(
     pme.tenantId,
@@ -582,7 +584,7 @@ function PmeMalica() {
                     placeholder={t("pme.malica.composer")}
                     aria-label={t("pme.malica.composer")}
                   />
-                  {voix.disponible ? (
+                  {microOuvert && voix.disponible ? (
                     <button
                       type="button"
                       className="mic"

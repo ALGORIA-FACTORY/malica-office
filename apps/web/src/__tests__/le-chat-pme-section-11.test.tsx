@@ -117,6 +117,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
       lister: async () => fils,
       ouvrir: (id: string) => ouvrir(id),
       supprimer: async () => undefined,
+      microOuvert: async () => true,
     },
     conseil: {
       contexte: async () => ({

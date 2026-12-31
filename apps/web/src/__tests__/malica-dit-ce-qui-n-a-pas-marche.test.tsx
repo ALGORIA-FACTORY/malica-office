@@ -17,6 +17,7 @@ import { Route } from "@/routes/_authenticated/pme.malica";
 import {
   lEchecSeDit,
   laPanneSeDitEtSeRelit,
+  laisserArriver,
   lectureTombee,
   ouvrir,
   serveur,
@@ -71,6 +72,7 @@ beforeEach(() => {
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   serveur.repond({
     "conversations.lister": [FIL],
+    "conversations.microOuvert": true,
     "conseil.contexte": { cabinetId: null, cabinetNom: null, seuil: null, appelantMembre: true },
     "acces.monAcces": { role: "dirigeant", plateforme: false, droits: [] },
     "identity.monProfil": null,
@@ -254,6 +256,18 @@ describe("la dictée", () => {
     fireEvent.click(await screen.findByRole("button", { name: fr["pme.malica.voix.parler"] }));
     expect(screen.getByText(fr["pme.malica.voix.ecoute"])).toBeTruthy();
   }
+
+  it.each([
+    ["éteint à la tour", () => serveur.repond({ "conversations.microOuvert": false })],
+    ["dont l'état ne se lit pas", () => serveur.tombe("conversations.microOuvert")],
+  ])("ne propose pas un micro %s, et le clavier reste", async (_cas, regler) => {
+    regler();
+    entrer();
+    await screen.findByText(FIL.titre);
+    await laisserArriver();
+    expect(screen.queryByRole("button", { name: fr["pme.malica.voix.parler"] })).toBeNull();
+    expect(screen.getByLabelText(fr["pme.malica.composer"])).toBeTruthy();
+  });
 
   it("dit que le micro est refusé, et n'annonce plus qu'elle écoute", async () => {
     await parler();

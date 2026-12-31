@@ -6920,6 +6920,9 @@ export const ar: DictArabe = {
   "tour.guides.deposee": "تم إيداع اللقطة.",
   "tour.fonctions.notes_honoraires.aide":
     "إنشاء مذكرة أتعاب وإصدارها وتحصيلها، من جهة المحاسبة. التكليف ومبلغه الجزافي وفاتورة ماليكا والتصديرات والقيود لا تتوقف.",
+  "tour.fonctions.micro_malica": "ميكروفون ماليكا",
+  "tour.fonctions.micro_malica.aide":
+    "طرح سؤال على ماليكا بالصوت. لا يُشغَّل إلا بعد أن يسمح به خادم الموقع وتطبيق أندرويد؛ وإلا يظهر دون أن يستطيع الاستماع.",
   "tour.fonctions.etat.allumee": "مشغّلة منذ {date}.",
   "tour.fonctions.etat.eteinte": "متوقفة منذ {date}.",
   "tour.fonctions.allumer": "تشغيل",

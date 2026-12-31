@@ -6881,6 +6881,9 @@ export const fr = {
   "tour.guides.deposee": "Capture déposée.",
   "tour.fonctions.notes_honoraires.aide":
     "Créer, émettre et encaisser une note d'honoraires, côté comptabilité. Le mandat et son forfait, la facture de Malica, les exports et les écritures ne s'éteignent pas.",
+  "tour.fonctions.micro_malica": "Micro de Malica",
+  "tour.fonctions.micro_malica.aide":
+    "Poser une question à Malica en parlant. À n'allumer qu'une fois le micro autorisé par le serveur du site et par l'application Android ; sinon il s'affiche sans pouvoir écouter.",
   "tour.fonctions.etat.allumee": "Allumée depuis le {date}.",
   "tour.fonctions.etat.eteinte": "Éteinte depuis le {date}.",
   "tour.fonctions.allumer": "Allumer",

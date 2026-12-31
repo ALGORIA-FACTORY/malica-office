@@ -86,6 +86,14 @@ function sourcesEtClients(rangees: unknown): Pick<MessageDuFil, "sources" | "cli
 }
 
 export const conversations = {
+  /** Le micro de la discussion est-il allumé à la tour ? La base répond, pour toute personne connectée. */
+  async microOuvert(db: Requete): Promise<boolean> {
+    const { rows } = await db.query<{ r: boolean }>(
+      `select plateforme.fonction_ouverte('micro_malica') as r`,
+    );
+    return Boolean(rows[0]?.r);
+  },
+
   /** Les fils de cette personne sur ce dossier, le plus récent d'abord. */
   async lister(db: Requete, tenantId: string): Promise<ConversationResume[]> {
     const { rows } = await db.query<Record<string, unknown>>(
