@@ -13,7 +13,8 @@
  * Dans un navigateur, la session est un cookie que la page ne lit pas : une
  * marque suffit. Tant qu'elle est là, la page tient la session pour fermée, et
  * une nouvelle connexion, qui remplace le cookie, la lève. Connexion et
- * fermeture ne se croisent donc jamais : elles passent l'une après l'autre.
+ * fermeture ne se croisent donc jamais : elles passent l'une après l'autre,
+ * d'un onglet à l'autre aussi, sous un verrou du navigateur.
  */
 import { enSerie } from "@/lib/en-serie";
 
@@ -21,6 +22,9 @@ import type { CoffreJetons } from "./jetons";
 
 /** Ce qui attend dans un navigateur : le cookie, qu'on ne sait pas nommer mieux. */
 const COOKIE = "cookie";
+
+/** Le verrou que les onglets se passent pour toucher au cookie. */
+const VERROU = "malica.fermetures";
 
 /** Au-delà, la demande est abandonnée et repartira : une connexion peut l'attendre. */
 const DELAI_MAX_MS = 10_000;
@@ -45,7 +49,12 @@ export function creerFermetures(deps: {
 }): Fermetures {
   // Deux files : ranger ne doit pas attendre un réseau qui ne répond pas.
   const auRangement = enSerie();
-  const auReseau = enSerie();
+  const dansLOnglet = enSerie();
+  // Le cookie est commun aux onglets : la fermeture reprise dans l'un n'efface pas la
+  // connexion faite dans l'autre. Sans verrou (coque, anciens navigateurs), l'onglet seul.
+  const verrous = deps.natif || typeof navigator === "undefined" ? undefined : navigator.locks;
+  const auReseau = <T>(geste: () => Promise<T>): Promise<T> =>
+    dansLOnglet(() => (verrous ? (verrous.request(VERROU, geste) as Promise<T>) : geste()));
 
   const modifier = (suite: (liste: string[]) => string[]) =>
     auRangement(async () =>
