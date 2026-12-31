@@ -40,6 +40,7 @@ import { dossierDeLaPiece } from "@/lib/dossiers";
 import { lireJourEtMois } from "@/lib/jour-de-cloture";
 import { RAISON_LONGUE } from "@/lib/lecture";
 import { jourLocal } from "@/lib/lisible";
+import { unChampRefuse } from "@/lib/refus-de-saisie";
 import {
   champsDeLaFiche,
   choixDe,
@@ -756,7 +757,9 @@ function FicheFiscale() {
                     disabled={
                       rien || clotureIncomplete || !courante.isSuccess || enregistrement.isPending
                     }
-                    onClick={() => enregistrement.mutate()}
+                    onClick={() => {
+                      if (!unChampRefuse()) enregistrement.mutate();
+                    }}
                   >
                     {t("fiche.enregistrer")}
                   </button>
@@ -870,6 +873,7 @@ function Champ({
   /** Société archivée (re-test F-21) : la valeur se lit, elle ne se saisit plus. */
   lecture?: boolean;
 }) {
+  const { t } = useI18n();
   const id = useId();
   return (
     <>
@@ -889,6 +893,7 @@ function Champ({
           aria-labelledby={`${id}-l`}
           className="champ"
           decimales={2}
+          borne={{ max: 100, message: t("fiche.aide.prorata") }}
           valeur={valeur}
           readOnly={lecture}
           onChange={onChange}

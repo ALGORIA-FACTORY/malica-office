@@ -5,7 +5,7 @@
  * n'est comptée comme reçue que si le serveur confirme l'envoi.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const etat = vi.hoisted(() => ({ droits: [] as string[], courriel: "envoye" }));
@@ -97,6 +97,20 @@ describe("importer des clients", () => {
       ),
     );
     expect(screen.queryByText(MANDAT_PAR_L_EXPERT)).toBeNull();
+  });
+
+  it("un montant qui ne se lit pas arrête la création, et le champ dit pourquoi", async () => {
+    etat.droits = ["honoraires.mandat"];
+    await importer();
+    const forfait = screen.getByRole<HTMLInputElement>("textbox", { name: /^Honoraires mensuels/ });
+    fireEvent.change(forfait, { target: { value: "1.250,5" } });
+    fireEvent.click(screen.getByRole("button", { name: /^(Créer|Ouvrir)/ }));
+    await act(async () => undefined);
+    expect(appels.ouvrirDossier).not.toHaveBeenCalled();
+    expect(forfait.validationMessage).not.toBe("");
+    fireEvent.change(forfait, { target: { value: "1250,5" } });
+    await creer();
+    expect(appels.ouvrirDossier).toHaveBeenCalledTimes(1);
   });
 
   it("un courriel qui n'est pas parti n'est pas compté comme reçu", async () => {

@@ -32,6 +32,7 @@ import {
   MODELE_CSV,
   type LigneImport,
 } from "@/lib/import-de-clients";
+import { unChampRefuse } from "@/lib/refus-de-saisie";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { LigneVerifiee, OffreAuCatalogue } from "@malica/socle/ports/repositories";
@@ -633,7 +634,9 @@ export function ImportClients({
             <button
               type="button"
               disabled={creer.isPending || adresseDuCompte?.attendue}
-              onClick={() => creer.mutate()}
+              onClick={() => {
+                if (!unChampRefuse()) creer.mutate();
+              }}
               className="cab-button cab-button-primary"
             >
               {t("cab.cli.import.creer", { count: aCreer })}

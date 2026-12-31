@@ -378,6 +378,24 @@ describe("un geste définitif sur un brouillon se confirme", () => {
   });
 });
 
+describe("un brouillon s'enregistre", () => {
+  it("pas avec un prix qui ne se lit pas : le champ dit pourquoi", async () => {
+    monde.statut = "brouillon";
+    rendre();
+    const bouton = (await screen.findByText("cab.hono.facture.enregistrer")).closest("button")!;
+    const prix = screen.getByLabelText<HTMLInputElement>("cab.hono.col.pu");
+    fireEvent.change(prix, { target: { value: "1.250,5" } });
+    await act(async () => void fireEvent.click(bouton));
+    expect(appels.modifier).not.toHaveBeenCalled();
+    expect(prix.validationMessage).toBe("saisie.refus.illisible");
+    fireEvent.change(prix, { target: { value: "1250,5" } });
+    await act(async () => void fireEvent.click(bouton));
+    expect(appels.modifier).toHaveBeenCalledWith(
+      expect.objectContaining({ lignes: [expect.objectContaining({ prixUnitaire: "1250.5" })] }),
+    );
+  });
+});
+
 describe("un avoir nomme la note qu'il annule", () => {
   it("le PDF porte son numéro et sa date", async () => {
     monde.statut = "avoir";

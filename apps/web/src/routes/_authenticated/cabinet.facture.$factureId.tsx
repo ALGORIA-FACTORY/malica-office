@@ -34,6 +34,7 @@ import { jourLocal, montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
+import { unChampRefuse } from "@/lib/refus-de-saisie";
 import { cn, resteDansLeChamp } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type {
@@ -403,7 +404,7 @@ function CabinetFacture() {
                   disabled={!modifie || enregistrer.isPending}
                   onClick={() => {
                     setErreur(null);
-                    enregistrer.mutate();
+                    if (!unChampRefuse()) enregistrer.mutate();
                   }}
                   className={BOUTON_PIERRE}
                 >
