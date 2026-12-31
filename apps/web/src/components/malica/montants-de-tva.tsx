@@ -5,6 +5,7 @@
  * Le calcul vient du serveur, sur les seules pièces cochées. La comptabilité confirme ou corrige ;
  * un écart s'explique. Un crédit que Malica ne connaît pas se saisit : aucun zéro n'est inventé.
  */
+import type { SensDeTva } from "@malica/socle/contracts/tva.v1";
 import type { PieceHorsDuCalcul, TvaADeclarer } from "@malica/socle/ports/repositories";
 import { Link } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
@@ -12,7 +13,7 @@ import { useId, type ReactNode } from "react";
 import { CHAMP, ETIQUETTE } from "@/components/malica/dessin-de-fenetre";
 import { useI18n } from "@/i18n";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
-import { dateEnChiffres, jourLocal, montant } from "@/lib/lisible";
+import { dateEnChiffres, isoleEnLtr, jourLocal, montant } from "@/lib/lisible";
 import { cn } from "@/lib/utils";
 import { LIGNES, type Champ, type useMontantsDeTva } from "@/hooks/use-montants-de-tva";
 
@@ -23,9 +24,9 @@ function PiecesAOuvrir({
   pieces,
 }: {
   resume: ReactNode;
-  pieces: readonly PieceHorsDuCalcul[];
+  pieces: ReadonlyArray<PieceHorsDuCalcul & { sens?: SensDeTva }>;
 }) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <details className="cb-tva-a-cocher">
       <summary>{resume}</summary>
@@ -33,11 +34,16 @@ function PiecesAOuvrir({
         {pieces.map((p) => (
           <li key={p.pieceId}>
             <Link to="/cabinet/piece/$pieceId" params={{ pieceId: p.pieceId }}>
-              <span className="min-w-0 truncate" dir="auto">
-                {p.libelle}
+              <span className="min-w-0 truncate">
+                <bdi>{p.libelle}</bdi>
               </span>
-              <span className="num">{dateEnChiffres(p.jour, locale)}</span>
-              <span className="num">{p.montant === null ? "—" : montant(p.montant, locale)}</span>
+              {p.sens ? null : <span className="num">{dateEnChiffres(p.jour, locale)}</span>}
+              <span className={p.sens ? "col-span-2" : "num"}>
+                {p.sens ? `${t(`cab.dos.tva.${p.sens}`)} ` : ""}
+                <span className="num" dir="ltr">
+                  {p.montant === null ? "—" : montant(p.montant, locale)}
+                </span>
+              </span>
             </Link>
           </li>
         ))}
@@ -61,6 +67,7 @@ export function PiecesDeLaDeclaration({ calcul }: { calcul: TvaADeclarer }) {
         />
       )}
       <EcrituresSansPiece ecritures={calcul.sansPiece ?? []} />
+      <Reprises pieces={calcul.reprises ?? []} />
     </>
   );
 }
@@ -84,13 +91,21 @@ function EcrituresSansPiece({ ecritures }: { ecritures: NonNullable<TvaADeclarer
               <span className="num">
                 {e.horsDuCalcul
                   ? t("cab.tva.sansPiece.horsDuCalcul")
-                  : `${t(e.sens === "collectee" ? "pme.tva.collectee" : "pme.tva.deductible")} ${montant(e.montant, locale)}`}
+                  : `${t(e.sens === "collectee" ? "pme.tva.collectee" : "pme.tva.deductible")} ${isoleEnLtr(montant(e.montant, locale))}`}
               </span>
             </p>
           </li>
         ))}
       </ul>
     </details>
+  );
+}
+
+/** La taxe d'un mois déjà déclaré que ce mois reprend : l'écran nomme chaque pièce. */
+function Reprises({ pieces }: { pieces: NonNullable<TvaADeclarer["reprises"]> }) {
+  const { t } = useI18n();
+  return pieces.length === 0 ? null : (
+    <PiecesAOuvrir resume={t("cab.tva.reprises", { count: pieces.length })} pieces={pieces} />
   );
 }
 
@@ -158,7 +173,9 @@ export function MontantsDeLaDeclaration({ tva }: { tva: ReturnType<typeof useMon
                   </span>
                 ) : null}
               </th>
-              <td className="num">{calcul[l] === null ? "—" : montant(calcul[l], locale)}</td>
+              <td className="num">
+                <bdi dir="ltr">{calcul[l] === null ? "—" : montant(calcul[l], locale)}</bdi>
+              </td>
               <td>{champ(l)}</td>
             </tr>
           ))}

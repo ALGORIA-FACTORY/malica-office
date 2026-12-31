@@ -96,11 +96,14 @@ describe("une pièce déclarée se suit après son dépôt", { skip: !BASE_CONFI
       const c = await d.aDeclarer(mois);
       return [c.collectee, c.deductible, c.horsDuCalcul];
     };
+    /** Les pièces d'un mois déjà déclaré que le mois nomme. */
+    const reprises = async (mois: string) =>
+      (await d.aDeclarer(mois)).reprises!.map((r) => [r.pieceId, r.sens, r.montant]);
     const aRevoir = async () => [
       (await d.echeance(M1)).tvaARevoir,
       (await d.echeance(M2)).tvaARevoir,
     ];
-    return { ...s, ...d, prise, declaree, annuler, corriger, compte, aRevoir };
+    return { ...s, ...d, prise, declaree, annuler, corriger, compte, reprises, aRevoir };
   };
 
   it("un achat déduit puis annulé rectifie son mois, et la rectificative le règle", async () => {
@@ -131,6 +134,8 @@ describe("une pièce déclarée se suit après son dépôt", { skip: !BASE_CONFI
     assert.deepEqual(await s.compte(M1), ["0.000", "380.000", 0]);
     assert.deepEqual(await s.compte(M2), ["0.000", "190.000", 0]);
     assert.deepEqual((await s.aDeclarer(M2)).aCocher, [], "elle suit sa déclaration");
+    assert.deepEqual(await s.reprises(M2), [[augmente, "deductible", "190.000"]]);
+    assert.deepEqual(await s.reprises(M1), []);
 
     await s.corriger(reduit, 0.5);
     assert.deepEqual(await s.aRevoir(), ["rectificative", null]);
@@ -144,6 +149,7 @@ describe("une pièce déclarée se suit après son dépôt", { skip: !BASE_CONFI
     const s = await monter();
     const achat = await s.declaree("facture_achat");
     await s.corriger(achat, 1);
+    assert.deepEqual([await s.reprises(M1), await s.reprises(M2)], [[], []]);
     assert.deepEqual(await s.aRevoir(), [null, null]);
     assert.deepEqual(await s.compte(M1), ["0.000", "190.000", 0]);
     assert.deepEqual(await s.compte(M2), ["0.000", "0.000", 0]);
@@ -169,6 +175,10 @@ describe("une pièce déclarée se suit après son dépôt", { skip: !BASE_CONFI
       "le mois déposé garde son montant",
     );
     assert.deepEqual(await s.compte(M2), ["-190.000", "0.000", 0]);
+    assert.deepEqual(await s.reprises(M1), []);
+    assert.deepEqual(await s.reprises(M2), [[vente, "collectee", "-190.000"]]);
+    const [reprise] = (await s.aDeclarer(M2)).reprises!;
+    assert.match(reprise!.libelle, /^P-/, "le numéro de la facture");
     // La société lit le même mois que sa comptabilité.
     assert.deepEqual(
       (await s.transmis(FACTURE)).map((x) => x.pieceId),
@@ -222,6 +232,7 @@ describe("une pièce déclarée se suit après son dépôt", { skip: !BASE_CONFI
     await assert.rejects(s.prendre(avoir, M1), /refus\.tva\.mois_declare/u);
     await s.prendre(avoir, M2);
     assert.deepEqual(await s.compte(M2), ["-19.000", "0.000", 0]);
+    assert.deepEqual(await s.reprises(M2), [], "l'avoir se compte, il ne reprend rien");
     await s.sceller(await s.declarer(M2));
     await s.annuler(avoir);
     assert.deepEqual(await s.aRevoir(), [null, "rectificative"]);

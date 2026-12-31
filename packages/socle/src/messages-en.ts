@@ -3475,6 +3475,9 @@ export const en: Dict = {
     "{count} ticked document is left out of the calculation: check the amounts.",
   "cab.tva.horsDuCalcul#other":
     "{count} ticked documents are left out of the calculation: check the amounts.",
+  "cab.tva.reprises": "{count} invoices from a filed month, adjusted here",
+  "cab.tva.reprises#one": "{count} invoice from a filed month, adjusted here",
+  "cab.tva.reprises#other": "{count} invoices from a filed month, adjusted here",
   "cab.tva.sansPiece": "{count} entries without a document, included",
   "cab.tva.sansPiece#one": "{count} entry without a document, included",
   "cab.tva.sansPiece#other": "{count} entries without a document, included",

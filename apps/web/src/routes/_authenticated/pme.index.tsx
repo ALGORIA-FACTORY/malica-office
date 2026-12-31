@@ -701,7 +701,7 @@ function PmeHome() {
                     <>
                       <span>
                         {t("pme.tva.col.collectee")}{" "}
-                        <b>
+                        <b dir="ltr">
                           {carte.tva.collectee === null
                             ? "—"
                             : montant(carte.tva.collectee, locale)}
@@ -709,7 +709,7 @@ function PmeHome() {
                       </span>
                       <span>
                         {t("pme.tva.col.deductible")}{" "}
-                        <b>
+                        <b dir="ltr">
                           {carte.tva.recuperee === null
                             ? "—"
                             : montant(carte.tva.recuperee, locale)}
