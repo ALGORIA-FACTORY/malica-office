@@ -3439,6 +3439,10 @@ html.dark:has([data-surface="pme"]),
    tient sur deux lignes : les coins s'arrondissent sans faire une gélule (11 décembre 2026). */
 [data-surface="pme"] .essai[data-a-payer]{border-radius:var(--r-lg);padding:.75rem .75rem .75rem 1rem}
 [data-surface="pme"] .essai[data-a-payer] p{font-weight:500}
+/* Un avis au-dessus d'un écran : l'écran annule le retrait du cadre (`-my-5`) et montait sur lui. Il
+ * commence dessous, comme les réglages. L'accueil a déjà sa marge haute. */
+[data-surface="pme"] main > * + [data-ecran]:not([data-ecran="accueil"]){margin-block-start:0}
+[data-surface="pme"] main > .lecture-en-echec{margin-block-end:1rem}
 /* L'avis d'un abonnement résilié ou fermé : une carte du dessin, cerclée de sa couleur d'état. */
 [data-surface="pme"] .avis-abonnement{border-radius:var(--r-lg);background:var(--d1);padding:1.5rem;box-shadow:inset 0 0 0 1px var(--dl)}
 [data-surface="pme"] .avis-abonnement[data-ton="am"]{box-shadow:inset 0 0 0 1px var(--am)}

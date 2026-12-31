@@ -270,6 +270,17 @@ for (const largeur of [390, 1440]) {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       expect(debordement).toBeLessThanOrEqual(1);
+      // Un avis posé au-dessus de l'écran (essai, abonnement, téléphone) reste lisible : l'écran
+      // commence dessous.
+      const recouvert = await page.locator(`main > [data-ecran="${ecran}"]`).evaluate((racine) => {
+        const avis = document.createElement("p");
+        avis.textContent = "Avis";
+        racine.before(avis);
+        const ecart = avis.getBoundingClientRect().bottom - racine.getBoundingClientRect().top;
+        avis.remove();
+        return ecart;
+      });
+      expect(recouvert).toBeLessThanOrEqual(0.5);
       expect(plantages).toEqual([]);
       await testInfo.attach(`pme-${chemin}-${largeur}`, {
         body: await page.screenshot({ fullPage: true }),
