@@ -135,6 +135,13 @@ describe("ce qu'une notification dit, et ce qu'elle demande", () => {
     expect(gesteDeLaQuestion("mandat.propose", { tranchee: "actif" })).toBeNull();
     expect(gesteDeLaQuestion("piece.retournee", {})).toBeNull();
   });
+
+  it("une proposition lue pour information n'offre ni réponse ni geste à compter", () => {
+    const alerte = { kind: "mandat.propose", readAt: null, payload: {} };
+    expect(attendUnGeste(alerte)).toBe(true);
+    expect(attendUnGeste({ ...alerte, payload: { information: true } })).toBe(false);
+    expect(gesteDeLaQuestion("mandat.propose", { information: true })).toBeNull();
+  });
 });
 
 describe("l'échéance qui approche", () => {

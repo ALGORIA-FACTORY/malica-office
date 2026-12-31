@@ -212,7 +212,7 @@ export function gesteDeLaQuestion(
     return ouverte ? "proposition" : "abonnement";
   if (kind === "acces.monte" || kind === "acces.arrete" || parleDAbonnement(kind))
     return "abonnement";
-  if (kind === "mandat.propose") return ouverte ? "mandat" : null;
+  if (kind === "mandat.propose") return ouverte && !pourInformation(payload) ? "mandat" : null;
   return null;
 }
 
@@ -250,13 +250,21 @@ export function attendLaComptabilite(kind: string, payload: unknown): boolean {
   );
 }
 
+/** La base le dit à qui lit une proposition sans pouvoir y répondre (`notif.centre`). */
+function pourInformation(payload: unknown): boolean {
+  return (payload as { information?: unknown } | null)?.information === true;
+}
+
 export function attendUnGeste(n: {
   kind: string;
   readAt: string | null;
   payload: unknown;
 }): boolean {
   return (
-    n.readAt === null && ATTENDENT_UN_GESTE.has(n.kind) && !attendLaComptabilite(n.kind, n.payload)
+    n.readAt === null &&
+    ATTENDENT_UN_GESTE.has(n.kind) &&
+    !pourInformation(n.payload) &&
+    !attendLaComptabilite(n.kind, n.payload)
   );
 }
 

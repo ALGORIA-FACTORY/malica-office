@@ -24,6 +24,8 @@ describe("une proposition de mandat s'adresse au dirigeant", { skip: !BASE_CONFI
   const autres: Utilisateur[] = [];
   let s: SocieteDEssai;
   let nouvelle: Utilisateur;
+  /** Expert de la comptabilité en place et assistant de la société. */
+  let double: Utilisateur;
   let engagement = "";
 
   const proposes = (u: Utilisateur) =>
@@ -67,6 +69,14 @@ describe("une proposition de mandat s'adresse au dirigeant", { skip: !BASE_CONFI
         [s.pme, u.id, r],
       );
     }
+    const d = await compteDEssai(`${marque}-double@essai.local`, "MotDePasseTresLong2026!");
+    assert.ok(d);
+    double = d;
+    await s.admin.query(
+      `insert into identity.memberships (tenant_id, user_id, role)
+       values ($1, $3, 'assistant'), ($2, $3, 'expert')`,
+      [s.pme, s.cabinet, double.id],
+    );
     const n = await compteDEssai(`${marque}-nouvelle@essai.local`, "MotDePasseTresLong2026!");
     assert.ok(n);
     nouvelle = n;
@@ -106,6 +116,14 @@ describe("une proposition de mandat s'adresse au dirigeant", { skip: !BASE_CONFI
 
   it("la comptabilité en place est prévenue comme avant", async () => {
     assert.equal((await cloche(s.gens.expert)).length, 1);
+  });
+
+  it("l'expert en place, aussi simple membre de la société, est prévenu pour information", async () => {
+    assert.deepEqual(await proposes(double), []);
+    const [avis] = await cloche(double);
+    assert.equal(avis?.payload["information"], true);
+    assert.ok((await canaux(double)).includes("email"));
+    assert.equal((await cloche(s.gens.amel))[0]?.payload["information"], undefined);
   });
 
   it("un avis déjà émis suit le rôle du jour", async () => {
