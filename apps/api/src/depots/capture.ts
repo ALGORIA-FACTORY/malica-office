@@ -150,6 +150,15 @@ const CHAMP_DE_LA_DATE = "document_date";
 /** Le rôle de compte d'un moyen qui sort de la caisse (`ref.account_roles`) : les espèces. */
 const ROLE_DE_LA_CAISSE = "CAISSE";
 
+/**
+ * Un double ne sort des sommes que si son original y entre : rangé en personnel ou archivé,
+ * l'original n'est pas compté, et le double est alors la seule pièce qui porte le montant.
+ */
+const DOUBLE_D_UNE_PIECE_COMPTEE = `exists (
+  select 1 from capture.pieces c
+    join capture.pieces o on o.id = c.doublon_de
+   where c.id = p.id and o.archivee_le is null and o.vis <> 'personnel')`;
+
 const REFUS_DE_LECTURE = `(
   select jsonb_build_object('motif', e.payload ->> 'motif', 'le', e.at)
     from event_log_v e
@@ -3784,7 +3793,7 @@ export const capture = {
   ): Promise<Array<{ id: string; avoir: boolean; doublon: boolean }>> {
     const { rows } = await db.query<{ id: string; avoir: boolean; doublon: boolean }>(
       `with marquees as materialized (
-         select p.id, app.est_un_avoir(p.id) as avoir, p.doublon_de is not null as doublon
+         select p.id, app.est_un_avoir(p.id) as avoir, ${DOUBLE_D_UNE_PIECE_COMPTEE} as doublon
            from capture.pieces p
           where p.tenant_id = any($1::uuid[])
             and p.archivee_le is null and p.vis <> 'personnel')
@@ -3836,8 +3845,7 @@ export const capture = {
         `select p.id, s.devise, d.exposant, s.total_mineur::text as total,
                 s.avoirs_mineur::text as avoirs, s.retenue_mineur::text as retenue,
                 s.retenue_a_verifier as a_verifier, app.est_un_avoir(p.id) as avoir,
-                exists (select 1 from capture.pieces c
-                         where c.id = p.id and c.doublon_de is not null) as doublon,
+                ${DOUBLE_D_UNE_PIECE_COMPTEE} as doublon,
                 coalesce(app.client_dit(p.id),
                          (select l.valeur from capture.champs_lus l
                            where l.id = app.champ_client_lu(p.id))) as client,

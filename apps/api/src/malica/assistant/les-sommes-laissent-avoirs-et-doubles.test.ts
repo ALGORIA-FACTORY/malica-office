@@ -89,6 +89,22 @@ describe(
       assert.match(t, ECARTS);
     });
 
+    it("le double d'une pièce rangée en personnel est la seule comptée", async () => {
+      const prive = await s.deposer("amel", "personnel");
+      await sceller(prive, "b");
+      await sceller(await lue("copie", "250.000"), "b");
+      try {
+        const t = await dire("achats_par_fournisseur", { mois: "2026-11" });
+        assert.match(t, /Total des achats comptés : 1 440,000 TND/);
+        assert.match(t, ECARTS);
+      } finally {
+        await s.admin.query("update capture.pieces set archivee_le = now() where id = $1", [
+          ids["copie"],
+        ]);
+        delete ids["copie"];
+      }
+    });
+
     it("par mois : la facture seule", async () => {
       const t = await dire("evolution_mensuelle", { mois: 3 });
       assert.match(t, /Total des achats : 1 190,000 TND/);
