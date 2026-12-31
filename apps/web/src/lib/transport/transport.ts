@@ -256,6 +256,9 @@ export function creerTransport(deps: DependancesTransport): Transport {
       changerDeSession(null);
       const jetons = [await deps.coffre.lire(), await deps.coffre.lireProchain()];
       await deps.coffre.effacer();
+      // Un rafraîchissement parti pendant ces lectures a pu prendre le jeton avant
+      // l'effacement : il n'est plus de la session en cours, et ne rangera rien.
+      changerDeSession(null);
       await fermer(
         jetons.filter((jeton) => jeton !== null),
         acces,
