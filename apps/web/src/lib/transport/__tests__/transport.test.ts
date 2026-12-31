@@ -5,7 +5,7 @@
  * natif, le rafraîchissement en vol unique, le rejeu d'une seule fois, le 426
  * qui arrête tout, et le réseau absent qui n'est pas une panne.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ErreurApi, ErreurReseau, ErreurVersion } from "../erreurs";
 import { coffreMemoire } from "../jetons";
@@ -228,6 +228,36 @@ describe("reprendre une session au démarrage", () => {
     const { t } = transportDe(false, r.fetch);
     expect(await t.reprendreLaSession()).toBeNull();
     expect(r.appels).toHaveLength(0);
+  });
+
+  it("une reprise partie pendant la déconnexion ne rouvre pas la session", async () => {
+    let repondre: (reponse: Response) => void = () => {};
+    const tardive = new Promise<Response>((resolve) => (repondre = resolve));
+    const fetchFactice = ((entree: RequestInfo | URL) =>
+      String(entree).endsWith("/auth/rafraichir")
+        ? tardive
+        : Promise.resolve(json(200, {}))) as typeof fetch;
+    // La déconnexion lit le coffre : la reprise s'y glisse avant l'effacement.
+    const coffre = coffreMemoire("jeton-long-initial");
+    let ouvrir = () => {};
+    const porte = new Promise<void>((resolve) => (ouvrir = resolve));
+    let lectures = 0;
+    const lire = coffre.lire.bind(coffre);
+    coffre.lire = async () => {
+      lectures += 1;
+      if (lectures === 1) await porte;
+      return lire();
+    };
+    const { t } = transportDe(true, fetchFactice, { coffre });
+    const fermeture = t.fermerLaSession();
+    const reprise = t.reprendreLaSession().catch(() => null);
+    await vi.waitFor(() => expect(lectures).toBeGreaterThan(1));
+    ouvrir();
+    await fermeture;
+    repondre(json(200, { jeton: "a9", jetonRafraichissement: "l9", utilisateur: COMPTE }));
+    await reprise;
+    expect(await t.jetonLong()).toBeNull();
+    expect(t.porteUnJeton()).toBe(false);
   });
 
   it("sans réseau : la session n'est pas finie, le coffre est gardé", async () => {
