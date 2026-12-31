@@ -52,6 +52,7 @@ import { ETAT_DE_FACTURE, libelleDuPaiement } from "@/lib/paiement";
 import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 import { texteDeLErreur, vientDeNous } from "@/lib/erreur-lisible";
+import { offreServie } from "@/lib/forfait";
 import { cn } from "@/lib/utils";
 import { lireUnRefus } from "@malica/socle/refus-a-dire";
 import { office } from "@/verticals/malica-office/composition";
@@ -264,6 +265,7 @@ export function ChangerDOffre({
   const invalider = useRelireLAbonnement();
   const principal = useEstPrincipal();
   const abonnementLu = useAbonnementLu();
+  const servie = offreServie(pme.forfait.ligne);
   const offres = useQuery({
     queryKey: ["mes-offres", pme.tenantId],
     queryFn: () => office().facturation.mesOffres(pme.tenantId),
@@ -275,17 +277,6 @@ export function ChangerDOffre({
   // prend ; ensuite la personne arme ce qu'elle veut.
   const offreDuSiteArmee = useRef(false);
   const tuiles = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (offreDuSiteArmee.current || !offreDuSite || !offres.data) return;
-    offreDuSiteArmee.current = true;
-    if (offres.data.some((o) => o.code === offreDuSite && !o.courant && !o.empechement)) {
-      setArmee(offreDuSite);
-      // Le haut de la page dit l'offre en cours : on descend jusqu'au choix, devis compris.
-      requestAnimationFrame(() =>
-        tuiles.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
-      );
-    }
-  }, [offreDuSite, offres.data]);
   // Le retour se dit SOUS la carte du geste, pas au pied de la liste où personne ne le voit
   // (recette Flouci du 24 novembre 2026, point 2) ; un refus se dit comme un refus.
   const [retour, setRetour] = useState<{ offre: string; texte: string; refus: boolean } | null>(
@@ -313,6 +304,29 @@ export function ChangerDOffre({
     enabled: principal && armee !== null,
     retry: false,
   });
+  // L'offre donnée se garde seulement si la base la reprend à la fin du cadeau, sans rien demander d'ici là.
+  const suite = useQuery({
+    queryKey: ["devis-de-montee", pme.tenantId, servie],
+    queryFn: () => office().facturation.monteeDevis(servie!, pme.tenantId),
+    enabled: principal && servie !== null && servie !== pme.forfait.ligne?.offre,
+    retry: false,
+  });
+  useEffect(() => {
+    if (offreDuSiteArmee.current || !offreDuSite || !offres.data) return;
+    // Déjà donnée, elle ne s'arme que si elle se garde sans rien payer aujourd'hui.
+    if (offreDuSite === servie && suite.isLoading) return;
+    offreDuSiteArmee.current = true;
+    if (
+      offres.data.some((o) => o.code === offreDuSite && !o.courant && !o.empechement) &&
+      (offreDuSite !== servie || suite.data?.continue_le)
+    ) {
+      setArmee(offreDuSite);
+      // Le haut de la page dit l'offre en cours : on descend jusqu'au choix, devis compris.
+      requestAnimationFrame(() =>
+        tuiles.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
+      );
+    }
+  }, [offreDuSite, offres.data, servie, suite.isLoading, suite.data]);
 
   const changer = useGesteUnique({
     mutationFn: (code: string) => office().facturation.changerForfait(code, pme.tenantId),
@@ -333,6 +347,8 @@ export function ChangerDOffre({
         });
         return;
       }
+      // Garder l'offre donnée : la carte du haut le dit, avec sa date.
+      const garde = r.descente && "le" in r.descente && code === servie;
       const texte =
         r.descente && "le" in r.descente
           ? t("pme.reglages.offres.descenteProgrammee", {
@@ -346,7 +362,7 @@ export function ChangerDOffre({
               : r.paiement
                 ? t("pme.reglages.offres.aRegler", { offre })
                 : t("pme.reglages.offres.fait", { offre });
-      setRetour({ offre: code, texte, refus: false });
+      setRetour(garde ? null : { offre: code, texte, refus: false });
       await descente.refetch();
       await invalider();
     },
@@ -396,6 +412,15 @@ export function ChangerDOffre({
   const duSite =
     visibles.find((o) => o.code === offreDuSite && !o.courant && !o.empechement)?.code ?? null;
 
+  // Donnée en entier, une offre plus haute se garde après le cadeau, tant que ce n'est pas déjà choisi.
+  const aGarder =
+    visibles.find((o) => o.code === servie && !o.courant && !o.empechement) &&
+    suite.data?.continue_le &&
+    descente.data?.offre !== servie &&
+    !descente.isPending
+      ? servie
+      : null;
+
   return (
     <div className="rg-choix">
       {nonLu}
@@ -403,14 +428,19 @@ export function ChangerDOffre({
       {descente.data ? (
         <div className="card" data-descente-programmee role="status">
           <p className="t-body">
-            {t("pme.reglages.offres.descenteEnAttente", {
-              offre: libelleDOffre(catalogue, descente.data.offre),
-              date: dateEnLettres(descente.data.le, locale),
-            })}
+            {t(
+              descente.data.offre === servie
+                ? "pme.reglages.offres.suite"
+                : "pme.reglages.offres.descenteEnAttente",
+              {
+                offre: libelleDOffre(catalogue, descente.data.offre),
+                date: dateEnLettres(descente.data.le, locale),
+              },
+            )}
           </p>
           <button
             type="button"
-            className="btn btn-sec"
+            className="btn btn-sec mt-3"
             disabled={annuler.isPending}
             onClick={() => annuler.mutate()}
           >
@@ -434,18 +464,26 @@ export function ChangerDOffre({
       >
         {visibles.map((o) => {
           const bloque = o.empechement ? EMPECHEMENTS[o.empechement] : undefined;
-          const ferme = o.courant || Boolean(o.empechement);
+          const sert = servie ? o.code === servie : o.courant;
+          const ferme = (sert && o.code !== aGarder) || o.courant || Boolean(o.empechement);
           return (
             <button
               key={o.code}
               type="button"
               className="tuile-offre"
               data-offre={o.code}
-              data-courant={o.courant}
+              data-courant={sert}
               aria-pressed={armee === o.code}
               aria-disabled={ferme || undefined}
               aria-description={
-                o.courant ? undefined : t("pme.reglages.offres.passer", { offre: o.libelle })
+                o.courant || (sert && o.code !== aGarder)
+                  ? undefined
+                  : t(
+                      o.code === aGarder
+                        ? "pme.reglages.offres.garder"
+                        : "pme.reglages.offres.passer",
+                      { offre: o.libelle },
+                    )
               }
               title={!o.courant && bloque ? t(bloque) : undefined}
               disabled={changer.isPending}
@@ -463,12 +501,17 @@ export function ChangerDOffre({
                   <small>{t("pme.reglages.abo.parMois", { devise: pme.currency })}</small>
                 </span>
               ) : null}
-              {o.courant ? <em>{t("pme.reglages.abo.kicker")}</em> : null}
+              {sert ? <em>{t("pme.reglages.abo.kicker")}</em> : null}
               {o.code === duSite ? <em data-du-site>{t("arrivee.offre.site")}</em> : null}
             </button>
           );
         })}
       </div>
+      {aGarder && !choisie ? (
+        <button type="button" className="btn btn-sec" onClick={() => setArmee(aGarder)}>
+          {t("pme.reglages.offres.garder", { offre: libelleDOffre(catalogue, aGarder) })}
+        </button>
+      ) : null}
       {choisie ? (
         <div className="offre arme" data-offre={choisie.code} aria-live="polite">
           <p>{ligne(choisie)}</p>
@@ -481,7 +524,13 @@ export function ChangerDOffre({
               })}
             </p>
           ) : null}
-          {devis.data?.rien_a_regler && devis.data.prix_plein_ttc != null ? (
+          {devis.data?.continue_le ? (
+            <p className="t-body" data-devis-de-montee>
+              {t("pme.reglages.offres.devis.suite", {
+                le: dateEnLettres(devis.data.continue_le, locale),
+              })}
+            </p>
+          ) : devis.data?.rien_a_regler && devis.data.prix_plein_ttc != null ? (
             <p className="t-body" data-devis-de-montee>
               {t("pme.reglages.offres.devis.rien", {
                 offre: choisie.libelle,
@@ -522,7 +571,12 @@ export function ChangerDOffre({
             disabled={changer.isPending}
             onClick={() => changer.mutate(choisie.code)}
           >
-            {t("pme.reglages.offres.confirmer", { offre: choisie.libelle })}
+            {t(
+              choisie.code === aGarder
+                ? "pme.reglages.offres.garder"
+                : "pme.reglages.offres.confirmer",
+              { offre: choisie.libelle },
+            )}
           </button>
         </div>
       ) : null}
@@ -1114,7 +1168,7 @@ export function MesRecharges() {
 
   if (!principal) return null;
 
-  const offre = pme.forfait.ligne?.offre ?? null;
+  const offre = offreServie(pme.forfait.ligne);
   const liste = [...(paliers.data ?? [])].sort((a, b) => a.rang - b.rang);
   const libelleDu = (code: string | null) =>
     liste.find((p) => p.code === code)

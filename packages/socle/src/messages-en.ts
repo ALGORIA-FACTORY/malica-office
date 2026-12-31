@@ -8832,6 +8832,10 @@ export const en: Dict = {
   "pme.reglages.offres.descenteEnAttente":
     "Move to {offre} planned on {date}. Until then, you keep everything you paid for.",
   "pme.reglages.offres.descenteAnnuler": "Cancel this change",
+  "pme.reglages.offres.garder": "Continue with {offre}",
+  "pme.reglages.offres.suite":
+    "You will continue with {offre} from {date}, when your gift ends. Nothing to pay until then.",
+  "pme.reglages.offres.devis.suite": "Nothing to pay today. First payment on {le}.",
   "pme.reglages.offres.devis.rien":
     "Nothing to pay: your paid period already covers {offre} until {au}. Then: {plein} {devise} per month, VAT and stamp duty included.",
   "pme.reglages.offres.devis.periode":

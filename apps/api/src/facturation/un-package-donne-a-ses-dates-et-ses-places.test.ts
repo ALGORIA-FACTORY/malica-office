@@ -522,4 +522,107 @@ describe("un package donné par la tour", { skip: !ADMIN }, () => {
       await payerLesDus(db);
     });
   });
+
+  it("une offre donnée en entier se lit et ouvre les recharges ; une durée offerte, non", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, jour } = await unePmeAJour(db, "basic");
+      const lue = async (qui: string) =>
+        (
+          await enTour(db, qui, () =>
+            db.query("select offre, offre_servie from public.mon_forfait($1)", [pme.tenant]),
+          )
+        ).rows[0];
+      const ACHETER = `select public.recharge_acheter((select code from ref.recharges where prix_ht > 0
+             order by rang, effective_from desc limit 1), $1) as r`;
+      const gelee = async (id: string) =>
+        (
+          await enTour(db, pme.titulaire, () =>
+            db.query<{ gelee: boolean }>(
+              "select gelee from facturation.recharges_v where recharge_id = $1",
+              [id],
+            ),
+          )
+        ).rows[0]?.gelee;
+      await donner(db, s.operateur, pme.licence, { mois: 1, du: jour }, "offrir");
+      assert.deepEqual(await lue(pme.titulaire), { offre: "basic", offre_servie: "basic" });
+      await refuser(db, pme.titulaire, ACHETER, [pme.tenant], /offre_sans_recharge/);
+
+      const au = await plus(db, jour, "3 months");
+      await donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
+      const membre = await entrer(db, pme.tenant);
+      for (const qui of [pme.titulaire, membre])
+        assert.deepEqual(await lue(qui), { offre: "basic", offre_servie: "premium" });
+      const { recharge_id: id } = await porte<{ recharge_id: string }>(db, pme.titulaire, ACHETER, [
+        pme.tenant,
+      ]);
+      assert.equal(await gelee(id), false);
+
+      await porte(db, s.operateur, "select plateforme.offert_arreter($1, 'm') as r", [pme.licence]);
+      assert.deepEqual(await lue(pme.titulaire), { offre: "basic", offre_servie: "basic" });
+      assert.equal(await gelee(id), true, "le don fini, la recharge dort");
+    });
+  });
+
+  it("garder l'offre donnée : rien à payer pendant le don, puis elle se règle ; un don arrêté l'efface", async () => {
+    await aBlanc(async (db) => {
+      const { s, pme, jour, fin } = await unePmeAJour(db, "basic");
+      const au = await plus(db, fin, "2 months");
+      const programmee = async () =>
+        (
+          await enTour(db, pme.titulaire, () =>
+            db.query<{ r: unknown }>("select public.ma_descente($1) as r", [pme.tenant]),
+          )
+        ).rows[0]?.r ?? null;
+      const donnerPremium = () =>
+        donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au: au });
+
+      const offrir = (jusqu_au: string) =>
+        donner(db, s.operateur, pme.licence, { offre: "premium", du: jour, jusqu_au });
+      const lireLeDevis = () =>
+        porte<{ rien_a_regler: boolean; continue_le?: string }>(
+          db,
+          pme.titulaire,
+          "select public.montee_devis('premium', $1) as r",
+          [pme.tenant],
+        );
+      await offrir(await plus(db, fin, "-5 days"));
+      assert.equal(
+        (await lireLeDevis()).continue_le,
+        undefined,
+        "un don plus court que la période payée ne se garde pas",
+      );
+      await donnerPremium();
+      const le = await plus(db, au, "1 day");
+      const devis = await lireLeDevis();
+      assert.deepEqual([devis.rien_a_regler, devis.continue_le], [true, le]);
+      const garde = await demander(db, pme, "premium");
+      assert.equal(garde.paiement, null);
+      assert.deepEqual(await programmee(), { offre: "premium", le });
+      const plusTard = await plus(db, le, "1 month");
+      await offrir(plusTard);
+      assert.deepEqual(
+        await programmee(),
+        { offre: "premium", le: await plus(db, plusTard, "1 day") },
+        "le don prolongé repousse le choix",
+      );
+
+      await porte(db, s.operateur, "select plateforme.offert_arreter($1, 'm') as r", [pme.licence]);
+      await db.query("reset role");
+      assert.equal(await programmee(), null, "sans don, le choix tombe");
+
+      await donnerPremium();
+      await demander(db, pme, "premium");
+      await passerLe(db, await plus(db, le, "-1 day"));
+      assert.equal(await due(db, pme.licence), null, "rien n'est dû tant que le don court");
+      await passerLe(db, le);
+      const { rows } = await db.query(
+        `select d.devis ->> 'offre' as offre, d.devis ->> 'cause' as cause,
+                d.devis -> 'periode' ->> 'du' as du
+           from facturation.demande_due_ouverte($1) o
+           join facturation.montees_demandees d on d.id = o.demande_id`,
+        [pme.licence],
+      );
+      assert.deepEqual(rows, [{ offre: "premium", cause: "renouvellement", du: le }]);
+    });
+  });
 });
