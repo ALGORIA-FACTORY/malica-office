@@ -595,6 +595,11 @@ begin
   if q.id is null then
     raise exception 'refus.introuvable.question' using errcode = '42501';
   end if;
+  if v_issue = 'precision' and q.origine <> 'plateforme' then
+    -- Le même verrou que la réservation : deux précisions simultanées ne passent pas sous la même limite.
+    perform pg_advisory_xact_lock(
+      hashtextextended('facturation.questions:' || coalesce(q.licence_id, q.cabinet_id, q.tenant_id)::text, 0));
+  end if;
   if v_issue = 'precision' and q.origine <> 'plateforme' and (
        select count(*) from facturation.questions x
          join facturation.questions_closes c on c.question_id = x.id and c.issue = 'precision'
