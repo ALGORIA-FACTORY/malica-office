@@ -1141,6 +1141,11 @@ function FormulaireEncaissement({
   const [codeChoisi, setCodeChoisi] = useState<string | null>(null);
   const [avecTva, setAvecTva] = useState(true);
   const [assiettes, setAssiettes] = useState<Record<string, string>>({});
+  /** Un champ qu'on masque ne garde pas une saisie illisible : il reviendrait vide. */
+  const masquer = (...familles: string[]) =>
+    setAssiettes((a) =>
+      Object.fromEntries(Object.entries(a).filter(([f, v]) => v || !familles.includes(f))),
+    );
   const [certificat, setCertificat] = useState({ reference: "", le: "" });
   const [possibles, setPossibles] = useState<ReglementHonoraires["possibles"]>([]);
   const surLImpot = possibles.filter((p) => p.famille === "ir");
@@ -1212,8 +1217,9 @@ function FormulaireEncaissement({
         }
         onChange={(saisie) => setAssiettes((a) => ({ ...a, [famille]: saisie }))}
         // Vidé puis quitté, le champ reprend l'assiette calculée ; vidé, il attend la frappe.
+        // Illisible, il garde ce qui est tapé : l'envoi s'y arrête.
         onBlur={(e) => {
-          if (resteDansLeChamp(e)) return;
+          if (resteDansLeChamp(e) || e.target.value.trim()) return;
           setAssiettes((a) => {
             const { [famille]: saisie, ...autres } = a;
             return saisie === "" ? autres : a;
@@ -1238,6 +1244,7 @@ function FormulaireEncaissement({
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (unChampRefuse(e.currentTarget)) return;
         const refus = refusDuMontant(montantSaisi, reste);
         if (refus === "positif") {
           setHorsLimites(t("refus.honoraires.montant_positif"));
@@ -1314,7 +1321,10 @@ function FormulaireEncaissement({
             <input
               type="checkbox"
               checked={retient}
-              onChange={(e) => setRetient(e.target.checked)}
+              onChange={(e) => {
+                setRetient(e.target.checked);
+                masquer("ir", "tva");
+              }}
             />
             {t("cab.hono.retenue")}
           </label>
@@ -1327,7 +1337,10 @@ function FormulaireEncaissement({
                     <span className={ETIQUETTE}>{t("cab.hono.retenue.source")}</span>
                     <select
                       value={code}
-                      onChange={(e) => setCodeChoisi(e.target.value)}
+                      onChange={(e) => {
+                        setCodeChoisi(e.target.value);
+                        if (!e.target.value) masquer("ir");
+                      }}
                       className={cn(CHAMP, "mt-1.5 w-full")}
                     >
                       {surLImpot.map((p) => (
@@ -1348,7 +1361,10 @@ function FormulaireEncaissement({
                     <input
                       type="checkbox"
                       checked={avecTva}
-                      onChange={(e) => setAvecTva(e.target.checked)}
+                      onChange={(e) => {
+                        setAvecTva(e.target.checked);
+                        masquer("tva");
+                      }}
                     />
                     <span>
                       {t("cab.hono.retenue.tva")}{" "}

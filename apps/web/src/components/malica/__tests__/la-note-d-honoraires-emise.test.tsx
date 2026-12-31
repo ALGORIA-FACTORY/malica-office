@@ -494,6 +494,33 @@ describe("ce que le client a retenu", () => {
     );
   });
 
+  it("l'assiette illisible reste telle que tapée, dit pourquoi, et l'encaissement ne part pas", async () => {
+    const bouton = await ouvrirLeFormulaire();
+    fireEvent.click(await screen.findByLabelText("cab.hono.retenue"));
+    await screen.findByText("824,016 TND");
+    const assiette = () => screen.getByLabelText<HTMLInputElement>("cab.hono.retenue.assiette");
+    fireEvent.change(assiette(), { target: { value: "1.250,5" } });
+    fireEvent.blur(assiette());
+    expect(assiette().value).toBe("1.250,5");
+    await waitFor(() => expect(bouton.disabled).toBe(false));
+    await act(async () => void fireEvent.submit(bouton.closest("form")!));
+    expect(appels.encaisser).not.toHaveBeenCalled();
+    expect(assiette().validationMessage).toBe("saisie.refus.illisible");
+    // La retenue décochée puis recochée repart du calcul, sans champ vide.
+    fireEvent.click(screen.getByLabelText("cab.hono.retenue"));
+    fireEvent.click(screen.getByLabelText("cab.hono.retenue"));
+    expect(assiette().value).toBe("848,470");
+    fireEvent.change(assiette(), { target: { value: "500,5" } });
+    await waitFor(() =>
+      expect(appels.calculer.mock.lastCall![0]).toMatchObject({
+        retenues: [{ code: "IR_3", assiette: "500.5" }],
+      }),
+    );
+    await waitFor(() => expect(bouton.disabled).toBe(false));
+    await act(async () => void fireEvent.submit(bouton.closest("form")!));
+    expect(appels.encaisser).toHaveBeenCalledTimes(1);
+  });
+
   it("aucune retenue possible : le formulaire n'en parle pas", async () => {
     rendre();
     appels.calculer.mockResolvedValue({
