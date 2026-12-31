@@ -1038,6 +1038,46 @@ describe("les gardes de la boucle", () => {
     assert.deepEqual(prevenu, [...requetes.slice(1).map(() => false), true]);
   });
 
+  it("ne fait pas récrire une réponse déjà donnée quand l'avant-dernier tour propose une action", async () => {
+    const { api } = dossierFictif();
+    const requetes: RequeteVue[] = [];
+    const lectures: EtapeSimulee[] = Array.from(
+      { length: CONFIGURATION.reglage.iterations_max - 2 },
+      (_, i) => ({ outils: [{ nom: "pieces_chercher", entree: { texte: `lecture ${i}` } }] }),
+    );
+    const { fin } = await rejouer(
+      {
+        tenantId: TENANT,
+        question: "Mes pièces ?",
+        locale: "fr",
+        conversationId: null,
+        pieceIds: [],
+      },
+      {
+        claude: claudeSimule(
+          [
+            ...lectures,
+            {
+              texte: "Votre dossier est à jour.",
+              outils: [{ nom: "action_proposer", entree: { genre: "voir_pieces" } }],
+            },
+            { texte: "" },
+          ],
+          requetes,
+        ),
+        conseil: conseilFictif,
+        repli: sansRepli,
+      },
+      api,
+    );
+    assert.equal(requetes.length, CONFIGURATION.reglage.iterations_max);
+    assert.equal(
+      requetes.some((q) => JSON.stringify(q.messages).includes("Tes lectures sont terminées")),
+      false,
+    );
+    assert.equal(fin.reponse.split("Votre dossier est à jour.").length, 2);
+  });
+
   it("une question difficile passe au modèle difficile, avec sa réflexion", async () => {
     const { api } = dossierFictif();
     const requetes: RequeteVue[] = [];
