@@ -19,6 +19,7 @@ import type {
   CoordonneesDeVirement,
   DetailDuPaiement,
   InvitationEnvoyee,
+  LotsDeQuestions,
   ReglementAPayer,
   EtatDeFacture,
   MonSolde,
@@ -471,6 +472,15 @@ async function societesDeLAppelant(db: Requete, tenantIds: string[]): Promise<st
     [ids],
   );
   return rows.map((r) => r.id);
+}
+
+/** Le paiement d'une recharge, préparé aussitôt ; aucun tant que la facturation est à l'arrêt. */
+async function preparerLePaiement(db: Requete, recharge: unknown): Promise<PaiementLu | null> {
+  const { rows } = await db.query<{ p: PaiementLu | null }>(
+    `select public.paiement_recharge_preparer($1) as p`,
+    [recharge],
+  );
+  return rows[0]?.p ?? null;
 }
 
 export const facturation = {
@@ -1440,12 +1450,25 @@ export const facturation = {
     );
     const r = rows[0]?.r;
     if (!r) throw new Error("recharge.non_achetee");
-    // Elle se paie aussitôt ; ses lectures sont déjà là.
-    const { rows: p } = await db.query<{ p: PaiementLu | null }>(
-      `select public.paiement_recharge_preparer($1) as p`,
-      [r["recharge_id"]],
+    return { ...r, paiement: await preparerLePaiement(db, r["recharge_id"]) };
+  },
+
+  /** Les lots de questions à Malica que cette société peut acheter, et ce qu'il reste des siens. */
+  async lotsDeQuestions(db: Requete, tenantId: string): Promise<LotsDeQuestions> {
+    const { rows } = await db.query<{ r: LotsDeQuestions }>(
+      `select public.questions_lots($1) as r`,
+      [tenantId],
     );
-    return { ...r, paiement: p[0]?.p ?? null };
+    return rows[0]!.r;
+  },
+
+  /** Acheter un lot de questions : une recharge, payée d'avance. Propriétaire principal seul. */
+  async acheterLotDeQuestions(db: Requete, questions: number, tenantId: string) {
+    const { rows } = await db.query<{ r: string }>(
+      `select public.questions_lot_acheter($1, $2) as r`,
+      [questions, tenantId],
+    );
+    return { paiement: await preparerLePaiement(db, rows[0]!.r) };
   },
 
   /** Le dernier réglage de la recharge automatique, pour la licence de cette société. */

@@ -41,6 +41,8 @@ export function libelleDuPaiement(
           })
         : t("pme.paiement.detail.annuel", { offre: d.offre, du: jour(d.du), au: jour(d.au) });
     case "recharge":
+      if (d.unite === "questions")
+        return t("pme.paiement.detail.questions", { count: d.lectures, le: jour(d.le) });
       return t(
         d.automatique ? "pme.paiement.detail.rechargeAuto" : "pme.paiement.detail.recharge",
         { count: d.lectures, le: jour(d.le) },

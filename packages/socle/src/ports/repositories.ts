@@ -690,6 +690,8 @@ export interface ConversationsRepository {
     attendu: string | null;
   }): Promise<void>;
   supprimer(conversationId: string): Promise<void>;
+  /** Le micro de la discussion est-il allumé à la tour ? */
+  microOuvert(): Promise<boolean>;
 }
 
 export interface ConversationResume {
@@ -5727,6 +5729,25 @@ export interface CorpusRepository {
   }): Promise<TexteDuCorpus | null>;
 }
 
+/** Le solde des questions à Malica (`public.questions_etat`). Aucun prix : l'application la lit aussi. */
+export type EtatDesQuestions =
+  /** La plateforme : rien n'est décompté. */
+  | { payeur: "plateforme" }
+  | {
+      payeur: "societe" | "comptabilite";
+      restantes: number;
+      /** Ce que le payeur a eu ce mois, ou en tout pendant l'essai ; 0 : les questions sont fermées. */
+      sur: number;
+      essai: boolean;
+      parMois: number;
+      /** Le jour où les questions du mois reviennent ; `null` : rien ne revient chaque mois. */
+      reprise: string | null;
+      /** Des lots sont en vente pour cette société. */
+      lots: boolean;
+      /** Les offres qui donnent des questions ; `null` pour une comptabilité. */
+      offres: { libelle: string; questions: number }[] | null;
+    };
+
 export interface ConseilRepository {
   /** La file du cabinet : ce qui attend d'abord. `statut` la restreint. */
   file(cabinetTenantId: string, statut?: StatutArbitrage | null): Promise<Arbitrage[]>;
@@ -5743,6 +5764,8 @@ export interface ConseilRepository {
     message?: string | null,
   ): Promise<Arbitrage>;
   contexte(pmeTenantId: string): Promise<ContexteConseil>;
+  /** Le solde des questions à Malica, pour qui paie celle qu'on poserait sur ce dossier. */
+  questions(tenantId: string): Promise<EtatDesQuestions>;
   statistiques(cabinetTenantId: string): Promise<StatistiquesConseil>;
   /** Les éditions du corpus de cette juridiction, la plus récente en tête. */
   veille(jurisdiction: string, limite?: number): Promise<EditionDuCorpus[]>;
@@ -6773,6 +6796,12 @@ export interface FacturationRepository {
    * reste et ses lectures sont là.
    */
   retirerRecharge(rechargeId: string): Promise<{ retiree: boolean }>;
+  /** Les lots de questions à Malica en vente pour cette société, et les siens. */
+  lotsDeQuestions(tenantId: string): Promise<LotsDeQuestions>;
+  acheterLotDeQuestions(
+    questions: number,
+    tenantId: string,
+  ): Promise<{ paiement: PaiementEnLigne | null }>;
   /** Les paiements en ligne de la licence (montées, recharges), et leur état. */
   mesPaiements(): Promise<PaiementEnLigne[]>;
   /** À l'ouverture de la page de paiement : le même paiement, ou celui qui porte le prix du jour. */
@@ -7213,6 +7242,18 @@ export interface RechargeDeLaLicence {
   payee: boolean;
 }
 
+/** Les lots de questions à Malica (`public.questions_lots`) ; aucun en vente : la liste est vide. */
+export interface LotsDeQuestions {
+  lots: LotDeQuestions[];
+  /** Ceux que la société a achetés et qu'elle n'a pas finis. */
+  miens: { recharge_id: string; questions: number; restantes: number; payee: boolean }[];
+}
+
+export interface LotDeQuestions {
+  questions: number;
+  prix_ht: string;
+}
+
 /** Une facture que son titulaire paie lui-même (`public.mes_factures()`). */
 export interface FactureDuTitulaire {
   facture_id: string;
@@ -7499,7 +7540,14 @@ export type DetailDuPaiement =
       au: string;
       mois_offerts: number | null;
     }
-  | { nature: "recharge"; lectures: number; automatique: boolean; le: string }
+  | {
+      nature: "recharge";
+      /** Le nombre de ce que la recharge ajoute, dit par `unite`. */
+      lectures: number;
+      unite: "lectures" | "questions";
+      automatique: boolean;
+      le: string;
+    }
   | { nature: "releve"; periode: string }
   /** Un règlement : les paiements qu'il paie d'un geste, une ligne chacun sur sa facture. */
   | { nature: "reglement"; membres: MembreDUnReglement[] };
@@ -8275,7 +8323,7 @@ export type EtatFacturationAuto = Record<PerimetreDeFacturation, EtatDuPerimetre
 };
 
 /** Une fonction du produit que la tour allume ou éteint (`plateforme.reglages_fonctions`). */
-export type FonctionDuProduit = "notes_honoraires";
+export type FonctionDuProduit = "notes_honoraires" | "micro_malica";
 
 /** La décision en vigueur d'une fonction : allumée ou éteinte, pourquoi, depuis quand, par qui. */
 export interface EtatDUneFonction {
@@ -8508,6 +8556,42 @@ export interface IntegriteDeLaTour {
   jours: number;
   compte: { ok: number; refus: number; erreur: number };
   derniers: VerdictDIntegriteDeLaTour[];
+}
+
+export interface ReglageDesQuestions {
+  /** Le nombre de questions par mois, sous le code de chaque offre. */
+  parOffre: Record<string, number>;
+  /** En tout, pendant l'essai. */
+  essai: number;
+  /** Par mois et par comptabilité. */
+  comptabilite: number;
+  lots: LotDeQuestions[];
+}
+
+/** La page « Questions à Malica » de la tour (`plateforme.questions_de_la_tour`). */
+export interface QuestionsDeLaTour {
+  reglage: {
+    essai: number;
+    comptabilite: number;
+    lots: LotDeQuestions[];
+    offres: { code: string; libelle: string; questions: number }[];
+  };
+  /** En dollars : la moyenne mesurée, ou le repère tant qu'elle porte sur trop peu de réponses. */
+  cout_par_question: string;
+  dons: {
+    id: string;
+    nom: string;
+    nombre: number;
+    chaque_mois: boolean;
+    motif: string;
+    donne_le: string;
+    utilisees: number;
+  }[];
+  mois: {
+    origine: "offre" | "recharge" | "don" | "comptabilite" | "plateforme";
+    questions: number;
+    cout: string;
+  }[];
 }
 
 /** Le réglage du conseil cité, tel que la tour le saisit. */
@@ -9057,6 +9141,17 @@ export interface TourRepository {
     actif: boolean,
     motif: string,
   ): Promise<EtatDUneFonction>;
+  /** Les questions à Malica : le réglage en vigueur, ce qui est donné, l'usage et le coût du mois. */
+  questions(): Promise<QuestionsDeLaTour>;
+  /** Les nombres par offre, l'essai, les comptabilités et les lots : effet immédiat. */
+  reglerQuestions(reglage: ReglageDesQuestions, motif: string): Promise<void>;
+  donnerQuestions(
+    tenantId: string,
+    nombre: number,
+    chaqueMois: boolean,
+    motif: string,
+  ): Promise<void>;
+  arreterDonDeQuestions(donId: string, motif: string): Promise<void>;
   /** Le calendrier d'une juridiction : règle de report, jours fériés, reports publiés. */
   calendrier(juridiction: string): Promise<CalendrierDeLaJuridiction>;
   poserJourFerie(input: {

@@ -36,6 +36,7 @@ import pg from "pg";
 import type { StatistiquesConseil } from "@malica/socle/ports/repositories";
 
 import { creerCompte, emettreJeton, type Utilisateur } from "./auth.ts";
+import { donnerDesQuestions } from "./circuit-d-essai.ts";
 import { fermerLePool, sousIdentite } from "./db.ts";
 import { identite } from "./depots/identite.ts";
 import { parametrage } from "./depots/parametrage.ts";
@@ -145,7 +146,9 @@ describe("le chat de Malica — section 11", { skip: !BASE_CONFIGUREE }, () => {
         return rows[0]!.id;
       });
     pme = await creer(dirigeant, "pme", `PME ${marque}`, legalId);
+    await donnerDesQuestions(admin, pme, 50);
     cabinet = await creer(expert, "cabinet", `COMPTA ${marque}`, null);
+    await donnerDesQuestions(admin, cabinet, 5);
     await sousIdentite(expert.id, (db) => identite.proposerMandat(db, cabinet, legalId));
     const [propose] = await sousIdentite(dirigeant.id, (db) => identite.mandatsProposes(db, pme));
     await sousIdentite(dirigeant.id, (db) => identite.repondreAuMandat(db, propose!.id, true));

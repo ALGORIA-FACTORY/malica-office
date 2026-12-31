@@ -39,7 +39,13 @@ const abonnement: P = {
 const recharge: P = {
   objet: "recharge",
   libelle: "Recharge 10 lectures — 03/12/2026",
-  detail: { nature: "recharge", lectures: 10, automatique: false, le: "2026-12-03" },
+  detail: {
+    nature: "recharge",
+    unite: "lectures",
+    lectures: 10,
+    automatique: false,
+    le: "2026-12-03",
+  },
 };
 const releve: P = {
   objet: "releve",

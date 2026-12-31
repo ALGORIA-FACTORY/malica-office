@@ -116,6 +116,7 @@ vi.mock("@/components/malica/abonnement-pilote", () => ({
   MesFactures: () => <div data-testid="factures" />,
   MesProprietaires: () => null,
   MesRecharges: () => null,
+  MesRechargesDeQuestions: () => null,
   PayerALAnnee: () => null,
   Resilier: () => null,
 }));

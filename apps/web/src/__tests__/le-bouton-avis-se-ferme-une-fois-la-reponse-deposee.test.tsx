@@ -30,7 +30,12 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
-  usePme: () => ({ tenantId: "pme-1", societeAffichee: null, dossiers: [{ tenantId: "pme-1" }] }),
+  usePme: () => ({
+    tenantId: "pme-1",
+    societeAffichee: null,
+    forfait: { ligne: null },
+    dossiers: [{ tenantId: "pme-1" }],
+  }),
 }));
 // L'ouverture a ses propres épreuves (`le-chat-pme-section-11`).
 vi.mock("@/components/malica/accueil-de-malica", () => ({ AccueilDeMalica: () => null }));
@@ -63,6 +68,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         seuil: null,
         appelantMembre: true,
       }),
+      questions: async () => ({ payeur: "plateforme" }),
     },
     identity: { monProfil: async () => ({ prenom: "Amel" }) },
     malica: {

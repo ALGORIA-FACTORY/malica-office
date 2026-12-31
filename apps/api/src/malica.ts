@@ -69,6 +69,7 @@ import {
 } from "./malica/lecture/read-flow.ts";
 import { refaireLaSimulation, SimulationARefaire } from "./malica/assistant/simulation.ts";
 import { redigerLePv } from "./malica/pv/rediger.ts";
+import { compterLaQuestion, demandeUnePrecision } from "./malica/question-comptee.ts";
 import { introuvableLisible, REFUS_SANS_CLE, refusLisible } from "./refus.ts";
 import { RpcIntrouvable } from "./rpc.ts";
 import { classeurXlsx, TYPE_MIME_XLSX } from "./xlsx.ts";
@@ -413,15 +414,18 @@ malica.post("/demander", (req, res, next) => {
   repondre(res, next, async () => {
     const q = Question.parse(req.body);
     await exigerLeDebit(req);
+    const appel = api(req);
     return pourLeNavigateur(
-      await askMalica(api(req), {
-        tenantId: q.tenantId,
-        pieceId: q.pieceId ?? null,
-        question: q.question,
-        locale: q.locale,
-        mode: q.mode,
-        conversationId: q.conversationId ?? null,
-      }),
+      await compterLaQuestion(appel, q.tenantId, () =>
+        askMalica(appel, {
+          tenantId: q.tenantId,
+          pieceId: q.pieceId ?? null,
+          question: q.question,
+          locale: q.locale,
+          mode: q.mode,
+          conversationId: q.conversationId ?? null,
+        }),
+      ),
     );
   });
 });
@@ -447,7 +451,8 @@ const QuestionDuCabinet = z.object({
 malica.post("/conseil", (req, res, next) => {
   repondre(res, next, async () => {
     const q = QuestionDuCabinet.parse(req.body);
-    return repondreAuCabinet(api(req), q);
+    const appel = api(req);
+    return compterLaQuestion(appel, q.tenantId, () => repondreAuCabinet(appel, q));
   });
 });
 
@@ -470,12 +475,23 @@ malica.post("/conseil-cite", (req, res, next) => {
   repondre(res, next, async () => {
     const q = QuestionCitee.parse(req.body);
     const appel = api(req);
-    return conseilCite(appel, q, {
-      client: clientClaudeHttp({ apiKey: process.env["ANTHROPIC_API_KEY"] }),
-      // Sous le corpus, pas sous le conseil cité : la tour y compte une réponse par latence.
-      empreinte: (question) =>
-        empreinteDeLaQuestion(appel, { tenantId: q.tenantId, agent: "malica.corpus" }, question),
-    });
+    return compterLaQuestion(
+      appel,
+      q.tenantId,
+      () =>
+        conseilCite(appel, q, {
+          client: clientClaudeHttp({ apiKey: process.env["ANTHROPIC_API_KEY"] }),
+          // Sous le corpus, pas sous le conseil cité : la tour y compte une réponse par latence.
+          empreinte: (question) =>
+            empreinteDeLaQuestion(
+              appel,
+              { tenantId: q.tenantId, agent: "malica.corpus" },
+              question,
+            ),
+        }),
+      // Aucun texte trouvé : aucun modèle n'a répondu.
+      (r) => (r.horsCorpus ? "rendue" : "repondue"),
+    );
   });
 });
 
@@ -512,51 +528,68 @@ malica.post("/assistant", (req, res, next) => {
     const dossier = await verifierLeDossier(appel, q.tenantId);
     await exigerLeDebit(req);
 
-    res.status(200);
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("X-Accel-Buffering", "no");
-    res.flushHeaders();
-    fluxOuvert = true;
+    const ouvrirLeFlux = () => {
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+      fluxOuvert = true;
+    };
 
     const cleClaude = process.env["ANTHROPIC_API_KEY"]?.trim();
     const clientConseil = clientClaudeHttp({ apiKey: cleClaude });
     const outilConseil = { tenantId: q.tenantId, agent: "malica.assistant.conseil" };
     try {
-      await converserAvecRepli(
+      await compterLaQuestion(
         appel,
-        dossier,
-        {
-          tenantId: q.tenantId,
-          question: q.question,
-          locale: q.locale,
-          conversationId: q.conversationId ?? null,
-          pieceIds: q.pieceIds,
-          toutesLesSocietes: q.toutesLesSocietes,
+        q.tenantId,
+        () => {
+          ouvrirLeFlux();
+          return converserAvecRepli(
+            appel,
+            dossier,
+            {
+              tenantId: q.tenantId,
+              question: q.question,
+              locale: q.locale,
+              conversationId: q.conversationId ?? null,
+              pieceIds: q.pieceIds,
+              toutesLesSocietes: q.toutesLesSocietes,
+            },
+            {
+              claude: cleClaude ? clientClaudeEnFlux({ apiKey: cleClaude }) : null,
+              deepseek: process.env["DEEPSEEK_API_KEY"]?.trim()
+                ? clientDeepSeekEnFlux({ apiKey: process.env["DEEPSEEK_API_KEY"] })
+                : null,
+              gemini: clientGeminiEnFlux,
+              conseil: (question, jour) =>
+                conseilCite(
+                  appel,
+                  { tenantId: q.tenantId, question, locale: q.locale, jour },
+                  {
+                    client: clientConseil,
+                    // L'outil `conseil_fiscal` compte dans le plafond propre de l'assistant.
+                    empreinte: (texte) => empreinteDeLaQuestion(appel, outilConseil, texte),
+                    agent: outilConseil.agent,
+                    rendreLesPassages: true,
+                  },
+                ),
+              repli: repliParDeepSeek(appel, { tenantId: q.tenantId, locale: q.locale }),
+            },
+            emettre,
+          );
         },
-        {
-          claude: cleClaude ? clientClaudeEnFlux({ apiKey: cleClaude }) : null,
-          deepseek: process.env["DEEPSEEK_API_KEY"]?.trim()
-            ? clientDeepSeekEnFlux({ apiKey: process.env["DEEPSEEK_API_KEY"] })
-            : null,
-          gemini: clientGeminiEnFlux,
-          conseil: (question, jour) =>
-            conseilCite(
-              appel,
-              { tenantId: q.tenantId, question, locale: q.locale, jour },
-              {
-                client: clientConseil,
-                // L'outil `conseil_fiscal` compte dans le plafond propre de l'assistant.
-                empreinte: (texte) => empreinteDeLaQuestion(appel, outilConseil, texte),
-                agent: outilConseil.agent,
-                rendreLesPassages: true,
-              },
-            ),
-          repli: repliParDeepSeek(appel, { tenantId: q.tenantId, locale: q.locale }),
-        },
-        emettre,
+        (fin) =>
+          fin.mesure.repli === "arret"
+            ? "rendue"
+            : demandeUnePrecision(fin)
+              ? "precision"
+              : "repondue",
       );
     } catch (e) {
+      // La question n'était pas ouverte : un refus ordinaire, avant le flux.
+      if (!fluxOuvert) throw e;
       console.error(`[assistant] ${e instanceof Error ? e.message : String(e)}`);
       emettre({ type: "erreur", erreur: refusLisible(e) ?? "assistant.indisponible" });
     }

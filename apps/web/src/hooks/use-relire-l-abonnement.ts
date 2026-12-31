@@ -15,6 +15,8 @@ const CLES = [
   ["forfait-organisations"],
   ["mes-offres"],
   ["mes-recharges"],
+  ["lots-de-questions"],
+  ["questions-a-malica"],
   ["recharge-automatique"],
   ["mes-paiements"],
   ["mon-annuel"],

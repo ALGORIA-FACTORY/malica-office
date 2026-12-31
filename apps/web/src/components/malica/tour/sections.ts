@@ -83,6 +83,7 @@ import { LeJournalDesPannes } from "./journal-des-pannes";
 import { LesLicences } from "./licences";
 import { LesOperateurs } from "./operateurs";
 import { ReglerLePaiement, ReglerLesCgv } from "./paiement";
+import { DonnerDesQuestions, NombresEtPrix, QuestionsDuMois } from "./questions";
 import { LaPasseDeNuit, LeCompteDeService } from "./passe-de-nuit";
 import { ReglerLePlafondIa } from "./plafond-des-modeles";
 import { LesRappelsDAdresse } from "./rappels-d-adresse";
@@ -109,6 +110,11 @@ interface Section {
 export const SECTIONS = {
   atraiter: { libelle: "tour.menu.atraiter", icone: Inbox, cartes: [LesChosesATraiter] },
   grille: { libelle: "tour.menu.grille", icone: LayoutGrid, cartes: [LaGrille, ReglerLAbonnement] },
+  questions: {
+    libelle: "tour.menu.questions",
+    icone: MessagesSquare,
+    cartes: [NombresEtPrix, DonnerDesQuestions, QuestionsDuMois],
+  },
   paiement: {
     libelle: "tour.menu.paiement",
     icone: CreditCard,
@@ -247,6 +253,7 @@ export const MENU: ReadonlyArray<{ cle: string; libelle: MessageKey; entrees: En
       [
         "atraiter",
         "grille",
+        "questions",
         "paiement",
         "emetteur",
         "facturation",

@@ -39,6 +39,7 @@
     "app.tient_les_livres": "L'expert qui tient les livres de ce dossier, ou la société sans cabinet.",
     "facturation.licence_ouverte": "Le titulaire de la licence, ou la plateforme.",
     "facturation.ma_licence": "La licence dont la personne est titulaire.",
+    "facturation.payeur_de_la_question": "Qui paie la question posée sur ce dossier ; rien pour qui n’en est pas membre, ne le tient pas et n’est pas la plateforme.",
     "facturation.peut_payer": "La personne paie pour cette licence ou pour ce cabinet.",
     "facturation.reste_du_payable": "Le reste dû d'une facture ; elle vérifie facturation.peut_payer.",
     "facturation.titulaire_de": "La personne est titulaire de cette licence.",

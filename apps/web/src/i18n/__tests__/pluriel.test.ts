@@ -343,6 +343,7 @@ describe("un seul élément se dit au singulier", () => {
       "cab.cli.import.corriger",
       "jugement.conversion.ecart",
       "pme.home.ecart.simple",
+      "tour.questions.don.mois",
     ],
     "toujours douze mois": ["cab.ind.mois.total"],
     "une pièce lue porte toujours plusieurs mots, et plusieurs mentions": [

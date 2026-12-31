@@ -13,7 +13,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { ApercuDeFacture, EnvoyerALaLecture } from "@/components/malica/facture-vers-la-lecture";
@@ -23,7 +23,8 @@ import { usePrix } from "@/hooks/use-decimales";
 import { useForfait } from "@/hooks/use-forfait";
 import { useRelireLAbonnement } from "@/hooks/use-relire-l-abonnement";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
-import { useEstPrincipal, useMonAnnuel } from "@/hooks/use-principal";
+import { useMonAnnuel } from "@/hooks/use-mon-annuel";
+import { useEstPrincipal } from "@/hooks/use-principal";
 import { useTelechargerLaFacture } from "@/hooks/use-telecharger-la-facture";
 import { useRetourDuPrestataire } from "@/hooks/use-paiement-en-ligne";
 import {
@@ -1089,6 +1090,92 @@ function FinDeLAnnee() {
 
 /* ----------------------------------------------------------- les recharges */
 
+/** Les paliers en tuiles : on en touche une, un seul bouton achète (maquette du 1er novembre 2026). */
+function TuilesDePaliers({
+  titre,
+  unite,
+  tuiles,
+  choisie,
+  choisir,
+}: {
+  titre: string;
+  unite: string;
+  tuiles: { cle: string; nombre: number; prix_ht: string }[];
+  choisie: string | null;
+  choisir: (cle: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  const pme = usePme();
+  const aLEchelle = usePrix();
+  return (
+    <div className="paliers mt-3" role="group" aria-label={titre}>
+      {tuiles.map((p) => (
+        <button
+          key={p.cle}
+          type="button"
+          data-palier={p.cle}
+          aria-pressed={choisie === p.cle}
+          onClick={() => choisir(p.cle)}
+        >
+          <b>{quantite(String(p.nombre), locale)}</b>
+          <span>{unite}</span>
+          <em>
+            {t("pme.reglages.recharges.prix", {
+              prix: aLEchelle(p.prix_ht),
+              devise: pme.currency,
+            })}
+          </em>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Une recharge achetée : ce qu'il en reste ; pas encore payée, elle se retire. */
+function LigneDeReserve({
+  id,
+  reste,
+  aPayer,
+  laquelle,
+  note = null,
+  occupe,
+  retirer,
+}: {
+  id: string;
+  reste: string;
+  aPayer: string | null;
+  laquelle: string;
+  note?: string | null;
+  occupe: boolean;
+  retirer: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="reserve" data-recharge={id}>
+      <span className="bd">
+        <u>{t("pme.reglages.recharges.miennes")}</u>
+        <b>{reste}</b>
+      </span>
+      {aPayer ? (
+        <>
+          <span data-a-payer>{aPayer}</span>
+          <button
+            type="button"
+            className="btn btn-sec"
+            aria-label={laquelle}
+            disabled={occupe}
+            onClick={retirer}
+          >
+            {t("pme.reglages.recharges.retirer")}
+          </button>
+        </>
+      ) : note ? (
+        <span>{note}</span>
+      ) : null}
+    </div>
+  );
+}
+
 export function MesRecharges() {
   const catalogue = useCatalogueDesOffres().data;
   const { t, locale } = useI18n();
@@ -1186,41 +1273,33 @@ export function MesRecharges() {
     <p className="t-body">{t("pme.reglages.recharges.aucune")}</p>
   ) : (
     miennes.data.map((r) => (
-      <div key={r.recharge_id} className="reserve" data-recharge={r.recharge_id}>
-        <span className="bd">
-          <u>{t("pme.reglages.recharges.miennes")}</u>
-          <b>
-            {r.expire_le === null
-              ? t("pme.reglages.recharges.reste.sansDateLimite", {
-                  restantes: r.restantes,
-                  lectures: r.lectures,
-                })
-              : t("pme.reglages.recharges.reste", {
-                  restantes: r.restantes,
-                  lectures: r.lectures,
-                  date: dateEnLettres(r.expire_le, locale),
-                })}
-          </b>
-        </span>
-        {!r.payee ? (
-          <>
-            <span data-a-payer>{t("pme.reglages.recharges.aPayer")}</span>
-            <button
-              type="button"
-              className="btn btn-sec"
-              aria-label={t("pme.reglages.recharges.retirer.laquelle", { n: r.lectures })}
-              disabled={retirer.isPending}
-              onClick={() => retirer.mutate(r.recharge_id)}
-            >
-              {t("pme.reglages.recharges.retirer")}
-            </button>
-          </>
-        ) : r.gelee || r.expiree ? (
-          <span>
-            {r.gelee ? t("pme.reglages.recharges.gelee") : t("pme.reglages.recharges.expiree")}
-          </span>
-        ) : null}
-      </div>
+      <LigneDeReserve
+        key={r.recharge_id}
+        id={r.recharge_id}
+        reste={
+          r.expire_le === null
+            ? t("pme.reglages.recharges.reste.sansDateLimite", {
+                restantes: r.restantes,
+                lectures: r.lectures,
+              })
+            : t("pme.reglages.recharges.reste", {
+                restantes: r.restantes,
+                lectures: r.lectures,
+                date: dateEnLettres(r.expire_le, locale),
+              })
+        }
+        aPayer={r.payee ? null : t("pme.reglages.recharges.aPayer")}
+        laquelle={t("pme.reglages.recharges.retirer.laquelle", { n: r.lectures })}
+        note={
+          r.gelee
+            ? t("pme.reglages.recharges.gelee")
+            : r.expiree
+              ? t("pme.reglages.recharges.expiree")
+              : null
+        }
+        occupe={retirer.isPending}
+        retirer={() => retirer.mutate(r.recharge_id)}
+      />
     ))
   );
 
@@ -1263,26 +1342,13 @@ export function MesRecharges() {
       {nonLu}
       {reserve}
 
-      <div className="paliers mt-3" role="group" aria-label={t("pme.reglages.recharges")}>
-        {liste.map((p) => (
-          <button
-            key={p.code}
-            type="button"
-            data-palier={p.code}
-            aria-pressed={choisi?.code === p.code}
-            onClick={() => setPalier(p.code)}
-          >
-            <b>{quantite(String(p.lectures), locale)}</b>
-            <span>{t("pme.reglages.recharges.lectures")}</span>
-            <em>
-              {t("pme.reglages.recharges.prix", {
-                prix: aLEchelle(p.prix_ht),
-                devise: pme.currency,
-              })}
-            </em>
-          </button>
-        ))}
-      </div>
+      <TuilesDePaliers
+        titre={t("pme.reglages.recharges")}
+        unite={t("pme.reglages.recharges.lectures")}
+        tuiles={liste.map((p) => ({ cle: p.code, nombre: p.lectures, prix_ht: p.prix_ht }))}
+        choisie={choisi?.code ?? null}
+        choisir={setPalier}
+      />
       {choisi ? (
         <button
           type="button"
@@ -1393,6 +1459,100 @@ export function MesRecharges() {
       ) : null}
       {dit}
     </>
+  );
+}
+
+/**
+ * Les recharges de questions à Malica (31 décembre 2026) : les mêmes tuiles et le même paiement que les
+ * lectures. La partie ne se montre qu'aux offres à qui la tour en vend, ou à qui il en reste.
+ */
+export function MesRechargesDeQuestions({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  const pme = usePme();
+  const aLEchelle = usePrix();
+  const invalider = useRelireLAbonnement();
+  const principal = useEstPrincipal();
+  const lots = useQuery({
+    queryKey: ["lots-de-questions", pme.tenantId],
+    queryFn: () => office().facturation.lotsDeQuestions(pme.tenantId),
+    enabled: principal,
+  });
+  const [retour, setRetour] = useState<string | null>(null);
+  /** Le lot touché ; aucun : le deuxième, comme sur la maquette. */
+  const [lot, setLot] = useState<string | null>(null);
+  const suite = (texte: string) => ({
+    onSuccess: async () => {
+      setRetour(texte);
+      await invalider();
+    },
+    onError: (e: unknown) => setRetour(refus(e, t)),
+  });
+  const acheter = useGesteUnique({
+    mutationFn: (n: number) => office().facturation.acheterLotDeQuestions(n, pme.tenantId),
+    ...suite(t("pme.reglages.recharges.aRegler")),
+  });
+  const retirer = useGesteUnique({
+    mutationFn: (id: string) => office().facturation.retirerRecharge(id),
+    ...suite(t("pme.reglages.recharges.retiree")),
+  });
+
+  const { lots: enVente, miens } = lots.data ?? { lots: [], miens: [] };
+  if (enVente.length === 0 && miens.length === 0) return <NonLu lectures={[lots]} />;
+  const choisi = enVente.find((l) => String(l.questions) === lot) ?? enVente[1] ?? enVente[0];
+  return (
+    <div className="rg-partie" data-recharges-de-questions>
+      {children}
+      {miens.length === 0 ? (
+        <p className="t-body">{t("pme.reglages.recharges.aucune")}</p>
+      ) : (
+        miens.map((r) => (
+          <LigneDeReserve
+            key={r.recharge_id}
+            id={r.recharge_id}
+            reste={t("pme.reglages.recharges.reste.sansDateLimite", {
+              restantes: r.restantes,
+              lectures: r.questions,
+            })}
+            aPayer={r.payee ? null : t("pme.reglages.questions.aPayer")}
+            laquelle={t("pme.reglages.questions.retirer", { count: r.questions })}
+            occupe={retirer.isPending}
+            retirer={() => retirer.mutate(r.recharge_id)}
+          />
+        ))
+      )}
+      {choisi ? (
+        <>
+          <TuilesDePaliers
+            titre={t("pme.reglages.questions")}
+            unite={t("pme.reglages.questions.unite")}
+            tuiles={enVente.map((l) => ({
+              cle: String(l.questions),
+              nombre: l.questions,
+              prix_ht: l.prix_ht,
+            }))}
+            choisie={String(choisi.questions)}
+            choisir={setLot}
+          />
+          <button
+            type="button"
+            className="btn mt-3"
+            disabled={acheter.isPending}
+            onClick={() => acheter.mutate(choisi.questions)}
+          >
+            {t("pme.reglages.questions.acheter", {
+              count: choisi.questions,
+              prix: aLEchelle(choisi.prix_ht),
+              devise: pme.currency,
+            })}
+          </button>
+        </>
+      ) : null}
+      {retour ? (
+        <p className="t-body" aria-live="polite">
+          {retour}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

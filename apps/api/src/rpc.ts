@@ -137,6 +137,8 @@ const RESERVEES_AU_SERVEUR: Readonly<Partial<Record<NomDepot, ReadonlySet<string
     "exigerEnvoiDeTexte",
     "exigerBudget",
     "exigerDebit",
+    "reserverQuestion",
+    "cloreQuestion",
     "relecture",
   ]),
   corpus: new Set(["encodeur"]),

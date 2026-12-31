@@ -92,7 +92,7 @@ export default defineConfig(({ mode }) => {
       // rendu, qui répondrait sinon par la page 404 de l'application.
       ...(coque ? [] : [relaisApi()]),
       // Les dictionnaires en deux paquets par langue, base et espaces.
-      dictionnairesParEspace(SOURCES_DU_SOCLE),
+      dictionnairesParEspace(SOURCES_DU_SOCLE, { sansLaTour: coque }),
       tailwindcss(),
       // `server.entry` renvoie l'entrée serveur vers src/server.ts, qui enveloppe
       // les erreurs de rendu côté serveur.

@@ -2,7 +2,9 @@
 /**
  * Le fil de Malica : ce qu'il fait d'un échec, et ce qu'il garde d'une réponse relue.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MessageDuFil } from "@malica/socle/ports/repositories";
@@ -27,6 +29,15 @@ const messageDuFil = (m: Pick<MessageDuFil, "id" | "role" | "contenu">): Message
   ...m,
 });
 
+const monter = () => {
+  const client = new QueryClient();
+  return renderHook(() => useConversationMalica("societe"), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+};
+
 type SurEvenement = (ev: Record<string, unknown>) => void;
 
 beforeEach(() => vi.useFakeTimers());
@@ -42,7 +53,7 @@ describe("le fil de Malica", () => {
       on({ type: "erreur", erreur: "assistant.indisponible" });
       throw new Error("assistant.indisponible");
     });
-    const { result } = renderHook(() => useConversationMalica("societe"));
+    const { result } = monter();
     await act(async () => {
       await result.current.envoyer("Question");
     });
@@ -60,7 +71,7 @@ describe("le fil de Malica", () => {
       { id: "q", role: "user", contenu: "Question" },
       { id: "r", role: "assistant", contenu: "Réponse." },
     ]);
-    const { result } = renderHook(() => useConversationMalica("societe"));
+    const { result } = monter();
     await act(async () => {
       const envoi = result.current.envoyer("Question");
       await vi.advanceTimersByTimeAsync(2_000);
@@ -70,7 +81,7 @@ describe("le fil de Malica", () => {
   });
 
   it("un fil rouvert garde l'identifiant de chaque réponse : elle peut encore se juger", () => {
-    const { result } = renderHook(() => useConversationMalica("societe"));
+    const { result } = monter();
     act(() =>
       result.current.reprendre("fil", [
         messageDuFil({ id: "q", role: "user", contenu: "Question" }),

@@ -135,6 +135,18 @@ export async function ouvrirLaRelectureDeNuitALaTour(admin: pg.Pool): Promise<()
   };
 }
 
+/** Donne des questions à Malica : l'essai d'une société n'en a que quelques-unes, une comptabilité aucune. */
+export async function donnerDesQuestions(admin: pg.Pool, organisation: string, nombre: number) {
+  await admin.query(
+    `insert into facturation.questions_donnees
+       (tenant_id, licence_id, cabinet_id, nombre, chaque_mois, motif, donne_par)
+     select o.id, case when o.kind <> 'cabinet' then facturation.licence_de(o.id) end,
+            case when o.kind = 'cabinet' then o.id end, $2, false, 'essai', o.created_by
+       from identity.organizations o where o.id = $1`,
+    [organisation, nombre],
+  );
+}
+
 export async function monterUneSociete(marque: string): Promise<SocieteDEssai> {
   const admin = new pg.Pool({ connectionString: process.env["DATABASE_URL_ADMIN"] });
   const gens = {} as Record<Personne, Utilisateur>;

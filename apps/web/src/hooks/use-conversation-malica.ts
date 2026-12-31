@@ -6,7 +6,7 @@
  * Séparés des composants pour que le rechargement à chaud de Vite reste
  * possible : un module de composants n'exporte que des composants.
  */
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 
 import type {
@@ -18,6 +18,7 @@ import type {
 } from "@malica/socle/ports/assistant";
 import type { MessageDuFil } from "@malica/socle/ports/repositories";
 
+import { CLE_DES_QUESTIONS } from "@/hooks/use-questions-a-malica";
 import { useI18n } from "@/i18n";
 import { office } from "@/verticals/malica-office/composition";
 
@@ -114,6 +115,7 @@ export function useConversationMalica(
   toutesLesSocietes = false,
 ) {
   const { locale, t: dire } = useI18n();
+  const qc = useQueryClient();
   const [tours, setTours] = useState<TourDeMalica[]>([]);
   const [filId, setFilId] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -245,10 +247,11 @@ export function useConversationMalica(
       } finally {
         setEnCours(false);
         arret.current = null;
+        void qc.invalidateQueries({ queryKey: CLE_DES_QUESTIONS });
       }
       return { conversationId: nouveauFil, reponse };
     },
-    [tenantId, enCours, locale, filId, toutesLesSocietes, dire],
+    [tenantId, enCours, locale, filId, toutesLesSocietes, dire, qc],
   );
 
   /**
