@@ -234,7 +234,38 @@ describe("les prestataires de paiement", () => {
         libelle: "x",
         retour: "https://r",
       }),
-      /HTTP 400/,
+      /HTTP 400 : .*Bad Request/,
+    );
+    // Le motif de Flouci entre au journal, jamais une clé qu'il aurait rendue.
+    const bavard = flouci(
+      { ...FLC, url: "https://x" },
+      fauxFetch({ result: { message: `clé ${FLC.clePrivee} refusée` } }, [], 401),
+    );
+    await assert.rejects(
+      bavard.creerLien({
+        paiementId: "p",
+        unites: 1,
+        devise: "788",
+        libelle: "x",
+        retour: "https://r",
+      }),
+      (e: Error) =>
+        /HTTP 401 : .*clé \*\*\* refusée/.test(e.message) && !e.message.includes(FLC.clePrivee),
+    );
+    // Une réponse 200 sans lien se dit aussi, quelle que soit la forme de l'erreur.
+    const sansLien = flouci(
+      { ...FLC, url: "https://x" },
+      fauxFetch({ result: { success: false, error: "inactive" }, code: 3 }, []),
+    );
+    await assert.rejects(
+      sansLien.creerLien({
+        paiementId: "p",
+        unites: 1,
+        devise: "788",
+        libelle: "x",
+        retour: "https://r",
+      }),
+      /sans lien : .*"error":"inactive".*"code":3/,
     );
   });
 

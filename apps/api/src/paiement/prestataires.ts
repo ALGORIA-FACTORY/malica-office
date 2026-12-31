@@ -206,6 +206,18 @@ export function flouci(
     authorization: `Bearer ${config.clePublique}:${config.clePrivee}`,
     accept: "application/json",
   };
+  /**
+   * Ce que Flouci a répondu, pour le journal du serveur : jamais nos clés, même rendues, ni l'adresse
+   * d'une page de paiement. Ses erreurs n'ont pas une forme unique : le corps entier dit pourquoi.
+   */
+  const motif = (texte: string): string =>
+    texte
+      .replaceAll(config.clePrivee, "***")
+      .replaceAll(config.clePublique, "***")
+      .replace(/https?:[^"\s]+/g, "[adresse]")
+      .slice(0, 300);
+  const refusHttp = async (operation: string, r: Response): Promise<Error> =>
+    new Error(`flouci ${operation} : HTTP ${r.status} : ${motif(await r.text().catch(() => ""))}`);
   return {
     code: config.code,
     simule: false,
@@ -229,13 +241,13 @@ export function flouci(
         }),
         signal: AbortSignal.timeout(DELAI_APPEL_PRESTATAIRE_MS),
       });
-      if (!r.ok) throw new Error(`flouci generate_payment : HTTP ${r.status}`);
+      if (!r.ok) throw await refusHttp("generate_payment", r);
       const corps = (await r.json()) as { result?: Record<string, unknown> };
       const res = corps.result ?? {};
       const reference = typeof res["payment_id"] === "string" ? res["payment_id"] : null;
       const lien = typeof res["link"] === "string" ? res["link"] : null;
       if (res["success"] !== true || !reference || !lien) {
-        throw new Error(`flouci generate_payment : ${String(res["message"] ?? res["status"])}`);
+        throw new Error(`flouci generate_payment : sans lien : ${motif(JSON.stringify(corps))}`);
       }
       // Flouci rend l'identifiant qu'on lui a confié : un autre est une réponse
       // qui ne concerne pas ce paiement.
@@ -250,7 +262,7 @@ export function flouci(
         headers: entetes,
         signal: AbortSignal.timeout(DELAI_APPEL_PRESTATAIRE_MS),
       });
-      if (!r.ok) throw new Error(`flouci verify_payment : HTTP ${r.status}`);
+      if (!r.ok) throw await refusHttp("verify_payment", r);
       const corps = (await r.json()) as { success?: unknown; result?: Record<string, unknown> };
       const res = corps.result ?? {};
       const statut = typeof res["status"] === "string" ? res["status"] : null;
