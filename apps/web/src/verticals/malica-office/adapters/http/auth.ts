@@ -188,7 +188,11 @@ async function lireLaSession(): Promise<Compte | null> {
     return t.reprendreLaSession().catch(direLEchec);
   }
   const reponse = await appeler("/auth/session", { methode: "GET" });
-  if (reponse.status === 401) return null;
+  if (reponse.status === 401) {
+    // La coque : l'accès a expiré pendant que l'application restait ouverte. Le jeton
+    // long, lui, tient peut-être encore ; c'est lui qui dit si la session est finie.
+    return (await t.jetonLong()) ? t.reprendreLaSession().catch(direLEchec) : null;
+  }
   if (!reponse.ok) throw new EchecAuth("reseau", "session illisible");
   const { utilisateur } = (await reponse.json()) as { utilisateur: Compte };
   return utilisateur;
