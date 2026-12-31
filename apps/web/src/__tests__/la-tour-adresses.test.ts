@@ -58,6 +58,7 @@ describe("les adresses de la tour", () => {
         [
           "atraiter",
           "grille",
+          "questions",
           "paiement",
           "emetteur",
           "facturation",

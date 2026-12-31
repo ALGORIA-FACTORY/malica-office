@@ -18,6 +18,8 @@ import { useEffect, useRef, useState } from "react";
 import { useFichesDesSocietes } from "@/hooks/use-fiches-des-societes";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { usePiecesLuesDesSocietes } from "@/hooks/use-pieces-lues";
+import { useEstPrincipal } from "@/hooks/use-principal";
+import { useQuestionsAMalica } from "@/hooks/use-questions-a-malica";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useVoix, type PanneDeDictee } from "@/hooks/use-voix";
 import portraitMalica from "@/assets/malica.webp";
@@ -28,6 +30,7 @@ import { ReponseDeMalica } from "@/components/malica/conversation-malica";
 import { DemanderLAvis, GestesDeLaReponse } from "@/components/malica/gestes-de-la-reponse";
 import { useConversationMalica, useJointe } from "@/hooks/use-conversation-malica";
 import { usePme } from "@/components/malica/pme-context";
+import { QuestionsFermees, QuestionsRestantes } from "@/components/malica/questions-a-malica";
 import { useI18n, type MessageKey } from "@/i18n";
 import { sansCoupure, texteSansMiseEnForme } from "@/lib/ecriture-de-la-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -115,6 +118,10 @@ function PmeMalica() {
   );
   const { tours, filId, enCours } = conversation;
   const jointe = useJointe(pme.tenantId);
+  const { solde, epuisees } = useQuestionsAMalica(pme.tenantId);
+  const principal = useEstPrincipal();
+  // La réponse en cours est déjà comptée : la carte n'arrive qu'après elle.
+  const fermee = epuisees && !enCours;
   const fichier = useRef<HTMLInputElement>(null);
   const [brouillon, setBrouillon] = useState("");
   const [vue, setVue] = useState<"fil" | "liste">("fil");
@@ -190,6 +197,8 @@ function PmeMalica() {
   function poser(q: string) {
     const texte = q.trim();
     if (!texte || enCours) return;
+    // Plus de question : la carte, en bas, dit pourquoi et quand elles reviennent.
+    if (fermee) return filerEnBas();
     voix.taire();
     setBrouillon("");
     setVue("fil");
@@ -543,74 +552,83 @@ function PmeMalica() {
                   </div>
                 ) : null}
 
-                <form
-                  className="comp"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    poser(brouillon);
-                  }}
-                >
-                  <input
-                    ref={fichier}
-                    type="file"
-                    accept="image/*,application/pdf"
-                    hidden
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        // La bande est au-dessus de la saisie, qui la couvrirait sans descendre.
-                        jointe.deposer.mutate(f, { onSettled: filerEnBas });
-                        filerEnBas();
-                      }
-                      e.target.value = "";
+                {fermee && solde ? (
+                  <QuestionsFermees solde={solde} principal={principal} />
+                ) : (
+                  <form
+                    className="comp"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      poser(brouillon);
                     }}
-                  />
-                  <button
-                    type="button"
-                    className="mic"
-                    aria-label={t("pme.assistant.joindre")}
-                    title={t("pme.assistant.joindre")}
-                    disabled={jointe.deposer.isPending || enCours}
-                    onClick={() => fichier.current?.click()}
                   >
-                    <svg viewBox="0 0 24 24" className="g" aria-hidden>
-                      <path d="M12 5v14M5 12h14" />
-                    </svg>
-                  </button>
-                  <input
-                    ref={champ}
-                    value={brouillon}
-                    onChange={(e) => setBrouillon(e.target.value)}
-                    placeholder={t("pme.malica.composer")}
-                    aria-label={t("pme.malica.composer")}
-                  />
-                  {microOuvert && voix.disponible ? (
+                    {solde ? (
+                      <span className="reste" role="status">
+                        <QuestionsRestantes solde={solde} />
+                      </span>
+                    ) : null}
+                    <input
+                      ref={fichier}
+                      type="file"
+                      accept="image/*,application/pdf"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          // La bande est au-dessus de la saisie, qui la couvrirait sans descendre.
+                          jointe.deposer.mutate(f, { onSettled: filerEnBas });
+                          filerEnBas();
+                        }
+                        e.target.value = "";
+                      }}
+                    />
                     <button
                       type="button"
                       className="mic"
-                      disabled={enCours}
-                      aria-label={t("pme.malica.voix.parler")}
-                      onClick={ouvrirLaVoix}
+                      aria-label={t("pme.assistant.joindre")}
+                      title={t("pme.assistant.joindre")}
+                      disabled={jointe.deposer.isPending || enCours}
+                      onClick={() => fichier.current?.click()}
                     >
                       <svg viewBox="0 0 24 24" className="g" aria-hidden>
-                        <rect x="9.2" y="3" width="5.6" height="11" rx="2.8" />
-                        <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
-                        <path d="M12 18v3" />
+                        <path d="M12 5v14M5 12h14" />
                       </svg>
                     </button>
-                  ) : null}
-                  <button
-                    type="submit"
-                    className="go"
-                    disabled={enCours || !brouillon.trim()}
-                    aria-label={t("malica.chat.send")}
-                  >
-                    <svg viewBox="0 0 24 24" className="g" aria-hidden>
-                      <path d="M12 19V5" />
-                      <path d="M6 11l6-6 6 6" />
-                    </svg>
-                  </button>
-                </form>
+                    <input
+                      ref={champ}
+                      value={brouillon}
+                      onChange={(e) => setBrouillon(e.target.value)}
+                      placeholder={t("pme.malica.composer")}
+                      aria-label={t("pme.malica.composer")}
+                    />
+                    {microOuvert && voix.disponible ? (
+                      <button
+                        type="button"
+                        className="mic"
+                        disabled={enCours}
+                        aria-label={t("pme.malica.voix.parler")}
+                        onClick={ouvrirLaVoix}
+                      >
+                        <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                          <rect x="9.2" y="3" width="5.6" height="11" rx="2.8" />
+                          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+                          <path d="M12 18v3" />
+                        </svg>
+                      </button>
+                    ) : null}
+                    <button
+                      type="submit"
+                      className="go"
+                      disabled={enCours || !brouillon.trim()}
+                      aria-label={t("malica.chat.send")}
+                    >
+                      <svg viewBox="0 0 24 24" className="g" aria-hidden>
+                        <path d="M12 19V5" />
+                        <path d="M6 11l6-6 6 6" />
+                      </svg>
+                    </button>
+                  </form>
+                )}
               </>
             )}
           </div>

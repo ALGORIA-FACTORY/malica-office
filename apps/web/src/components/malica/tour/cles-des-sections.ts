@@ -11,6 +11,7 @@
 const CLES_DES_SECTIONS = [
   "atraiter",
   "grille",
+  "questions",
   "paiement",
   "emetteur",
   "facturation",

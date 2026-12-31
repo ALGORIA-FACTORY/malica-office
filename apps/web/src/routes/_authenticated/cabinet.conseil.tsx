@@ -22,7 +22,12 @@ import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context"
 import { Search, ThumbsUp } from "lucide-react";
 
 import { MalicaAvatar, MalicaNote } from "@/components/malica/office-ui";
+import {
+  QuestionsFermeesAuCabinet,
+  QuestionsRestantes,
+} from "@/components/malica/questions-a-malica";
 import { TexteReplie } from "@/components/malica/texte-replie";
+import { CLE_DES_QUESTIONS, useQuestionsAMalica } from "@/hooks/use-questions-a-malica";
 import { useI18n, type MessageKey } from "@/i18n";
 import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { certitudeEnPourcent, messagePourLeClient, nomDeLaSource } from "@malica/socle/conseil";
@@ -673,13 +678,17 @@ function CorpusReglementaire() {
   const { org } = useCabinet();
   const [question, setQuestion] = useState("");
   const [copie, setCopie] = useState(false);
+  const { solde, epuisees } = useQuestionsAMalica(org.id);
+  const qc = useQueryClient();
   const maintenant = Date.now();
 
   const reponse = useMutation({
     mutationFn: (q: string) =>
       office().malica.repondreAuCabinet({ tenantId: org.id, question: q, locale }),
     onMutate: () => setCopie(false),
+    onSettled: () => qc.invalidateQueries({ queryKey: CLE_DES_QUESTIONS }),
   });
+  const fermee = epuisees && !reponse.isPending;
   const veille = useQuery({
     queryKey: ["cab-conseil-veille", org.jurisdiction],
     queryFn: () => office().conseil.veille(org.jurisdiction),
@@ -714,30 +723,43 @@ function CorpusReglementaire() {
   return (
     <div className="cb-conseil-corpus">
       <section className="cb-conseil-corpus-question">
-        <form
-          className="cb-conseil-recherche"
-          onSubmit={(e) => {
-            e.preventDefault();
-            demander();
-          }}
-        >
-          <Search size={17} aria-hidden />
-          <input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder={t("cab.conseil.corpus.placeholder")}
-            aria-label={t("cab.conseil.corpus.placeholder")}
-          />
-          <button
-            type="submit"
-            className="cb-bouton"
-            data-plein=""
-            data-petit=""
-            disabled={reponse.isPending || question.trim().length < 3}
-          >
-            {t("cab.conseil.corpus.demander")}
-          </button>
-        </form>
+        {fermee && solde ? (
+          <p role="status" className="cb-note">
+            <QuestionsFermeesAuCabinet solde={solde} suite={t("cab.conseil.corpus.fermees")} />
+          </p>
+        ) : (
+          <>
+            {solde ? (
+              <p role="status" className="cb-note">
+                <QuestionsRestantes solde={solde} />.
+              </p>
+            ) : null}
+            <form
+              className="cb-conseil-recherche"
+              onSubmit={(e) => {
+                e.preventDefault();
+                demander();
+              }}
+            >
+              <Search size={17} aria-hidden />
+              <input
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder={t("cab.conseil.corpus.placeholder")}
+                aria-label={t("cab.conseil.corpus.placeholder")}
+              />
+              <button
+                type="submit"
+                className="cb-bouton"
+                data-plein=""
+                data-petit=""
+                disabled={reponse.isPending || question.trim().length < 3}
+              >
+                {t("cab.conseil.corpus.demander")}
+              </button>
+            </form>
+          </>
+        )}
 
         {reponse.isPending ? (
           <p role="status" className="cb-note">
@@ -805,7 +827,7 @@ function CorpusReglementaire() {
               </button>
             </div>
           </>
-        ) : (
+        ) : fermee ? null : (
           <p className="cb-note">{t("cab.conseil.corpus.vide")}</p>
         )}
       </section>

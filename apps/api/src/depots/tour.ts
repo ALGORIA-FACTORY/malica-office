@@ -45,6 +45,8 @@ import type {
   SeuilDeLecture,
   SocieteArchiveeDeLaTour,
   TimbreDUnMois,
+  ReglageDesQuestions,
+  QuestionsDeLaTour,
 } from "@malica/socle/ports/repositories";
 import { saisieDecimale } from "@malica/socle/saisie-decimale";
 
@@ -1457,6 +1459,45 @@ export const tour = {
       [fonction, actif, motif],
     );
     return rows[0]?.r ?? null;
+  },
+
+  /** Les questions à Malica : le réglage en vigueur, ce qui est donné, l'usage et le coût du mois. */
+  async questions(db: Requete): Promise<QuestionsDeLaTour> {
+    const { rows } = await db.query<{ r: QuestionsDeLaTour }>(
+      `select plateforme.questions_de_la_tour() as r`,
+    );
+    return rows[0]!.r;
+  },
+
+  /** Les nombres par offre, l'essai, les comptabilités et les lots : daté, motivé, en ajout seul. */
+  async reglerQuestions(db: Requete, reglage: ReglageDesQuestions, motif: string): Promise<void> {
+    await db.query(`select plateforme.questions_regler($1, $2, $3, $4, $5)`, [
+      JSON.stringify(reglage.parOffre),
+      reglage.essai,
+      reglage.comptabilite,
+      JSON.stringify(reglage.lots),
+      motif,
+    ]);
+  },
+
+  async donnerQuestions(
+    db: Requete,
+    tenantId: string,
+    nombre: number,
+    chaqueMois: boolean,
+    motif: string,
+  ): Promise<void> {
+    await db.query(`select plateforme.questions_donner($1, $2, $3, $4)`, [
+      tenantId,
+      nombre,
+      chaqueMois,
+      motif,
+    ]);
+  },
+
+  /** Arrêter ce qui a été donné : ce qui reste ne sert plus. */
+  async arreterDonDeQuestions(db: Requete, donId: string, motif: string): Promise<void> {
+    await db.query(`select plateforme.questions_don_arreter($1, $2)`, [donId, motif]);
   },
 
   /**

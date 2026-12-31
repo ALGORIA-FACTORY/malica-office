@@ -17,6 +17,8 @@
  * oublié ouvre.
  */
 
+import type { EtatDesQuestions } from "@malica/socle/ports/repositories";
+
 import type { Requete } from "../db.ts";
 import { enDate } from "./dates.ts";
 
@@ -193,6 +195,28 @@ export const conseil = {
       `select public.assistant_debit_exiger() as r`,
     );
     return rows[0]!.r;
+  },
+
+  /** Le solde des questions à Malica, pour qui paie celle qu'on poserait sur ce dossier. */
+  async questions(db: Requete, tenantId: string): Promise<EtatDesQuestions> {
+    const { rows } = await db.query<{ r: EtatDesQuestions }>(
+      `select public.questions_etat($1) as r`,
+      [tenantId],
+    );
+    return rows[0]!.r;
+  },
+
+  /** Réserver une question avant l'appel payant : la base refuse d'elle-même. Serveur seulement. */
+  async reserverQuestion(db: Requete, tenantId: string): Promise<string> {
+    const { rows } = await db.query<{ r: string }>(`select public.question_reserver($1) as r`, [
+      tenantId,
+    ]);
+    return rows[0]!.r;
+  },
+
+  /** Dire la fin d'une question réservée, une seule fois. Serveur seulement. */
+  async cloreQuestion(db: Requete, question: string, issue: string): Promise<void> {
+    await db.query(`select public.question_clore($1, $2)`, [question, issue]);
   },
 
   /** La file du cabinet : ce qui attend d'abord, puis le reste, le plus récent en tête. */

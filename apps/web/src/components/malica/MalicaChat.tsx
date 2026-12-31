@@ -19,8 +19,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { ReponseDeMalica } from "@/components/malica/conversation-malica";
+import {
+  QuestionsFermeesAuCabinet,
+  QuestionsRestantes,
+} from "@/components/malica/questions-a-malica";
 import { useConversationMalica } from "@/hooks/use-conversation-malica";
 import { useJugement } from "@/hooks/use-jugement";
+import { useQuestionsAMalica } from "@/hooks/use-questions-a-malica";
 import { useI18n } from "@/i18n";
 import { sansCoupure } from "@/lib/ecriture-de-la-reponse";
 import { texteDeLErreur } from "@/lib/erreur-lisible";
@@ -97,6 +102,8 @@ export function MalicaChat({
 
   const conversation = useConversationMalica(tenantId);
   const { tours: turns, filId, enCours } = conversation;
+  const { solde, epuisees } = useQuestionsAMalica(tenantId);
+  const fermee = epuisees && !enCours;
   const [draft, setDraft] = useState("");
   const [vue, setVue] = useState<"fil" | "liste">("fil");
   // Deux gestes pour effacer : le premier demande, le second exécute. Un fil
@@ -169,6 +176,7 @@ export function MalicaChat({
   }
 
   function poser(q: string) {
+    if (fermee) return;
     void conversation.envoyer(q, pieceId ? [pieceId] : []).then(() => {
       void qc.invalidateQueries({ queryKey: ["malica-fils", tenantId] });
       requestAnimationFrame(() => listRef.current?.scrollTo({ top: 1e6 }));
@@ -345,7 +353,7 @@ export function MalicaChat({
       </div>
 
       <div ref={listRef} className="max-h-[42vh] min-h-0 space-y-3 overflow-y-auto">
-        {turns.length === 0 ? (
+        {turns.length === 0 && !fermee ? (
           <p className="text-[12px] leading-relaxed text-muted-foreground">
             {t("malica.chat.intro")}
           </p>
@@ -384,29 +392,48 @@ export function MalicaChat({
         ))}
       </div>
 
-      <div className="flex items-center gap-2 border border-border px-2 py-1.5">
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder={placeholder ?? t("malica.chat.placeholder")}
-          aria-label={t("malica.chat.placeholder")}
-          className="min-h-[36px] w-full bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground"
-        />
-        <button
-          type="button"
-          onClick={submit}
-          disabled={enCours || !draft.trim()}
-          className="min-h-[32px] border border-border px-2 text-[12px] disabled:opacity-40"
+      {fermee && solde ? (
+        <p
+          role="status"
+          className="border border-border px-3 py-2.5 text-[12px] leading-relaxed text-muted-foreground"
         >
-          {t("malica.chat.send")}
-        </button>
-      </div>
+          <QuestionsFermeesAuCabinet solde={solde} suite={t("malica.questions.lisibles")} />
+        </p>
+      ) : (
+        <>
+          {solde ? (
+            <p
+              role="status"
+              className="text-[12px] text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground"
+            >
+              <QuestionsRestantes solde={solde} />
+            </p>
+          ) : null}
+          <div className="flex items-center gap-2 border border-border px-2 py-1.5">
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              placeholder={placeholder ?? t("malica.chat.placeholder")}
+              aria-label={t("malica.chat.placeholder")}
+              className="min-h-[36px] w-full bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground"
+            />
+            <button
+              type="button"
+              onClick={submit}
+              disabled={enCours || !draft.trim()}
+              className="min-h-[32px] border border-border px-2 text-[12px] disabled:opacity-40"
+            >
+              {t("malica.chat.send")}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -60,6 +60,7 @@ const GENRES: Record<string, MessageKey> = {
   "facture.reglee.pme": "notif.kind.facture.reglee.pme",
   // Une recharge payée a sa facture, née réglée (R-04, 25 novembre 2026).
   "facture.recharge.pme": "notif.kind.facture.recharge.pme",
+  "facture.questions.pme": "notif.kind.facture.recharge.pme",
   "paiement.recu": "notif.kind.paiement.recu",
   "paiement.recu.cabinet": "notif.kind.paiement.recu",
   // Un avoir corrige une facture ; l'argent rendu se dit à celui qui le reçoit.
@@ -285,6 +286,7 @@ const DE_L_ABONNEMENT: ReadonlySet<string> = new Set([
   "facture.emise.pme",
   "facture.reglee.pme",
   "facture.recharge.pme",
+  "facture.questions.pme",
   "facture.avoir.pme",
   "facture.remplacee.pme",
   "facture.a_remplacer.pme",

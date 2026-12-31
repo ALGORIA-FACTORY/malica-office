@@ -29,7 +29,12 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/components/malica/pme-context", () => ({
-  usePme: () => ({ tenantId: "pme-1", societeAffichee: null, dossiers: [{ tenantId: "pme-1" }] }),
+  usePme: () => ({
+    tenantId: "pme-1",
+    societeAffichee: null,
+    forfait: { ligne: null },
+    dossiers: [{ tenantId: "pme-1" }],
+  }),
 }));
 /** Ce que l'accueil de l'espace lit du dossier : rien à signaler, sauf quand l'épreuve le dit. */
 const RIEN_A_SIGNALER = {
@@ -126,6 +131,7 @@ vi.mock("@/verticals/malica-office/composition", () => ({
         seuil: null,
         appelantMembre: true,
       }),
+      questions: async () => ({ payeur: "plateforme" }),
     },
     capture: { register: () => register() },
     identity: { monProfil: async () => ({ prenom: "Amel" }) },

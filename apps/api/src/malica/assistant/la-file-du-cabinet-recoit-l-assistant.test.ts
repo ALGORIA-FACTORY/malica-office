@@ -27,7 +27,12 @@ import { emettreJeton } from "../../auth.ts";
 import { sousIdentiteDuServeur } from "../../db.ts";
 import { conversations } from "../../depots/conversations.ts";
 import { DOMAINES } from "../conseil/conseil.ts";
-import { BASE_CONFIGUREE, monterUneSociete, type SocieteDEssai } from "../../circuit-d-essai.ts";
+import {
+  BASE_CONFIGUREE,
+  donnerDesQuestions,
+  monterUneSociete,
+  type SocieteDEssai,
+} from "../../circuit-d-essai.ts";
 
 /** What the simulated model says of its answer, for the question that must reach the firm. */
 const CONCLUSION = {
@@ -53,6 +58,7 @@ describe("#298 — the assistant and the firm's review queue", { skip: !BASE_CON
     process.env["ANTHROPIC_API_KEY"] = "simulated-not-a-key";
     process.env["DEEPSEEK_API_KEY"] = "simulated-not-a-key";
     s = await monterUneSociete(`file-assistant-${Date.now()}`);
+    await donnerDesQuestions(s.admin, s.pme, 50);
     jeton = emettreJeton(s.gens.amel, new Date());
 
     const sse = (evs: Array<Record<string, unknown>>) =>

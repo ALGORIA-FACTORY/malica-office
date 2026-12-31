@@ -140,7 +140,7 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
       // Chacune lit le jour de la plateforme sans repli propre : des lectures et des gestes qui doivent aussi
       // marcher avant la désignation d'un émetteur (création d'une société, état d'une échéance, calendrier,
       // pack d'honoraires, ce qui manque à un brouillon d'honoraires, référentiels datés des notifications, échéance déclarée faite par le dépôt de
-      // son document, mois où la comptabilité prend la TVA d'une pièce, vérifications de matricules du jour). Un fait de facturation (facture, relevé,
+      // son document, mois où la comptabilité prend la TVA d'une pièce, vérifications de matricules du jour, questions à Malica du mois). Un fait de facturation (facture, relevé,
       // virement, note d'honoraires, avoir) lit le lecteur STRICT : ceux-là ne figurent pas ici. En ajouter une
       // est un choix qui se voit.
       assert.deepEqual(
@@ -164,9 +164,12 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "facturation.le_statut_inscrit_le_service()",
           "facturation.licence_a_un_retard(uuid)",
           "facturation.numero_de_facture(date)",
+          "facturation.questions_de_l_offre(uuid)",
           "facturation.recharge_automatique_inoperante(uuid)",
           "facturation.recharge_automatique_possible(uuid)",
           "facturation.recharge_inscrire(uuid,text,text,uuid)",
+          "facturation.solde_des_questions(uuid,uuid)",
+          "facturation.sources_de_questions(uuid,uuid)",
           "facturation.une_prise_en_charge_clot_l_essai()",
           "forfait_changer(text,uuid,date)",
           "forfait_demander(text,uuid)",
@@ -205,8 +208,12 @@ describe("les portes publiques lisent le jour sans repli", { skip: !ADMIN }, () 
           "plateforme.factures_regler(jsonb,date,text)",
           "plateforme.gabarits_lire()",
           "plateforme.organisation_de_la_plateforme()",
+          "plateforme.questions_de_la_tour()",
           "plateforme_organisation_archiver(uuid,text)",
           "prix_ttc(numeric,date)",
+          "question_reserver(uuid)",
+          "questions_etat(uuid)",
+          "questions_lot_acheter(integer,uuid)",
           "recharge_acheter(text,uuid)",
           "recharge_automatique_regler(boolean,text,numeric,uuid)",
           "tva_de_la_piece(uuid)",

@@ -628,6 +628,9 @@ describe("le schéma tient ses promesses", { skip: !BASE_CONFIGUREE }, () => {
      *
      * Le retrait d'une recharge non payée nomme `facturation.titulaire_de` : le dirigeant titulaire
      * de la licence, la règle que `facturation.peut_payer` applique déjà à une licence.
+     *
+     * Une question à Malica nomme `facturation.payeur_de_la_question` : qui la paie, et rien pour qui n'a pas
+     * de titre sur le dossier. Sa fin ne se dit que par la personne qui l'a posée (`personne = auth.uid()`).
      */
     const sansPorte = await interroger<{ f: string }>(`
       select n.nspname || '.' || p.proname || '(' ||
@@ -637,7 +640,7 @@ describe("le schéma tient ses promesses", { skip: !BASE_CONFIGUREE }, () => {
        where p.prosecdef
          and has_function_privilege('authenticated', p.oid, 'execute')
          and p.prosrc ~* '(insert into|update|delete from)\\s+facturation\\.'
-         and p.prosrc !~* '(app\\.(is_platform|piece_lisible|member_orgs|engaged_orgs|has_org_role)|facturation\\.(peut_payer|reste_du_payable|ma_licence|titulaire_de))'
+         and p.prosrc !~* '(app\\.(is_platform|piece_lisible|member_orgs|engaged_orgs|has_org_role)|facturation\\.(peut_payer|reste_du_payable|ma_licence|titulaire_de|payeur_de_la_question)|\\.personne = auth\\.uid\\(\\))'
        order by 1`);
 
     assert.deepEqual(

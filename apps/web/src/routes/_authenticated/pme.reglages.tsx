@@ -14,6 +14,7 @@ import {
   MesProprietaires,
   TransmettreLeRole,
   MesRecharges,
+  MesRechargesDeQuestions,
   PayerALAnnee,
   Resilier,
 } from "@/components/malica/abonnement-pilote";
@@ -44,7 +45,9 @@ import { libelleDOffre, offresQuiOuvrent, useCatalogueDesOffres } from "@/hooks/
 import { cleMonCabinet, useMonCabinet } from "@/hooks/use-mon-cabinet";
 import { useMonAcces } from "@/hooks/use-mon-acces";
 import { useCoteDuPlus } from "@/hooks/use-cote-du-plus";
-import { useEstPrincipal, useMonAnnuel } from "@/hooks/use-principal";
+import { useMonAnnuel } from "@/hooks/use-mon-annuel";
+import { useEstPrincipal } from "@/hooks/use-principal";
+import { useQuestionsAMalica } from "@/hooks/use-questions-a-malica";
 import { useRevenir } from "@/hooks/use-revenir";
 import { useSuperposition } from "@/hooks/use-superposition";
 import { plier } from "@/lib/mes-societes";
@@ -692,6 +695,7 @@ function PageAbonnement() {
               {abo.ennui ? <p className="refus">{abo.ennui}</p> : null}
             </div>
           )}
+          {resiliee ? null : <CompteurDeQuestions tenantId={pme.tenantId} />}
 
           <div className="det">
             <div>
@@ -748,6 +752,17 @@ function PageAbonnement() {
                 </div>
                 <MesRecharges key={pme.tenantId} />
               </div>
+              <MesRechargesDeQuestions key={`questions-${pme.tenantId}`}>
+                <div className="sec">
+                  <h2>
+                    {t("pme.reglages.questions")}
+                    <Aide
+                      titre={t("pme.reglages.questions")}
+                      paragraphes={[{ texte: t("pme.reglages.questions.sous") }]}
+                    />
+                  </h2>
+                </div>
+              </MesRechargesDeQuestions>
               <LigneDesFactures />
               {/* Résilier : en dernier, discret, toujours confirmé (CGV, art. 8). */}
               <Resilier />
@@ -756,6 +771,27 @@ function PageAbonnement() {
         </RassemblerLesEchecs>
       </div>
     </>
+  );
+}
+
+/** Les questions à Malica, sous les lectures ; une offre qui n'en donne pas n'a pas de compteur. */
+function CompteurDeQuestions({ tenantId }: { tenantId: string }) {
+  const { t, locale } = useI18n();
+  const q = useQuestionsAMalica(tenantId).solde;
+  if (!q || q.sur === 0) return null;
+  const utilisees = q.sur - q.restantes;
+  return (
+    <div className="q" data-questions>
+      <span className="hd">
+        <u>{t(q.essai ? "pme.reglages.abo.questions.essai" : "pme.reglages.abo.questions")}</u>
+        <b>
+          {nombre(utilisees, locale)} / {nombre(q.sur, locale)}
+        </b>
+      </span>
+      <span className="bar">
+        <i style={{ width: `${(utilisees / q.sur) * 100}%` }} />
+      </span>
+    </div>
   );
 }
 

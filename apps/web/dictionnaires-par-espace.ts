@@ -18,6 +18,11 @@
  *
  *   virtual:dictionnaire/<langue>/base
  *   virtual:dictionnaire/<langue>/espaces
+ *
+ * L'application Android n'a pas de tour (`tour.tsx` ne la rend que sur le site) :
+ * ses textes, une clé sur cinq, n'entrent pas dans son paquet (`sansLaTour`). Une
+ * clé `tour.*` lue hors de la tour s'y montrerait nue : l'épreuve
+ * `les-textes-de-la-tour-restent-dans-la-tour.test.ts` le refuse.
  */
 import { join } from "node:path";
 
@@ -26,8 +31,12 @@ import { runnerImport, type Plugin } from "vite";
 const PREFIXE = "virtual:dictionnaire/";
 /** Les clés des trois espaces ; tout le reste est la base. */
 const CLES_DES_ESPACES = /^(cab|pme|tour)\./;
+const CLES_DE_LA_TOUR = /^tour\./;
 
-export function dictionnairesParEspace(sourcesDuSocle: string): Plugin {
+export function dictionnairesParEspace(
+  sourcesDuSocle: string,
+  { sansLaTour = false }: { sansLaTour?: boolean } = {},
+): Plugin {
   const lus = new Map<string, Promise<Record<string, string>>>();
 
   const lire = (langue: string) => {
@@ -66,7 +75,9 @@ export function dictionnairesParEspace(sourcesDuSocle: string): Plugin {
       const dict = await lire(langue);
       const garde = Object.fromEntries(
         Object.entries(dict).filter(
-          ([cle]) => CLES_DES_ESPACES.test(cle) === (paquet === "espaces"),
+          ([cle]) =>
+            CLES_DES_ESPACES.test(cle) === (paquet === "espaces") &&
+            !(sansLaTour && CLES_DE_LA_TOUR.test(cle)),
         ),
       );
       return `export default ${JSON.stringify(garde)};`;
