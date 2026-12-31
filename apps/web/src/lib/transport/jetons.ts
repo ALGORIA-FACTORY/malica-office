@@ -148,9 +148,14 @@ export function coffrePreferences(): CoffreJetons {
   return coffreSur(rangementPreferences());
 }
 
-/** Le stockage de la page. */
+/** Ce que le stockage de la page a refusé d'écrire : gardé le temps de la page. */
+const nonEcrit = new Map<string, string>();
+
+/** Le stockage de la page. Plein ou refusé, ce qui s'y écrit tient le temps de la page. */
 export const stockageDeLaPage: Rangement = {
   async lire(cle) {
+    const garde = nonEcrit.get(cle);
+    if (garde !== undefined) return garde;
     try {
       return window.localStorage.getItem(cle);
     } catch {
@@ -160,11 +165,13 @@ export const stockageDeLaPage: Rangement = {
   async ecrire(cle, valeur) {
     try {
       window.localStorage.setItem(cle, valeur);
+      nonEcrit.delete(cle);
     } catch {
-      // Stockage inaccessible : la session vaudra le temps de la page.
+      nonEcrit.set(cle, valeur);
     }
   },
   async effacer(cle) {
+    nonEcrit.delete(cle);
     try {
       window.localStorage.removeItem(cle);
     } catch {
