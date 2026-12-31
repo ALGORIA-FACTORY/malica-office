@@ -1253,7 +1253,8 @@ async function converser(
     messages.push({
       role: "user",
       content:
-        tour === reglage.iterations_max - 2
+        // Une réponse déjà écrite, suivie d'une action proposée, ne se fait pas récrire.
+        tour === reglage.iterations_max - 2 && garde.texteEmis().trim() === ""
           ? [...resultats, { type: "text", text: LECTURES_FINIES }]
           : resultats,
     });
