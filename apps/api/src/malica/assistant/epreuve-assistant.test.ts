@@ -637,33 +637,23 @@ function conseilFictif(question: string, jour: string | null): Promise<ResultatD
     versionsMelangees: false,
     tronquee: false,
   };
-  const article = (
-    numero: string,
-    texte: string,
-    extraitDuTexte: string,
-  ): ResultatDuConseilCite => ({
+  const article = (numero: string, texte: string): ResultatDuConseilCite => ({
     ...base,
-    reponse: texte,
+    reponse: "",
     refus: false,
     horsCorpus: false,
-    sources: [
+    sources: [],
+    affirmations: [],
+    textesRemis: [
       {
-        type: "article",
         corpus: "ESSAI",
+        nom: "Texte d'essai",
         numero,
         code: null,
         validFrom: "2026-01-01",
-        validTo: null,
         vigueurEtablie: true,
-        nom: "Texte d'essai",
-      },
-    ],
-    affirmations: [
-      {
+        titre: `Texte d'essai, article ${numero}`,
         texte,
-        citations: [
-          { corpus: "ESSAI", numero, code: null, validFrom: "2026-01-01", extrait: extraitDuTexte },
-        ],
       },
     ],
     coutUsd: 0.0004,
@@ -679,35 +669,17 @@ function conseilFictif(question: string, jour: string | null): Promise<ResultatD
   };
   if (/loyer/i.test(question))
     return Promise.resolve(
-      article(
-        "52",
-        "Selon l'article 52 du texte d'essai, les loyers supportent une retenue à la source de 10 %.",
-        "Article 52 — Les loyers supportent une retenue à la source au taux de 10 %.",
-      ),
+      article("52", "Article 52 — Les loyers supportent une retenue à la source au taux de 10 %."),
     );
   if (/taux normal/i.test(question))
-    return Promise.resolve(
-      article(
-        "7",
-        "Selon l'article 7 du texte d'essai, le taux normal est de 19 %.",
-        "Article 7 — Le taux normal de la taxe est fixé à 19 %.",
-      ),
-    );
+    return Promise.resolve(article("7", "Article 7 — Le taux normal de la taxe est fixé à 19 %."));
   if (/التصريح/.test(question))
     return Promise.resolve(
-      article(
-        "18",
-        "حسب الفصل 18 من النص التجريبي.",
-        "الفصل 18 — يتم التصريح الشهري قبل اليوم 28 من الشهر الموالي.",
-      ),
+      article("18", "الفصل 18 — يتم التصريح الشهري قبل اليوم 28 من الشهر الموالي."),
     );
   if (/corporate/i.test(question))
     return Promise.resolve(
-      article(
-        "49",
-        "Article 49 of the test text sets the standard rate.",
-        "Article 49 — The standard corporate income tax rate is 15 %.",
-      ),
+      article("49", "Article 49 — The standard corporate income tax rate is 15 %."),
     );
   return Promise.resolve(refus);
 }
@@ -1059,6 +1031,11 @@ describe("les gardes de la boucle", () => {
     assert.equal(r.model, "modele-courant");
     assert.equal(r.tool_choice, undefined);
     assert.deepEqual(requetes.at(-1)!.tool_choice, { type: "none" });
+    // Avant ce dernier tour, et pas plus tôt, le modèle apprend qu'il doit écrire sa réponse.
+    const prevenu = requetes.map((q) =>
+      JSON.stringify(q.messages).includes("Tes lectures sont terminées"),
+    );
+    assert.deepEqual(prevenu, [...requetes.slice(1).map(() => false), true]);
   });
 
   it("une question difficile passe au modèle difficile, avec sa réflexion", async () => {
@@ -2635,15 +2612,15 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
       yield {
         type: "content_block_start",
         index: 0,
-        content_block: { type: "tool_use", id: "toolu_c", name: "conclure_reponse", input: {} },
+        content_block: { type: "text", text: "" },
       };
       yield {
         type: "content_block_delta",
         index: 0,
-        delta: { type: "input_json_delta", partial_json: JSON.stringify(CONCLUSION_DOSSIER) },
+        delta: { type: "text_delta", text: JSON.stringify(CONCLUSION_DOSSIER) },
       };
       yield { type: "content_block_stop", index: 0 };
-      yield { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: {} };
+      yield { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: {} };
     };
     const { fin } = await rejouer(
       QUESTION,
@@ -2653,12 +2630,8 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
     const noms = (r: Record<string, unknown>) =>
       (r["tools"] as Array<{ name: string }>).map((o) => o.name);
     assert.ok(!noms(requetes[0]!).includes("conclure_reponse"), "l'outil final suit la réponse");
-    assert.deepEqual(noms(requetes[1]!), ["conclure_reponse"]);
-    assert.equal(
-      requetes[1]!["tool_choice"],
-      undefined,
-      "un outil imposé est refusé par ce modèle",
-    );
+    // Un outil imposé est refusé par ce modèle, un outil ajouté repaierait toute la lecture.
+    assert.deepEqual(requetes[1]!["tool_choice"], { type: "none" });
     assert.deepEqual(requetes[1]!["thinking"], { type: "between_tools" });
     // La réponse est là, entière, et elle part chez la comptabilité avec sa conclusion.
     assert.ok(fin.reponse.startsWith(REPONSE_DOSSIER));
@@ -2736,17 +2709,23 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
     assert.equal(fin.mesure.conclusion?.portee, "dossier");
   });
 
-  it("la conclusion se demande sans rejouer les réflexions, liées aux outils d'avant", async () => {
+  it("la conclusion reprend mot pour mot la demande déjà en cache", async () => {
     const { fin, requetes } = await converser([
       [{ reflexion: "sig-1" }, { outil: "reglements_et_impayes", entree: { tiers: "El Menzah" } }],
       [{ reflexion: "sig-2" }, { texte: REPONSE_DOSSIER }],
-      [conclure(CONCLUSION_DOSSIER)],
+      [{ texte: `\`\`\`json\n${JSON.stringify(CONCLUSION_DOSSIER)}\n\`\`\`` }],
     ]);
     // Dans la réponse, la réflexion revient intacte, avec les mêmes outils.
     assert.match(JSON.stringify(requetes[1]!["messages"]), /sig-1/);
     assert.deepEqual(requetes[1]!["tools"], requetes[0]!["tools"]);
-    // Dans la demande de conclusion, dont l'outil diffère, il n'en reste aucune.
-    assert.doesNotMatch(JSON.stringify(requetes[2]!["messages"]), /sig-|thinking/);
+    // La demande de conclusion commence comme la précédente : le début se relit au prix du cache.
+    for (const champ of ["model", "tools", "system", "thinking", "output_config"])
+      assert.deepEqual(requetes[2]![champ], requetes[1]![champ], champ);
+    const avant = requetes[1]!["messages"] as unknown[];
+    const apres = requetes[2]!["messages"] as unknown[];
+    assert.deepEqual(apres.slice(0, avant.length), avant);
+    // Le dernier tour, jamais renvoyé jusque-là, vient sans sa réflexion.
+    assert.doesNotMatch(JSON.stringify(apres.slice(avant.length)), /sig-|thinking/);
     assert.equal(fin.mesure.conclusion?.portee, "dossier");
   });
 
@@ -2802,6 +2781,7 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
               numero: "77",
               code: null,
               validFrom: "2026-01-01",
+              vigueurEtablie: true,
               nom: "Code de la TVA",
               titre: "Texte d'essai, article 77",
               texte: "La retenue sur les loyers est fixée à 12 %.",
@@ -2812,7 +2792,10 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
       },
       api,
     );
-    assert.match(JSON.stringify(requetes.at(-1)!.messages), /Les textes trouvés suivent/);
+    assert.match(
+      JSON.stringify(requetes.at(-1)!.messages),
+      /Les textes trouvés à la date du [\d-]+ suivent/,
+    );
     assert.ok(fin.reponse.includes("12 %"), fin.reponse);
     assert.equal(fin.mesure.nonVerifies, 0, "un chiffre lu dans le texte n'est pas de mémoire");
   });
@@ -2861,6 +2844,7 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
                       numero: "77",
                       code: null,
                       validFrom: "2026-01-01",
+                      vigueurEtablie: true,
                       nom: "Code de la TVA",
                       titre: "Texte d'essai",
                       texte: "La retenue est fixée.",
@@ -2907,6 +2891,7 @@ describe("un modèle qui réfléchit conclut après sa réponse, pas dans le mê
               numero: "77",
               code: null,
               validFrom: "2026-01-01",
+              vigueurEtablie: true,
               nom: "Code de la TVA",
               titre: "Texte d'essai, article 77",
               texte: TEXTE,

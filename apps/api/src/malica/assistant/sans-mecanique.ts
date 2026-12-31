@@ -3,7 +3,8 @@
  * personne — relevé sur le vrai modèle, le 11 novembre 2026 :
  *
  *   - les marques de passage du conseil cité (« [S1] », « [S2] »), recopiées
- *     depuis le texte que l'outil lui a rendu ;
+ *     depuis le texte que l'outil lui a rendu, ou le repère d'une citation
+ *     écrit au lieu d'être posé (« [10-1] », relevé le 31 décembre 2026) ;
  *   - sa conclusion écrite en clair au lieu d'être un appel d'outil
  *     (« <conclure_reponse>… » ou « {"conseil": true, … } ») : elle nomme un
  *     outil et n'a rien à faire à l'écran.
@@ -16,10 +17,11 @@
  * Pur : aucun réseau, aucune base.
  */
 
-const MARQUE = /\[S\d{1,3}\]/g;
+const MARQUE = /\[(?:S\d{1,3}|\d{1,3}-\d{1,3})\]/g;
 const CONCLUSION = /<\/?\s*conclure_reponse|\{\s*"conseil"\s*:/;
 /** La fin d'un morceau qui peut encore devenir une marque ou une conclusion. */
-const DEBUT_POSSIBLE = /(?:\[S?\d{0,3}|<\/?\s*[a-z_]{0,17}|\{\s*(?:"[a-z]{0,7}"?\s*)?)$/;
+const DEBUT_POSSIBLE =
+  /(?:\[(?:S?\d{0,3}|\d{1,3}-\d{0,3})|<\/?\s*[a-z_]{0,17}|\{\s*(?:"[a-z]{0,7}"?\s*)?)$/;
 
 export class FiltreDeMecanique {
   private attente = "";

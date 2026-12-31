@@ -95,8 +95,25 @@ describe("l'outil calculer", () => {
       "1\u202f000 ≥ 2 % × 30\u202f000 : 1\u202f000",
       "la personne ne lit aucune fonction du calculateur",
     );
+    assert.match(r.sources[0]!.texte, /^Comparaison : 1000 ≥ 2 % × 30000$/m);
+    assert.doesNotMatch(r.sources[0]!.texte, /max\(/, "le modèle recopie ce qu'il lit");
     const sans = await executerOutil(ctx(["2", "30000"]), "calculer", { expression });
     assert.ok(!sans.ok && /emploie 1000/.test(sans.erreur));
+  });
+
+  it("rend un seuil comme il se lit : la comparaison, puis l'opération retenue", async () => {
+    const au = async (jours: string) => {
+      const r = await executerOutil(ctx([jours, "60", "12000", "3"]), "calculer", {
+        expression: `si(${jours} > 60 ; 12000 * 3 % ; 0)`,
+      });
+      assert.ok(r.ok);
+      return r.sources[0]!.texte;
+    };
+    assert.equal(
+      await au("65"),
+      "Comparaison : 65 > 60\nOpération : 12000 × 3 %\nRésultat exact : 360",
+    );
+    assert.equal(await au("60"), "Comparaison : 60 ≤ 60\nRésultat exact : 0");
   });
 
   it("dit qu'une opération est illisible ou impossible, sans lever", async () => {

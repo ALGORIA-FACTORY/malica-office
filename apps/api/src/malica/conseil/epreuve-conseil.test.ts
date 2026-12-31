@@ -335,7 +335,7 @@ describe("le geste du conseil cité", () => {
     await assert.rejects(poser(baseSimulee([]).api), /encodeur injoignable/);
   });
 
-  it("Claude en panne, l'assistant reçoit le dossier lui-même, repères compris", async () => {
+  it("l'assistant reçoit les textes eux-mêmes, repères compris, sans appel à payer", async () => {
     const loi = { corpus: "LF-2027", numero: "3", effetLe: "2027-01-01", aVenir: true };
     const passages = passageDuCas(cas).map((p) => ({
       ...p,
@@ -355,7 +355,7 @@ describe("le geste du conseil cité", () => {
       {
         client: {
           envoyer: async () => {
-            throw new Error("Claude 529 : surcharge");
+            throw new Error("ne doit pas être appelé");
           },
         },
         empreinte: async () => [0.1],
@@ -363,50 +363,16 @@ describe("le geste du conseil cité", () => {
       },
     );
     assert.equal(r.modele, null);
-    assert.equal(trace.journal.length > 0, true);
+    assert.equal(r.coutUsd, 0);
+    assert.equal(r.refus, false);
+    assert.equal(trace.journal.length, 0);
+    assert.equal(typeof r.textesRemis?.[0]?.vigueurEtablie, "boolean");
     const texte = r.textesRemis?.[0]?.texte ?? "";
     assert.match(texte, /État : en vigueur \(preuve : édition 2026\)/);
     assert.match(texte, /Modifié ensuite par LF-2027 art\. 3, effet le 2027-01-01 \(À VENIR/);
     assert.match(texte, /NC-2020 n° 2 \(l'article a changé après elle\)/);
     assert.match(texte, /Texte partiel/);
   });
-
-  for (const [nom, content] of [
-    ["une réponse vide", []],
-    ["un refus", [{ type: "text", text: "Je ne trouve pas cela dans les textes." }]],
-  ] as const)
-    it(`l'assistant relit lui-même les textes après ${nom} : ils partent, sans second appel`, async () => {
-      const { api, trace } = baseSimulee(passageDuCas(cas));
-      let appels = 0;
-      const r = await conseilCite(
-        api,
-        { tenantId: TENANT, question: cas.question, locale: "fr", jour: cas.jour },
-        {
-          client: {
-            envoyer: async () => {
-              appels += 1;
-              return {
-                reponse: {
-                  model: "m",
-                  content: [...content],
-                  stop_reason: "end_turn",
-                  usage: { input_tokens: 900, output_tokens: 30 },
-                },
-                latencyMs: 5,
-              };
-            },
-          },
-          empreinte: async () => [0.1],
-          rendreLesPassages: true,
-        },
-      );
-      assert.equal(appels, 1);
-      assert.equal(trace.journal.length, 1);
-      assert.equal(r.refus, true);
-      assert.equal(r.horsCorpus, false);
-      assert.ok((r.textesRemis?.length ?? 0) > 0);
-      assert.equal(r.usage.entree, 900);
-    });
 
   it("un échec de Claude se journalise, puis remonte", async () => {
     const { api, trace } = baseSimulee(passageDuCas(cas));
