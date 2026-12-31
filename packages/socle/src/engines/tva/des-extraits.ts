@@ -140,6 +140,8 @@ export interface LigneDeLaTva {
   tvaRetenue?: string;
   /** Aucune pièce : `pieceId` désigne l'écriture. Elle compte au mois, sans case à cocher. */
   sansPiece?: true;
+  /** Le montant d'un mois déjà déclaré, que ce mois retranche avant de compter le nouveau. */
+  reprise?: true;
 }
 
 /**

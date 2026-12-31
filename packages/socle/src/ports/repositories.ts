@@ -4680,6 +4680,11 @@ export interface TvaSansPiece {
   horsDuCalcul: boolean;
 }
 
+/** La taxe d'une pièce déjà déclarée, qui a changé depuis : ce que le mois en reprend, signé. */
+export interface TvaReprise extends PieceACocher {
+  sens: SensDeTva;
+}
+
 /** Ce que Malica calcule pour la déclaration d'un mois, avant son dépôt. */
 export interface TvaADeclarer {
   periode: string;
@@ -4702,6 +4707,8 @@ export interface TvaADeclarer {
   manquantes?: PieceHorsDuCalcul[];
   /** Les écritures sans pièce du mois ; absentes d'un serveur d'avant. */
   sansPiece?: TvaSansPiece[];
+  /** Les pièces d'un mois déjà déclaré que ce mois reprend ; absentes d'un serveur d'avant. */
+  reprises?: TvaReprise[];
 }
 
 /** Une année où la société déduit au prorata ; `prorata` nul : le définitif n'est pas confirmé. */

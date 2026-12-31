@@ -37,7 +37,9 @@ export async function avecLesPiecesSuivies<L extends LigneDeLaTva>(
             {
               pieceId: r.piece_id,
               jour: r.jour,
-              extract: r.signe < 0 ? extraitOppose(r.extrait) : r.extrait,
+              ...(r.signe < 0
+                ? { extract: extraitOppose(r.extrait), reprise: true as const }
+                : { extract: r.extrait }),
             },
           ],
     ),

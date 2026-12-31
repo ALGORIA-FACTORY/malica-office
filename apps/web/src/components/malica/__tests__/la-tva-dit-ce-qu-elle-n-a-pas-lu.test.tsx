@@ -227,6 +227,28 @@ describe("la TVA dit ce qu'elle n'a pas lu", () => {
     expect(screen.getByText("1 écriture sans pièce comptée")).toBeTruthy();
   });
 
+  it("la facture d'un mois déjà déclaré se nomme, et la taxe garde son signe", async () => {
+    api.tvaADeclarer.mockResolvedValue({
+      ...CALCUL,
+      collectee: "-190.000",
+      reprises: [
+        {
+          pieceId: "v",
+          libelle: "FV-2026-118",
+          jour: "2026-11-04",
+          sens: "collectee",
+          montant: "-190.000",
+        },
+      ],
+    });
+    montrer(MOIS_DU_DOSSIER);
+    expect(await screen.findByText("1 facture d’un mois déjà déclaré, reprise ici")).toBeTruthy();
+    const lien = screen.getByText("FV-2026-118").closest("a")!;
+    expect(lien.textContent).toMatch(/Collectée [-−]190,000$/u);
+    const collectee = screen.getAllByText("Collectée")[0]!.closest("div")!;
+    expect(collectee.querySelector("dd")!.textContent).toMatch(/^[-−]190,000$/u);
+  });
+
   it("les achats que la déclaration demande hors TVA se lisent à part, avec ce qui manque", async () => {
     api.echeances.mockResolvedValue([echeance()]);
     api.tvaADeclarer.mockResolvedValue(CALCUL);

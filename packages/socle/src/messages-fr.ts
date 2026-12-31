@@ -3579,6 +3579,9 @@ export const fr = {
   "cab.tva.horsDuCalcul#one": "{count} pièce cochée reste hors du calcul : vérifiez les montants.",
   "cab.tva.horsDuCalcul#other":
     "{count} pièces cochées restent hors du calcul : vérifiez les montants.",
+  "cab.tva.reprises": "{count} factures d’un mois déjà déclaré, reprises ici",
+  "cab.tva.reprises#one": "{count} facture d’un mois déjà déclaré, reprise ici",
+  "cab.tva.reprises#other": "{count} factures d’un mois déjà déclaré, reprises ici",
   "cab.tva.sansPiece": "{count} écritures sans pièce comptées",
   "cab.tva.sansPiece#one": "{count} écriture sans pièce comptée",
   "cab.tva.sansPiece#other": "{count} écritures sans pièce comptées",
