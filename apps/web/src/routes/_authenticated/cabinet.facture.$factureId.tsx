@@ -18,6 +18,7 @@ import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-ro
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useCabinet, useMalicaPanel } from "@/components/malica/cabinet-context";
 import { ConfirmationDuGeste } from "@/components/malica/confirmation-du-geste";
 import { useGesteUnique } from "@/hooks/use-geste-unique";
@@ -33,6 +34,7 @@ import { jourLocal, montant } from "@/lib/lisible";
 import { useNotesDHonoraires } from "@/lib/notes-d-honoraires";
 import { langueDesNombres } from "@malica/socle/langue-des-nombres";
 import { estNul, sommeDecimale } from "@malica/socle/somme-decimale";
+import { unChampRefuse } from "@/lib/refus-de-saisie";
 import { cn, resteDansLeChamp } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type {
@@ -402,7 +404,7 @@ function CabinetFacture() {
                   disabled={!modifie || enregistrer.isPending}
                   onClick={() => {
                     setErreur(null);
-                    enregistrer.mutate();
+                    if (!unChampRefuse()) enregistrer.mutate();
                   }}
                   className={BOUTON_PIERRE}
                 >
@@ -1139,6 +1141,11 @@ function FormulaireEncaissement({
   const [codeChoisi, setCodeChoisi] = useState<string | null>(null);
   const [avecTva, setAvecTva] = useState(true);
   const [assiettes, setAssiettes] = useState<Record<string, string>>({});
+  /** Un champ qu'on masque ne garde pas une saisie illisible : il reviendrait vide. */
+  const masquer = (...familles: string[]) =>
+    setAssiettes((a) =>
+      Object.fromEntries(Object.entries(a).filter(([f, v]) => v || !familles.includes(f))),
+    );
   const [certificat, setCertificat] = useState({ reference: "", le: "" });
   const [possibles, setPossibles] = useState<ReglementHonoraires["possibles"]>([]);
   const surLImpot = possibles.filter((p) => p.famille === "ir");
@@ -1204,26 +1211,21 @@ function FormulaireEncaissement({
   const champAssiette = (famille: string) => (
     <label className="block">
       <span className={ETIQUETTE}>{t("cab.hono.retenue.assiette")}</span>
-      <input
-        type="number"
-        min="0.001"
-        step="0.001"
-        value={
+      <ChampDecimal
+        valeur={
           assiettes[famille] ?? calcule?.retenues.find((r) => r.famille === famille)?.assiette ?? ""
         }
-        onChange={(e) => {
-          const saisie = e.target.value;
-          setAssiettes((a) => ({ ...a, [famille]: saisie }));
-        }}
+        onChange={(saisie) => setAssiettes((a) => ({ ...a, [famille]: saisie }))}
         // Vidé puis quitté, le champ reprend l'assiette calculée ; vidé, il attend la frappe.
+        // Illisible, il garde ce qui est tapé : l'envoi s'y arrête.
         onBlur={(e) => {
-          if (resteDansLeChamp(e)) return;
+          if (resteDansLeChamp(e) || e.target.value.trim()) return;
           setAssiettes((a) => {
             const { [famille]: saisie, ...autres } = a;
             return saisie === "" ? autres : a;
           });
         }}
-        className={cn(CHAMP, "num mt-1.5 w-full text-end")}
+        className={cn(CHAMP, "num mt-1.5 w-full text-end rtl:text-left")}
       />
     </label>
   );
@@ -1242,6 +1244,7 @@ function FormulaireEncaissement({
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (unChampRefuse(e.currentTarget)) return;
         const refus = refusDuMontant(montantSaisi, reste);
         if (refus === "positif") {
           setHorsLimites(t("refus.honoraires.montant_positif"));
@@ -1270,15 +1273,11 @@ function FormulaireEncaissement({
       <div className="mt-3 grid gap-3 sm:grid-cols-4">
         <label className="block">
           <span className={ETIQUETTE}>{t("cab.hono.col.montant")}</span>
-          <input
-            type="number"
-            min="0.001"
-            max={reste}
-            step="0.001"
+          <ChampDecimal
             required
-            value={montantSaisi}
-            onChange={(e) => setMontantSaisi(e.target.value)}
-            className={cn(CHAMP, "num mt-1.5 w-full text-end")}
+            valeur={montantSaisi}
+            onChange={setMontantSaisi}
+            className={cn(CHAMP, "num mt-1.5 w-full text-end rtl:text-left")}
           />
         </label>
         <label className="block">
@@ -1322,7 +1321,10 @@ function FormulaireEncaissement({
             <input
               type="checkbox"
               checked={retient}
-              onChange={(e) => setRetient(e.target.checked)}
+              onChange={(e) => {
+                setRetient(e.target.checked);
+                masquer("ir", "tva");
+              }}
             />
             {t("cab.hono.retenue")}
           </label>
@@ -1335,7 +1337,10 @@ function FormulaireEncaissement({
                     <span className={ETIQUETTE}>{t("cab.hono.retenue.source")}</span>
                     <select
                       value={code}
-                      onChange={(e) => setCodeChoisi(e.target.value)}
+                      onChange={(e) => {
+                        setCodeChoisi(e.target.value);
+                        if (!e.target.value) masquer("ir");
+                      }}
                       className={cn(CHAMP, "mt-1.5 w-full")}
                     >
                       {surLImpot.map((p) => (
@@ -1356,7 +1361,10 @@ function FormulaireEncaissement({
                     <input
                       type="checkbox"
                       checked={avecTva}
-                      onChange={(e) => setAvecTva(e.target.checked)}
+                      onChange={(e) => {
+                        setAvecTva(e.target.checked);
+                        masquer("tva");
+                      }}
                     />
                     <span>
                       {t("cab.hono.retenue.tva")}{" "}

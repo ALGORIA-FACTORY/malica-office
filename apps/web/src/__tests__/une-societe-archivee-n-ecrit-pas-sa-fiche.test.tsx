@@ -10,11 +10,12 @@
  * L'accueil qui présente l'arrivée : `hooks/__tests__/use-arrivee-vue.test.tsx`.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const etat = vi.hoisted(() => ({ archivee: false, redirige: [] as string[] }));
+const etablirFiche = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({ options }),
@@ -54,10 +55,12 @@ vi.mock("@/components/malica/pme-context", () => ({
 vi.mock("@/verticals/malica-office/composition", () => ({
   office: () => ({
     identity: {
-      regimesDisponibles: async () => [],
+      regimesDisponibles: async () => [
+        { axe: "tva", code: "partiel", libelle: "Partiel", fondement: "", formes: [], lettres: [] },
+      ],
       formesDisponibles: async () => [],
       ficheCourante: async () => null,
-      etablirFiche: vi.fn(),
+      etablirFiche,
       definirOrganisation: vi.fn(),
     },
     malica: { lireCarte: vi.fn() },
@@ -84,6 +87,7 @@ const GESTES_DE_LA_FICHE = ["pme.capture.photo", "pme.doc.importer", "fiche.enre
 beforeEach(() => {
   etat.archivee = false;
   etat.redirige = [];
+  etablirFiche.mockClear();
 });
 afterEach(cleanup);
 
@@ -121,6 +125,24 @@ describe("la fiche d'une société archivée (F-21)", () => {
     expect(await screen.findByText("fiche.voix")).toBeTruthy();
     expect(screen.getAllByRole("group").length).toBeGreaterThan(0);
   });
+});
+
+describe("la part de TVA déductible d'une fiche", () => {
+  it.each(["1.250,5", "150"])(
+    "« %s » arrête l'enregistrement, et le champ dit pourquoi",
+    async (v) => {
+      monter(ecran(RouteFiche));
+      fireEvent.click(await screen.findByText("Partiel"));
+      const part = screen.getByRole<HTMLInputElement>("textbox", { name: /fiche.champ.prorata/ });
+      fireEvent.change(part, { target: { value: v } });
+      await act(async () => void fireEvent.click(screen.getByText("fiche.enregistrer")));
+      expect(etablirFiche).not.toHaveBeenCalled();
+      expect(part.validationMessage).not.toBe("");
+      fireEvent.change(part, { target: { value: "62,55" } });
+      await act(async () => void fireEvent.click(screen.getByText("fiche.enregistrer")));
+      expect(etablirFiche).toHaveBeenCalledWith(expect.objectContaining({ prorataTva: 62.55 }));
+    },
+  );
 });
 
 describe("l'arrivée d'une société archivée (F-21)", () => {

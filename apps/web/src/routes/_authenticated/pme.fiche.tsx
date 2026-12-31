@@ -16,6 +16,7 @@ import { useId, useState } from "react";
 
 import { FichierNonPdf, files, type PickedFile } from "@/capabilities/files";
 import { Aide, type ParagrapheDAide } from "@/components/malica/aide";
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { JourEtMois } from "@/components/malica/jour-et-mois";
 import { LectureEnEchec } from "@/components/malica/lecture-en-echec";
 import { MalicaAvatar } from "@/components/malica/office-ui";
@@ -39,6 +40,7 @@ import { dossierDeLaPiece } from "@/lib/dossiers";
 import { lireJourEtMois } from "@/lib/jour-de-cloture";
 import { RAISON_LONGUE } from "@/lib/lecture";
 import { jourLocal } from "@/lib/lisible";
+import { unChampRefuse } from "@/lib/refus-de-saisie";
 import {
   champsDeLaFiche,
   choixDe,
@@ -674,7 +676,7 @@ function FicheFiscale() {
                     label={t("fiche.champ.prorata")}
                     valeur={saisie.prorata}
                     onChange={(prorata) => poser({ prorata })}
-                    type="number"
+                    pourcentage
                     aide={t("fiche.aide.prorata")}
                   />
                 ) : null}
@@ -755,7 +757,9 @@ function FicheFiscale() {
                     disabled={
                       rien || clotureIncomplete || !courante.isSuccess || enregistrement.isPending
                     }
-                    onClick={() => enregistrement.mutate()}
+                    onClick={() => {
+                      if (!unChampRefuse()) enregistrement.mutate();
+                    }}
                   >
                     {t("fiche.enregistrer")}
                   </button>
@@ -854,6 +858,7 @@ function Champ({
   valeur,
   onChange,
   type,
+  pourcentage = false,
   aide,
   marque,
   lecture = false,
@@ -862,11 +867,13 @@ function Champ({
   valeur: string;
   onChange: (v: string) => void;
   type?: string | undefined;
+  pourcentage?: boolean;
   aide?: string | undefined;
   marque?: string | undefined;
   /** Société archivée (re-test F-21) : la valeur se lit, elle ne se saisit plus. */
   lecture?: boolean;
 }) {
+  const { t } = useI18n();
   const id = useId();
   return (
     <>
@@ -880,15 +887,28 @@ function Champ({
        * balisage invalide. L'étiquette reste donc accessible sans sortir de la
        * primitive.
        */}
-      <input
-        id={id}
-        aria-labelledby={`${id}-l`}
-        className="champ"
-        type={type ?? "text"}
-        value={valeur}
-        readOnly={lecture}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      {pourcentage ? (
+        <ChampDecimal
+          id={id}
+          aria-labelledby={`${id}-l`}
+          className="champ"
+          decimales={2}
+          borne={{ max: 100, message: t("fiche.aide.prorata") }}
+          valeur={valeur}
+          readOnly={lecture}
+          onChange={onChange}
+        />
+      ) : (
+        <input
+          id={id}
+          aria-labelledby={`${id}-l`}
+          className="champ"
+          type={type ?? "text"}
+          value={valeur}
+          readOnly={lecture}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
       {aide ? <p>{aide}</p> : null}
     </>
   );

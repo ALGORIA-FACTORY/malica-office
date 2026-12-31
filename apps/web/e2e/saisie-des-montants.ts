@@ -1,5 +1,5 @@
 /**
- * Un montant de l'écriture se corrige comme on l'attend, dans un vrai navigateur : au clavier la
+ * Un montant se saisit et se corrige comme on l'attend, dans un vrai navigateur : au clavier la
  * frappe remplace l'ancien montant, à la souris elle va là où la personne a cliqué.
  */
 import { expect, type Page } from "@playwright/test";
@@ -61,4 +61,26 @@ export async function unMontantSeCorrige(page: Page, locale: Locale) {
   await page.keyboard.type("1800");
   await credit.focus();
   await expect(debit).toHaveValue(milliers);
+}
+
+/**
+ * Un montant tapé avec une virgule la garde, quelle que soit la langue du navigateur, et la molette
+ * n'y change rien. La fenêtre des réglages se referme sans rien enregistrer.
+ */
+export async function uneVirguleTapeeReste(page: Page, locale: Locale) {
+  const dit = (cle: keyof (typeof MESSAGES)["fr"]) => MESSAGES[locale][cle] as string;
+  await page.goto("/cabinet/reglages");
+  await page
+    .getByRole("button", { name: dit("cab.settings.doubleValidation.titre") })
+    .first()
+    .click();
+  const fenetre = page.getByRole("dialog");
+  await fenetre.getByRole("radio", { name: dit("cab.settings.doubleValidation.auDela") }).click();
+  const seuil = fenetre.getByRole("textbox", { name: dit("cab.settings.doubleValidation") });
+  await seuil.fill("");
+  await seuil.pressSequentially("1250,500");
+  await seuil.hover();
+  await page.mouse.wheel(0, 120);
+  await expect(seuil).toHaveValue("1250,500");
+  await expect(seuil).toHaveJSProperty("validationMessage", "");
 }

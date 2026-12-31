@@ -17,6 +17,7 @@ import { useRef, useState } from "react";
 
 import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { useCabinet } from "@/components/malica/cabinet-context";
 import { CHAMP } from "@/components/malica/clients/fiche-client";
 import { LANGUE_PROPOSEE, LangueDeLInvitation } from "@/components/malica/langue-de-l-invitation";
@@ -31,6 +32,7 @@ import {
   MODELE_CSV,
   type LigneImport,
 } from "@/lib/import-de-clients";
+import { unChampRefuse } from "@/lib/refus-de-saisie";
 import { cn } from "@/lib/utils";
 import { office } from "@/verticals/malica-office/composition";
 import type { LigneVerifiee, OffreAuCatalogue } from "@malica/socle/ports/repositories";
@@ -460,12 +462,9 @@ export function ImportClients({
                     {t("cab.cli.import.forfait")}
                   </span>
                   {definitLeMandat ? (
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.001"
-                      value={forfait}
-                      onChange={(e) => setForfait(e.target.value)}
+                    <ChampDecimal
+                      valeur={forfait}
+                      onChange={setForfait}
                       placeholder={t("cab.cli.import.forfait.aide")}
                       className={cn(CHAMP, "num")}
                     />
@@ -635,7 +634,9 @@ export function ImportClients({
             <button
               type="button"
               disabled={creer.isPending || adresseDuCompte?.attendue}
-              onClick={() => creer.mutate()}
+              onClick={() => {
+                if (!unChampRefuse()) creer.mutate();
+              }}
               className="cab-button cab-button-primary"
             >
               {t("cab.cli.import.creer", { count: aCreer })}

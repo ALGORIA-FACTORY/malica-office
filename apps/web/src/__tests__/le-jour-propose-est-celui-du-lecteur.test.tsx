@@ -65,6 +65,8 @@ describe("à minuit et demi, le premier de l'an", () => {
         droitsLibelle: null,
         totalTtc: "714.000",
         encaisse: "0.000",
+        reste: "714.000",
+        aRendre: "0.000",
         devise: "TND",
         emiseLe: "2026-12-03",
         echeanceLe: "2099-01-02",

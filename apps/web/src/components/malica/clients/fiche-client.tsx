@@ -25,6 +25,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } fr
 
 import { AdresseAProuver } from "@/components/malica/adresse-du-compte";
 import { useAdresseDuCompte } from "@/hooks/use-adresse-du-compte";
+import { ChampDecimal } from "@/components/malica/champ-decimal";
 import { ChampDuMatricule } from "@/components/malica/champ-du-matricule";
 import { BoutonDEnregistrement } from "@/components/malica/bouton-d-enregistrement";
 import { useCabinet } from "@/components/malica/cabinet-context";
@@ -850,13 +851,11 @@ function OngletSociete({
             {saisie.regimeTva === PARTIEL ? (
               <label className="block">
                 <span className={ETIQUETTE}>{t("fiche.champ.prorata")}</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.01"
-                  value={saisie.prorata}
-                  onChange={(e) => poser({ prorata: e.target.value })}
+                <ChampDecimal
+                  decimales={2}
+                  borne={{ max: 100, message: t("fiche.aide.prorata") }}
+                  valeur={saisie.prorata}
+                  onChange={(v) => poser({ prorata: v })}
                   className={cn(champ(saisie.prorata !== ""), "num")}
                 />
                 <span className={AIDE}>{t("fiche.aide.prorata")}</span>

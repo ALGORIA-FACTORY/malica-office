@@ -332,7 +332,9 @@ describe("après la recette du 4 décembre", () => {
 
   it("au-delà du reste dû, l'écran le dit lui-même et rien ne part", async () => {
     const bouton = await ouvrirLeFormulaire();
-    const champ = bouton.closest("form")!.querySelector<HTMLInputElement>('input[type="number"]')!;
+    const champ = bouton
+      .closest("form")!
+      .querySelector<HTMLInputElement>("input[inputmode=decimal]")!;
     fireEvent.change(champ, { target: { value: "900" } });
     await act(async () => {
       bouton
@@ -373,6 +375,24 @@ describe("un geste définitif sur un brouillon se confirme", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("un brouillon s'enregistre", () => {
+  it("pas avec un prix qui ne se lit pas : le champ dit pourquoi", async () => {
+    monde.statut = "brouillon";
+    rendre();
+    const bouton = (await screen.findByText("cab.hono.facture.enregistrer")).closest("button")!;
+    const prix = screen.getByLabelText<HTMLInputElement>("cab.hono.col.pu");
+    fireEvent.change(prix, { target: { value: "1.250,5" } });
+    await act(async () => void fireEvent.click(bouton));
+    expect(appels.modifier).not.toHaveBeenCalled();
+    expect(prix.validationMessage).toBe("saisie.refus.illisible");
+    fireEvent.change(prix, { target: { value: "1250,5" } });
+    await act(async () => void fireEvent.click(bouton));
+    expect(appels.modifier).toHaveBeenCalledWith(
+      expect.objectContaining({ lignes: [expect.objectContaining({ prixUnitaire: "1250.5" })] }),
+    );
   });
 });
 
@@ -442,7 +462,7 @@ describe("ce que le client a retenu", () => {
     expect(screen.getByText("25,454 TND")).toBeTruthy();
     expect(screen.getByLabelText<HTMLSelectElement>("cab.hono.retenue.source").value).toBe("IR_3");
     expect(screen.getByLabelText<HTMLInputElement>("cab.hono.retenue.assiette").value).toBe(
-      "848.470",
+      "848,470",
     );
     await act(async () => void fireEvent.submit(bouton.closest("form")!));
     expect(appels.encaisser.mock.calls[0]![0]).toMatchObject({
@@ -460,7 +480,7 @@ describe("ce que le client a retenu", () => {
     fireEvent.change(assiette(), { target: { value: "" } });
     expect(assiette().value).toBe("");
     fireEvent.blur(assiette());
-    expect(assiette().value).toBe("848.470");
+    expect(assiette().value).toBe("848,470");
     fireEvent.change(assiette(), { target: { value: "" } });
     // Aller lire un montant dans une autre fenêtre n'est pas quitter le champ.
     act(() => assiette().focus());
@@ -472,6 +492,33 @@ describe("ce que le client a retenu", () => {
         retenues: [{ code: "IR_3", assiette: "500" }],
       }),
     );
+  });
+
+  it("l'assiette illisible reste telle que tapée, dit pourquoi, et l'encaissement ne part pas", async () => {
+    const bouton = await ouvrirLeFormulaire();
+    fireEvent.click(await screen.findByLabelText("cab.hono.retenue"));
+    await screen.findByText("824,016 TND");
+    const assiette = () => screen.getByLabelText<HTMLInputElement>("cab.hono.retenue.assiette");
+    fireEvent.change(assiette(), { target: { value: "1.250,5" } });
+    fireEvent.blur(assiette());
+    expect(assiette().value).toBe("1.250,5");
+    await waitFor(() => expect(bouton.disabled).toBe(false));
+    await act(async () => void fireEvent.submit(bouton.closest("form")!));
+    expect(appels.encaisser).not.toHaveBeenCalled();
+    expect(assiette().validationMessage).toBe("saisie.refus.illisible");
+    // La retenue décochée puis recochée repart du calcul, sans champ vide.
+    fireEvent.click(screen.getByLabelText("cab.hono.retenue"));
+    fireEvent.click(screen.getByLabelText("cab.hono.retenue"));
+    expect(assiette().value).toBe("848,470");
+    fireEvent.change(assiette(), { target: { value: "500,5" } });
+    await waitFor(() =>
+      expect(appels.calculer.mock.lastCall![0]).toMatchObject({
+        retenues: [{ code: "IR_3", assiette: "500.5" }],
+      }),
+    );
+    await waitFor(() => expect(bouton.disabled).toBe(false));
+    await act(async () => void fireEvent.submit(bouton.closest("form")!));
+    expect(appels.encaisser).toHaveBeenCalledTimes(1);
   });
 
   it("aucune retenue possible : le formulaire n'en parle pas", async () => {

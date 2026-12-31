@@ -27,3 +27,14 @@ export function phraseDuRefus(
   if (refus === null) return null;
   return refus === "negatif" ? negatif : CLES[refus];
 }
+
+/**
+ * Un montant qui ne se lit pas ne part jamais sans le dire. Dans un formulaire, le navigateur
+ * retient l'envoi ; hors d'un formulaire, le geste le demande ici : vrai, il s'arrête, et le champ
+ * montre sa raison.
+ */
+export function unChampRefuse(ecran: ParentNode = document): boolean {
+  const refuse = [...ecran.querySelectorAll("input")].find((c) => c.validity.customError);
+  refuse?.reportValidity();
+  return refuse !== undefined;
+}

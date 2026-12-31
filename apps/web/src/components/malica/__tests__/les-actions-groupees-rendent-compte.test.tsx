@@ -163,7 +163,7 @@ describe("Appliquer un mandat type, en lot", () => {
     }));
     await choisirLesTrois();
     fireEvent.click(screen.getByRole("button", { name: "Appliquer un mandat type" }));
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Forfait mensuel HT" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Forfait mensuel HT" }), {
       target: { value: "300" },
     });
     await appliquer();
