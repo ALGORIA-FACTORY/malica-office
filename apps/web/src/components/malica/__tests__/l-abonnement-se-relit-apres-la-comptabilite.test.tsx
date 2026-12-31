@@ -48,6 +48,8 @@ const LUES = [
   "mes-offres",
   "mon-annuel",
   "mes-paiements",
+  // Le bouton « Payer » : sans cette relecture, une recharge réservée ne se payait qu'après avoir rechargé la page.
+  "reglements-a-payer",
   "abonnements-pour-moi",
   "descente-pour-moi",
   // Le bandeau de la garde (« à régler », essai) : il disait encore « à payer » après

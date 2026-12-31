@@ -17,6 +17,8 @@ const CLES = [
   ["mes-recharges"],
   ["recharge-automatique"],
   ["mes-paiements"],
+  // Le bloc « à régler » : une recharge réservée, une montée ou un retrait changent ce qui est dû.
+  ["reglements-a-payer"],
   ["mon-annuel"],
   ["mon-terme-annuel"],
   // Le prix d'une place ou d'une société suit l'offre (`usePrixEnPlus`).
